@@ -3319,17 +3319,34 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 if(researchTargets.length&&contextStatus)contextStatus.textContent='Investigando '+researchTargets.map(x=>x.symbol).join(', ')+' directamente en fuentes públicas…';
                 context.externalResearch=await Promise.all(researchTargets.map(async asset=>{
                     const symbol=String(asset.symbol||'').trim();if(!symbol)return null;
-                    const controller=new AbortController();let timer;
-                    try{
-                        timer=setTimeout(()=>controller.abort(),45000);
-                        const researchUrl=ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||''))+(asset.cik?'&cik='+encodeURIComponent(String(asset.cik)):'');const r=await fetch(researchUrl,{signal:controller.signal});
-                        const d=await r.json().catch(()=>({}));
-                        // La identidad válida puede venir del resumen superior o de una fuente anidada.
-                        // Nunca se marca como validada si ninguna fuente aporta valid:true.
-                        const identity=d.identity||(d.sec?.identity?.valid&&d.sec.identity)||(d.fundamentals?.identity?.valid&&d.fundamentals.identity)||(d.quoteSearchIdentity?.identity?.valid&&d.quoteSearchIdentity.identity)||null;
-                        return {...d,symbol:d.symbol||symbol,identity:identity||{symbol,requestedName:String(asset.name||''),validated:false,reason:'El Worker no devolvió un bloque de identidad verificable.'},requestAudit:{endpoint:'/research/company',requestedSymbol:symbol,requestedName:String(asset.name||''),httpStatus:r.status,httpOk:r.ok,generatedAt:new Date().toISOString(),responseStatus:d.status||null},...(!r.ok?{error:d.error||'Worker HTTP '+r.status}:{})};
-                    }catch(e){return{symbol,error:e.name==='AbortError'?'La investigación externa agotó el tiempo disponible.':String(e.message||e),errorName:e.name||'Error',requestAudit:{endpoint:'/research/company',requestedSymbol:symbol,requestedName:String(asset.name||''),httpStatus:null,httpOk:false,timeout:e.name==='AbortError',generatedAt:new Date().toISOString()}};}
-                    finally{if(timer)clearTimeout(timer);}
+                    const requestStartedAt=new Date().toISOString(),attempts=[],maxAttempts=2;
+                    const researchUrl=ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||''))+(asset.cik?'&cik='+encodeURIComponent(String(asset.cik)):'');
+                    let lastError=null,lastData=null,lastResponse=null;
+                    for(let attempt=1;attempt<=maxAttempts;attempt++){
+                        const controller=new AbortController();let timer=null;const started=Date.now();
+                        try{
+                            timer=setTimeout(()=>controller.abort(),34000);
+                            const url=researchUrl+(researchUrl.includes('?')?'&':'?')+'_requestAttempt='+attempt+'&_='+Date.now();
+                            const response=await fetch(url,{signal:controller.signal,cache:'no-store',headers:{'Accept':'application/json'}});
+                            const body=await response.text();
+                            let data={};try{data=body?JSON.parse(body):{};}catch(parseError){data={error:'Respuesta del Worker no es JSON válido.',responsePreview:body.slice(0,500),parseError:String(parseError.message||parseError)};}
+                            attempts.push({attempt,httpStatus:response.status,httpOk:response.ok,durationMs:Date.now()-started,responseBytes:body.length,status:data.status||null,error:data.error||null});
+                            lastData=data;lastResponse=response;
+                            if(response.ok){lastError=null;break;}
+                            lastError=data.error||('Worker HTTP '+response.status);
+                            if(attempt<maxAttempts&&[502,503,504].includes(response.status)){await new Promise(resolve=>setTimeout(resolve,900*attempt));continue;}
+                            break;
+                        }catch(error){
+                            lastError=error.name==='AbortError'?'Timeout esperando /research/company':String(error.message||error);
+                            attempts.push({attempt,httpStatus:null,httpOk:false,durationMs:Date.now()-started,errorName:error.name||'Error',error:lastError,phase:error.name==='AbortError'?'worker_request_timeout':'worker_transport_or_cors_failure'});
+                            if(attempt<maxAttempts){await new Promise(resolve=>setTimeout(resolve,900*attempt));continue;}
+                            break;
+                        }finally{if(timer)clearTimeout(timer);}
+                    }
+                    const d=lastData||{};
+                    const identity=d.identity||(d.sec?.identity?.valid&&d.sec.identity)||(d.fundamentals?.identity?.valid&&d.fundamentals.identity)||(d.quoteSearchIdentity?.identity?.valid&&d.quoteSearchIdentity.identity)||null;
+                    const httpOk=Boolean(lastResponse?.ok);
+                    return {...d,symbol:d.symbol||symbol,identity:identity||{symbol,requestedName:String(asset.name||''),validated:false,reason:'El Worker no devolvió un bloque de identidad verificable.'},error:lastError||d.error||null,requestAudit:{endpoint:'/research/company',requestedSymbol:symbol,requestedName:String(asset.name||''),requestStartedAt,generatedAt:new Date().toISOString(),attemptCount:attempts.length,attempts,httpStatus:lastResponse?.status??null,httpOk:lastResponse?httpOk:false,responseStatus:d.status||null,finalError:lastError||null}};
                 }));
                 context.externalResearch=context.externalResearch.filter(Boolean);
                 // Registrar el enrutamiento y la respuesta técnica sin ocultar fallos.
