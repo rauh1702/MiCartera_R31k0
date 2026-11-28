@@ -3285,12 +3285,23 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const contextStatus=document.getElementById('warren-context-status');if(contextStatus)contextStatus.textContent='Consultando fundamentales, SEC EDGAR, noticias y datos de cartera…';
             try{
                 const context=buildPortfolioAnalystPayload();
+                // Prioridad 1: respetar un ticker escrito explícitamente por el usuario.
+                // No obligar a que el activo exista en cartera/seguimiento ni a resolverlo primero con market search.
+                const explicitTickerMatch=question.match(/\\b(?:ticker|símbolo|simbolo)\\s*[:=]\\s*([A-Z0-9.^=_-]{1,15})/i);
+                const explicitTicker=explicitTickerMatch?String(explicitTickerMatch[1]).toUpperCase():null;
+                const explicitNameMatch=question.match(/(?:empresa|compañía|compania|nombre)\\s*[:=]\\s*([^\\n.;]+)/i);
+                const explicitName=explicitNameMatch?String(explicitNameMatch[1]).trim().slice(0,100):'';
+                const explicitCikMatch=question.match(/\\bCIK\\s*[:=]?\\s*(\\d{5,10})\\b/i);
+                const explicitCik=explicitCikMatch?explicitCikMatch[1]:null;
                 // WARREN investiga también activos que no están en cartera ni seguimiento.
                 const allAssets=[...(context.positions||[]),...(context.watchlist||[])],q=question.toLowerCase();
                 const matched=allAssets.filter(a=>{const ticker=String(a.ticker||a.symbol||'').toLowerCase(),name=String(a.name||'').toLowerCase();return (ticker&&q.includes(ticker))||(name.length>3&&q.includes(name));});
-                const asksResearch=matched.length>0||/(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|estrategia)/i.test(question);
+                const asksResearch=Boolean(explicitTicker)||matched.length>0||/(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|estrategia)/i.test(question);
                 context.externalResearch=[];context.marketSearch=null;
-                let researchTargets=matched.slice(0,2).map(a=>({symbol:String(a.ticker||a.symbol||'').trim(),name:String(a.name||'')}));
+                let researchTargets=explicitTicker
+                    ? [{symbol:explicitTicker,name:explicitName,cik:explicitCik}]
+                    : matched.slice(0,2).map(a=>({symbol:String(a.ticker||a.symbol||'').trim(),name:String(a.name||'')}));
+                context.researchRouting={method:explicitTicker?'explicit_user_ticker':researchTargets.length?'portfolio_or_watchlist_match':'market_search',explicitTicker:explicitTicker||null,requestedName:explicitName||null,marketSearchSkipped:Boolean(explicitTicker)};
                 if(!researchTargets.length&&asksResearch){
                     if(contextStatus)contextStatus.textContent='Buscando activos y noticias en el mercado…';
                     const searchController=new AbortController();let searchTimer;
@@ -3305,7 +3316,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     }catch(e){context.marketSearch={query:question,quotes:[],news:[],limitations:[e.name==='AbortError'?'La búsqueda de mercado agotó el tiempo disponible.':String(e.message||e)]};}
                     finally{if(searchTimer)clearTimeout(searchTimer);}
                 }
-                if(researchTargets.length&&contextStatus)contextStatus.textContent='Investigando hasta dos activos en fuentes públicas…';
+                if(researchTargets.length&&contextStatus)contextStatus.textContent='Investigando '+researchTargets.map(x=>x.symbol).join(', ')+' directamente en fuentes públicas…';
                 context.externalResearch=await Promise.all(researchTargets.map(async asset=>{
                     const symbol=String(asset.symbol||'').trim();if(!symbol)return null;
                     const controller=new AbortController();let timer;
@@ -3318,6 +3329,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     finally{if(timer)clearTimeout(timer);}
                 }));
                 context.externalResearch=context.externalResearch.filter(Boolean);
+                // Registrar el enrutamiento y la respuesta técnica sin ocultar fallos.
+                context.researchRouting={...(context.researchRouting||{}),targets:researchTargets.map(x=>({symbol:x.symbol,name:x.name||null,cik:x.cik||null})),results:context.externalResearch.map(x=>({symbol:x.symbol||null,status:x.status||'unknown',error:x.error||null,identity:x.identity||null,audit:x.audit||null,limitations:x.limitations||[]}))};
                 // No permitir que una búsqueda de mercado aproximada sustituya al emisor
                 // reconocido explícitamente en la pregunta.
                 if(!context.externalResearch.length&&researchTargets.length){
