@@ -967,6 +967,81 @@ function validateResearchIdentity(symbol,name,legalName,quote){
  const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const expected=[name,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=!returned||returned===String(symbol||"").toUpperCase();return {valid:nameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor devolvió un ticker distinto.":!nameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
 }
 
+/* Extracción conservadora de texto PDF en Cloudflare Workers.
+   Solo procesa streams de texto visibles; no intenta reconstruir tablas ni mapas de fuentes complejos. */
+async function extractPdfTextEvidence(buffer){
+ const bytes=new Uint8Array(buffer);
+ if(bytes.length<8||bytes.length>12000000)return {status:"PDF_SIZE_UNSUPPORTED",text:"",bytes:bytes.length};
+ const binary=Array.from(bytes, b=>String.fromCharCode(b)).join("");
+ const chunks=[];
+ const decodePdfLiteral=value=>{
+  let out="";
+  for(let i=0;i<value.length;i++){
+   const c=value[i];
+   if(c!=="\\"){out+=c;continue;}
+   const n=value[++i];
+   if(n===undefined)break;
+   if(n==="n")out+="\n";else if(n==="r")out+="\r";else if(n==="t")out+="\t";else if(n==="b")out+="\b";else if(n==="f")out+="\f";
+   else if(n==="("||n===")"||n==="\\")out+=n;
+   else if(n==="\r"||n==="\n"){if(n==="\r"&&value[i+1]==="\n")i++;}
+   else if(/[0-7]/.test(n)){let oct=n;for(let j=0;j<2&&/[0-7]/.test(value[i+1]||"");j++)oct+=value[++i];out+=String.fromCharCode(parseInt(oct,8));}
+   else out+=n;
+  }
+  return out;
+ };
+ const decodeHex=value=>{
+  const clean=value.replace(/\s+/g,"");
+  if(clean.length%4===0&&clean.slice(0,4).toUpperCase()==="FEFF"){
+   let out="";for(let i=4;i+3<clean.length;i+=4){const n=parseInt(clean.slice(i,i+4),16);if(Number.isFinite(n))out+=String.fromCharCode(n);}return out;
+  }
+  let out="";for(let i=0;i+1<clean.length;i+=2){const n=parseInt(clean.slice(i,i+2),16);if(Number.isFinite(n))out+=String.fromCharCode(n);}return out;
+ };
+ const extractOperators=source=>{
+  const out=[];
+  const literal=/\(((?:\\.|[^\\)])*)\)\s*Tj\b/g;
+  let m;while((m=literal.exec(source))!==null)out.push(decodePdfLiteral(m[1]));
+  const arrays=/\[([\s\S]{1,12000}?)\]\s*TJ\b/g;
+  while((m=arrays.exec(source))!==null){
+   const parts=m[1].match(/\(((?:\\.|[^\\)])*)\)|<([0-9A-Fa-f\s]+)>/g)||[];
+   for(const p of parts){if(p[0]==="(")out.push(decodePdfLiteral(p.slice(1,-1)));else out.push(decodeHex(p.slice(1,-1)));}
+  }
+  const hex=/<([0-9A-Fa-f\s]{4,})>\s*Tj\b/g;
+  while((m=hex.exec(source))!==null)out.push(decodeHex(m[1]));
+  return out.join(" ");
+ };
+ let streamCount=0,decodedStreams=0;
+ const streamRe=/stream\r?\n/g;let match;
+ while((match=streamRe.exec(binary))!==null&&streamCount<180){
+  streamCount++;
+  const dataStart=streamRe.lastIndex;
+  const end=binary.indexOf("endstream",dataStart);if(end<0)break;
+  let raw=binary.slice(dataStart,end).replace(/\r?\n$/,"");
+  const dictStart=Math.max(0,binary.lastIndexOf("obj",dataStart));
+  const dict=binary.slice(dictStart,dataStart);
+  let streamBytes=Uint8Array.from(raw,c=>c.charCodeAt(0)&255);
+  if(/\/FlateDecode\b/.test(dict)){
+   try{
+    let decompressed;
+    try{decompressed=await new Response(new Blob([streamBytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();}
+    catch{decompressed=await new Response(new Blob([streamBytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();}
+    streamBytes=new Uint8Array(decompressed);decodedStreams++;
+   }catch{streamRe.lastIndex=end+9;continue;}
+  }else if(/\/(?:DCTDecode|JPXDecode|CCITTFaxDecode|JBIG2Decode)\b/.test(dict)){streamRe.lastIndex=end+9;continue;}
+  const source=Array.from(streamBytes,b=>String.fromCharCode(b)).join("");
+  const extracted=extractOperators(source);
+  if(extracted.trim())chunks.push(extracted);
+  streamRe.lastIndex=end+9;
+ }
+ const text=chunks.join(" ").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g," ").replace(/\s+/g," ").trim().slice(0,180000);
+ return {status:text.length>=80?"PDF_TEXT_EXTRACTED_PARTIAL":text?"PDF_TEXT_TOO_SHORT":"PDF_TEXT_NOT_EXTRACTED",text,bytes:bytes.length,streamCount,decodedStreams,extractedChars:text.length,parser:"worker-pdf-text-stream-v1"};
+}
+function financialEvidenceExcerpts(text,limit=8){
+ const body=String(text||"").replace(/\s+/g," ").trim(),lower=body.toLowerCase();
+ const terms=["total revenue","revenue","net sales","operating income","operating profit","profit for the year","net income","profit attributable","cash and cash equivalents","total current assets","total assets","total liabilities","borrowings","net debt","operating cash flow","cash flows from operating activities","capital expenditure","free cash flow","ingresos","beneficio neto","flujo de caja","aktiver","omsætning"];
+ const excerpts=[];
+ for(const term of terms){let from=0,index;while((index=lower.indexOf(term,from))>=0){const snippet=body.slice(Math.max(0,index-180),Math.min(body.length,index+560)).trim();if(!excerpts.includes(snippet))excerpts.push(snippet);from=index+term.length;if(excerpts.length>=limit)break;}if(excerpts.length>=limit)break;}
+ return excerpts;
+}
 async function fetchInvestorRelationsDocuments(url) {
  try {
   const parsed=new URL(url);if(parsed.protocol!=="https:")return {status:"rejected",documents:[],error:"URL oficial no segura."};
@@ -975,48 +1050,47 @@ async function fetchInvestorRelationsDocuments(url) {
   const html=(await response.text()).slice(0,1600000),documents=[];
   const decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
   const pageText=decode(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
-  const financialTerms=["total revenue","revenue","operating income","net income","diluted earnings per share","cash and cash equivalents","short-term investments","total current assets","total assets","total debt","operating cash flow","cash from operations","capital expenditures","free cash flow","azure revenue","microsoft cloud","ingresos","beneficio neto","flujo de caja"];
-  const pageExcerpts=[];
-  for(const term of financialTerms){const i=pageText.toLowerCase().indexOf(term);if(i>=0){const snippet=pageText.slice(Math.max(0,i-160),Math.min(pageText.length,i+560)).trim();if(!pageExcerpts.includes(snippet))pageExcerpts.push(snippet);}if(pageExcerpts.length>=10)break;}
+  const pageExcerpts=financialEvidenceExcerpts(pageText,10);
   const anchors=html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[];
   for(const tag of anchors){
    const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
    const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
-   if(!href||!label||!/(10-q|10-k|8-k|quarterly|annual|earnings|financial results|sec filing|results presentation|shareholder letter|press release)/i.test(label+" "+href))continue;
+   if(!href||!label||!/(20-f|6-k|10-q|10-k|8-k|annual report|annual financial|quarterly|interim report|half.year|earnings|financial results|financial statements|results presentation|shareholder letter|press release|xbrl|ixbrl|\.pdf|\.xml)/i.test(label+" "+href))continue;
    let absolute;try{absolute=new URL(href,parsed).toString();}catch{continue;}
-   if(absolute.protocol!=="https:")continue; // Permite CDN/hosting documental enlazado desde la página oficial.
+   if(absolute.protocol!=="https:")continue;
    if(!documents.some(x=>x.url===absolute))documents.push({title:label.slice(0,180),url:absolute});
-   if(documents.length>=12)break;
+   if(documents.length>=20)break;
   }
   const title=decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"").replace(/<[^>]*>/g," ").trim();
-  // Descarga una muestra pequeña de documentos HTML oficiales para aportar evidencia,
-  // no solo enlaces. Los PDF se registran, pero no se finge haberlos leído.
   const documentChecks=[];
   if(pageExcerpts.length)documentChecks.push({title:"Página oficial de relaciones con inversores",url:parsed.toString(),reviewStatus:"html_page_excerpted",contentType:"text/html",excerpts:pageExcerpts});
-  for(const doc of documents.slice(0,3)){
+  const ranked=documents.sort((a,b)=>{
+   const score=x=>{const t=(x.title+" "+x.url).toLowerCase();return (/annual report|annual financial|20-f/.test(t)?8:0)+(/quarterly|interim|half.year|6-k/.test(t)?7:0)+(/financial statements|xbrl|ixbrl/.test(t)?6:0)+(/\.pdf/.test(t)?2:0);};
+   return score(b)-score(a);
+  });
+  for(const doc of ranked.slice(0,6)){
    try{
-    const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf"}},6500);
+    const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf,application/xml,*/*"}},7000);
     if(!file.ok){documentChecks.push({...doc,reviewStatus:"HTTP "+file.status,excerpts:[]});continue;}
     const contentType=String(file.headers.get("content-type")||"").toLowerCase();
-    if(contentType.includes("pdf")||/\.pdf(?:$|[?#])/i.test(doc.url)){
-     documentChecks.push({...doc,reviewStatus:"PDF_NOT_PARSED",contentType,excerpts:[]});continue;
+    const isPdf=contentType.includes("pdf")||/\.pdf(?:$|[?#])/i.test(doc.url);
+    if(isPdf){
+     const buffer=await file.arrayBuffer(),parsedPdf=await extractPdfTextEvidence(buffer);
+     const excerpts=financialEvidenceExcerpts(parsedPdf.text,8);
+     documentChecks.push({...doc,reviewStatus:parsedPdf.status,contentType,bytes:parsedPdf.bytes,parser:parsedPdf.parser,streamCount:parsedPdf.streamCount,decodedStreams:parsedPdf.decodedStreams,extractedChars:parsedPdf.extractedChars,excerpts,note:parsedPdf.status==="PDF_TEXT_EXTRACTED_PARTIAL"?"Texto parcial extraído de operadores PDF; no equivale a lectura íntegra ni garantiza decodificación correcta de todas las fuentes o tablas.":"El PDF se descargó, pero el extractor no obtuvo texto financiero suficiente."});
+     continue;
     }
-    if(!contentType.includes("html")&&!contentType.includes("text")&&!contentType.includes("xml")){
+    if(!contentType.includes("html")&&!contentType.includes("text")&&!contentType.includes("xml")&&!/\.x?html?(?:$|[?#])|\.xml(?:$|[?#])/i.test(doc.url)){
      documentChecks.push({...doc,reviewStatus:"UNSUPPORTED_CONTENT_TYPE",contentType,excerpts:[]});continue;
     }
-    const source=(await file.text()).slice(0,850000);
+    const source=(await file.text()).slice(0,1100000);
     const body=decode(source.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
-    const terms=["revenue","net income","operating income","cash and cash equivalents","operating cash flow","free cash flow","total assets","total debt","earnings per share","guidance","ingresos","beneficio neto","flujo de caja"];
-    const excerpts=[];
-    for(const term of terms){
-     const index=body.toLowerCase().indexOf(term);
-     if(index>=0){const snippet=body.slice(Math.max(0,index-180),Math.min(body.length,index+520)).trim();if(!excerpts.includes(snippet))excerpts.push(snippet);}
-     if(excerpts.length>=5)break;
-    }
-    documentChecks.push({...doc,reviewStatus:"html_downloaded_excerpted",contentType,excerpts});
+    const excerpts=financialEvidenceExcerpts(body,7);
+    documentChecks.push({...doc,reviewStatus:/xbrl|ixbrl|\.xml/i.test(contentType+" "+doc.url)?"structured_html_or_xbrl_excerpted":"html_downloaded_excerpted",contentType,excerpts});
    }catch(error){documentChecks.push({...doc,reviewStatus:String(error?.message||error).slice(0,100),excerpts:[]});}
   }
-  return {status:"available",url:parsed.toString(),pageTitle:title||null,documents:documentChecks,documentsAttempted:documentChecks.length,documentsReviewed:documentChecks.filter(d=>d.reviewStatus==="html_downloaded_excerpted").length,checkedAt:new Date().toISOString(),note:"Se descargaron y extrajeron extractos de los documentos HTML accesibles. Los PDF se identifican, pero no se interpretan; los extractos no equivalen a revisar íntegramente los documentos."};
+  const reviewed=documentChecks.filter(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d.reviewStatus)).length;
+  return {status:"available",url:parsed.toString(),pageTitle:title||null,documents:documentChecks,documentsDiscovered:documents.length,documentsAttempted:documentChecks.length,documentsReviewed:reviewed,pdfDocumentsParsed:documentChecks.filter(d=>d.parser==="worker-pdf-text-stream-v1").length,checkedAt:new Date().toISOString(),note:"Se inspeccionan páginas HTML/XML y se intenta extraer texto de streams PDF. La extracción PDF es parcial: no reconstruye de forma fiable todas las tablas ni mapas de fuentes; cada documento indica su estado y los extractos no equivalen a revisar íntegramente el informe."};
  } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,160),documents:[]};}
 }
 /* Descubre la página oficial de relaciones con inversores desde la web corporativa. */
