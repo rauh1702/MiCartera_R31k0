@@ -1364,8 +1364,8 @@ export default {
       // Acepta consultas conversacionales habituales y extrae la entidad, no la frase completa.
       const stripEntityQuery=value=>{
         let q=String(value||"").trim();
-        q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\\s+)*(?:un\\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|que sabes de|qu[eé] sabes de)\\s+/i,"");
-        q=q.replace(/^(?:la empresa|la compa[nñ][ií]a|las acciones de|las acciones|el ticker)\\s+/i,"");
+        q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\\s+)*(?:(?:un|una)\\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|qu[eé] opinas de|que opinas de|qu[eé] me puedes decir de|que me puedes decir de|dime algo de|dime sobre|informaci[oó]n sobre|informacion sobre|que sabes de|qu[eé] sabes de)\\s*/i,"");
+        q=q.replace(/^(?:de|sobre|acerca de|la empresa|la compa[nñ][ií]a|las acciones de|acciones de|la acci[oó]n de|la accion de|las acciones|el ticker)\\s+/i,"");
         q=q.replace(/\\s+(?:y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad|sus fundamentales|su potencial|si invertir)\\b[\\s\\S]*$/i,"");
         q=q.replace(/[¿?¡!.,;:]+$/g,"").trim();
         return q.slice(0,100)||String(value||"").trim().slice(0,100);
