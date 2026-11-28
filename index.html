@@ -3287,11 +3287,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const context=buildPortfolioAnalystPayload();
                 // Prioridad 1: respetar un ticker escrito explícitamente por el usuario.
                 // No obligar a que el activo exista en cartera/seguimiento ni a resolverlo primero con market search.
-                const explicitTickerMatch=question.match(/\\b(?:ticker|símbolo|simbolo)\\s*[:=]\\s*([A-Z0-9.^=_-]{1,15})/i);
+                const explicitTickerMatch=question.match(/\b(?:ticker|símbolo|simbolo)\s*[:=]\s*([A-Z0-9.^=_-]{1,15})/i);
                 const explicitTicker=explicitTickerMatch?String(explicitTickerMatch[1]).toUpperCase():null;
-                const explicitNameMatch=question.match(/(?:empresa|compañía|compania|nombre)\\s*[:=]\\s*([^\\n.;]+)/i);
+                const explicitNameMatch=question.match(/(?:empresa|compañía|compania|nombre)\s*[:=]\s*([^\n.;]+)/i);
                 const explicitName=explicitNameMatch?String(explicitNameMatch[1]).trim().slice(0,100):'';
-                const explicitCikMatch=question.match(/\\bCIK\\s*[:=]?\\s*(\\d{5,10})\\b/i);
+                const explicitCikMatch=question.match(/\bCIK\s*[:=]?\s*(\d{5,10})\b/i);
                 const explicitCik=explicitCikMatch?explicitCikMatch[1]:null;
                 // WARREN investiga también activos que no están en cartera ni seguimiento.
                 const allAssets=[...(context.positions||[]),...(context.watchlist||[])],q=question.toLowerCase();
