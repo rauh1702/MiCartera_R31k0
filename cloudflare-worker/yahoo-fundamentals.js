@@ -1308,10 +1308,17 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
       totalTokenCount:null,
       googleRequestId:null,
       errorName:null,
-      errorMessage:null
+      errorMessage:null,
+      retryCount:0,
+      retryAttempts:[],
+      attempts:[],
+      currentAttempt:0,
+      currentAttemptElapsedMs:null,
+      failureStage:"preparing"
     };
     const fail = (message, cause) => {
       audit.totalMs=Date.now()-startedAt;
+      if(audit.failureStage==="preparing") audit.failureStage="request_preparation";
       audit.errorName=String(cause?.name||"Error");
       audit.errorMessage=String(cause?.message||message||"Error").slice(0,700);
       const error=new Error(String(message||audit.errorMessage).slice(0,900));
@@ -1336,12 +1343,15 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     audit.estimatedInputTokens=Math.ceil((audit.systemInstructionChars+audit.contentsChars)/4);
     audit.outputTokenLimit=outputBudget;
     let response, data={}, rawText="";
-    audit.retryCount=0;
-    audit.retryAttempts=[];
     while (true) {
       const elapsed=Date.now()-startedAt;
       const remaining=audit.timeoutMs-elapsed;
       if(remaining<=500) fail("Gemini agotó el presupuesto global de "+audit.timeoutMs+" ms antes de completar el intento.");
+      audit.currentAttempt++;
+      const attemptStarted=Date.now();
+      const attemptAudit={attempt:audit.currentAttempt,startedAt:new Date().toISOString(),timeToHeadersMs:null,httpStatus:null,httpOk:null,bodyReadMs:null,errorName:null,errorMessage:null};
+      audit.attempts.push(attemptAudit);
+      audit.failureStage="waiting_for_http_headers";
       try {
         const headersStarted=Date.now();
         response=await fetchWithTimeout(
@@ -1350,13 +1360,19 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           remaining
         );
         const headerMs=Date.now()-headersStarted;
+        attemptAudit.timeToHeadersMs=headerMs;
         audit.timeToHeadersMs=Date.now()-startedAt;
         audit.httpStatus=response.status;
         audit.httpOk=response.ok;
+        attemptAudit.httpStatus=response.status;
+        attemptAudit.httpOk=response.ok;
+        audit.failureStage="reading_http_response_body";
         audit.googleRequestId=response.headers.get("x-goog-request-id")||response.headers.get("x-guploader-uploadid")||null;
         const bodyStarted=Date.now();
         rawText=await response.text();
-        audit.bodyReadMs=(audit.bodyReadMs||0)+(Date.now()-bodyStarted);
+        attemptAudit.bodyReadMs=Date.now()-bodyStarted;
+        audit.bodyReadMs=(audit.bodyReadMs||0)+attemptAudit.bodyReadMs;
+        audit.currentAttemptElapsedMs=Date.now()-attemptStarted;
         try { data=rawText?JSON.parse(rawText):{}; }
         catch(error) {
           audit.totalMs=Date.now()-startedAt;
@@ -1364,13 +1380,14 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
         }
         if(response.status===503 && isWarren && audit.retryCount===0) {
           const retryDelayMs=1500;
-          audit.retryAttempts.push({attempt:1,httpStatus:503,timeToHeadersMs:headerMs,bodyReadMs:Date.now()-bodyStarted,retryDelayMs});
+          audit.retryAttempts.push({attempt:audit.currentAttempt,httpStatus:503,timeToHeadersMs:headerMs,bodyReadMs:attemptAudit.bodyReadMs,retryDelayMs});
           const waitRemaining=audit.timeoutMs-(Date.now()-startedAt);
           if(waitRemaining<=retryDelayMs+500) {
             audit.totalMs=Date.now()-startedAt;
             fail("Gemini devolvió HTTP 503 y no queda tiempo suficiente para un reintento dentro del límite global de "+audit.timeoutMs+" ms.");
           }
           audit.retryCount=1;
+          audit.failureStage="waiting_before_retry";
           await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
           continue;
         }
@@ -1378,13 +1395,19 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
       } catch(error) {
         if(error?.geminiAudit) throw error;
         const isTimeout=/abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""));
+        attemptAudit.errorName=String(error?.name||"Error");
+        attemptAudit.errorMessage=String(error?.message||"sin detalle").slice(0,500);
+        attemptAudit.elapsedMs=Date.now()-attemptStarted;
+        audit.currentAttemptElapsedMs=attemptAudit.elapsedMs;
+        audit.failureStage="waiting_for_http_headers";
         fail(isTimeout
-          ? "Gemini timeout tras "+audit.timeoutMs+" ms; no se recibieron cabeceras HTTP en el intento actual. Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
-          : "Fallo de conexión con Gemini antes de recibir cabeceras HTTP: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
+          ? "Gemini timeout esperando cabeceras HTTP en el intento "+audit.currentAttempt+" tras "+attemptAudit.elapsedMs+" ms (presupuesto global "+audit.timeoutMs+" ms). Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
+          : "Fallo de conexión esperando cabeceras HTTP en el intento "+audit.currentAttempt+": "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
       }
     }
     audit.totalMs=Date.now()-startedAt;
     if(!response.ok) {
+      audit.failureStage="http_error_response";
       const detail=String(data?.error?.message||rawText||"respuesta sin detalle").slice(0,650);
       fail("Gemini HTTP "+response.status+": "+detail);
     }
@@ -1395,8 +1418,10 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     audit.candidatesTokenCount=Number.isFinite(data?.usageMetadata?.candidatesTokenCount)?data.usageMetadata.candidatesTokenCount:null;
     audit.totalTokenCount=Number.isFinite(data?.usageMetadata?.totalTokenCount)?data.usageMetadata.totalTokenCount:null;
     if(!textOut || audit.finishReason==="MAX_TOKENS") {
+      audit.failureStage="response_validation";
       fail("Gemini no completó la respuesta: finishReason="+audit.finishReason+", texto="+textOut.length+" caracteres.");
     }
+    audit.failureStage="completed";
     return {response:textOut,model,provider:"gemini",geminiAudit:audit};
   };
   const groq = async () => {
