@@ -1335,33 +1335,53 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     audit.requestJsonChars=requestJson.length;
     audit.estimatedInputTokens=Math.ceil((audit.systemInstructionChars+audit.contentsChars)/4);
     audit.outputTokenLimit=outputBudget;
-    let response;
-    try {
-      response=await fetchWithTimeout(
-        "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
-        {method:"POST",headers:{"Content-Type":"application/json"},body:requestJson},
-        audit.timeoutMs
-      );
-      audit.timeToHeadersMs=Date.now()-startedAt;
-      audit.httpStatus=response.status;
-      audit.httpOk=response.ok;
-      audit.googleRequestId=response.headers.get("x-goog-request-id")||response.headers.get("x-guploader-uploadid")||null;
-    } catch(error) {
-      const isTimeout=/abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""));
-      fail(isTimeout
-        ? "Gemini timeout tras "+audit.timeoutMs+" ms; no se recibieron cabeceras HTTP. Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
-        : "Fallo de conexión con Gemini antes de recibir cabeceras HTTP: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
+    let response, data={}, rawText="";
+    audit.retryCount=0;
+    audit.retryAttempts=[];
+    while (true) {
+      const elapsed=Date.now()-startedAt;
+      const remaining=audit.timeoutMs-elapsed;
+      if(remaining<=500) fail("Gemini agotó el presupuesto global de "+audit.timeoutMs+" ms antes de completar el intento.");
+      try {
+        const headersStarted=Date.now();
+        response=await fetchWithTimeout(
+          "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
+          {method:"POST",headers:{"Content-Type":"application/json"},body:requestJson},
+          remaining
+        );
+        const headerMs=Date.now()-headersStarted;
+        audit.timeToHeadersMs=Date.now()-startedAt;
+        audit.httpStatus=response.status;
+        audit.httpOk=response.ok;
+        audit.googleRequestId=response.headers.get("x-goog-request-id")||response.headers.get("x-guploader-uploadid")||null;
+        const bodyStarted=Date.now();
+        rawText=await response.text();
+        audit.bodyReadMs=(audit.bodyReadMs||0)+(Date.now()-bodyStarted);
+        try { data=rawText?JSON.parse(rawText):{}; }
+        catch(error) {
+          audit.totalMs=Date.now()-startedAt;
+          fail("Gemini devolvió HTTP "+response.status+" pero el cuerpo no pudo parsearse: "+String(error?.message||error),error);
+        }
+        if(response.status===503 && isWarren && audit.retryCount===0) {
+          const retryDelayMs=1500;
+          audit.retryAttempts.push({attempt:1,httpStatus:503,timeToHeadersMs:headerMs,bodyReadMs:Date.now()-bodyStarted,retryDelayMs});
+          const waitRemaining=audit.timeoutMs-(Date.now()-startedAt);
+          if(waitRemaining<=retryDelayMs+500) {
+            audit.totalMs=Date.now()-startedAt;
+            fail("Gemini devolvió HTTP 503 y no queda tiempo suficiente para un reintento dentro del límite global de "+audit.timeoutMs+" ms.");
+          }
+          audit.retryCount=1;
+          await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
+          continue;
+        }
+        break;
+      } catch(error) {
+        const isTimeout=/abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""));
+        fail(isTimeout
+          ? "Gemini timeout tras "+audit.timeoutMs+" ms; no se recibieron cabeceras HTTP en el intento actual. Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
+          : "Fallo de conexión con Gemini antes de recibir cabeceras HTTP: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
+      }
     }
-    const bodyStarted=Date.now();
-    let data={},rawText="";
-    try {
-      rawText=await response.text();
-      data=rawText?JSON.parse(rawText):{};
-    } catch(error) {
-      audit.bodyReadMs=Date.now()-bodyStarted;
-      fail("Gemini devolvió HTTP "+response.status+" pero el cuerpo no pudo leerse/parsearse: "+String(error?.message||error),error);
-    }
-    audit.bodyReadMs=Date.now()-bodyStarted;
     audit.totalMs=Date.now()-startedAt;
     if(!response.ok) {
       const detail=String(data?.error?.message||rawText||"respuesta sin detalle").slice(0,650);
