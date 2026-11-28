@@ -1289,9 +1289,23 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const system = options.messages?.find(m => m.role === "system")?.content || "";
     const contents = (options.messages || []).filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "") }] }));
     let diagnostic = "";
-    const geminiTimeoutMs = String(selection.section||"") === "warren" ? 28000 : 20000;
-    for (const outputBudget of [2600, 4096]) {
-      const r = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: system ? { parts: [{ text: system }] } : undefined, contents, generationConfig: { temperature: 0.2, maxOutputTokens: outputBudget } }) }, geminiTimeoutMs);
+    const isWarren = String(selection.section||"") === "warren";
+    // Warren envía un contexto financiero y unas instrucciones extensas. El límite
+    // anterior de 28 s abortaba la petición antes de que Gemini terminara de generar.
+    // Una sola petición evita consumir casi dos ventanas completas y deja margen
+    // para el fallback Cloudflare dentro del timeout de 85 s del navegador.
+    const geminiTimeoutMs = isWarren ? 52000 : 20000;
+    const outputBudgets = isWarren ? [4096] : [2600, 4096];
+    for (const outputBudget of outputBudgets) {
+      let r;
+      try {
+        r = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: system ? { parts: [{ text: system }] } : undefined, contents, generationConfig: { temperature: 0.2, maxOutputTokens: outputBudget } }) }, geminiTimeoutMs);
+      } catch (error) {
+        if (isWarren && /abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""))) {
+          throw new Error("Gemini agotó el límite de 52 segundos en WARREN; la petición fue abortada antes de recibir respuesta.");
+        }
+        throw error;
+      }
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + ": " + String(d?.error?.message || "error").slice(0, 300));
       const candidate = d?.candidates?.[0] || {};
