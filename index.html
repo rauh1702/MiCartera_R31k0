@@ -3285,23 +3285,36 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const contextStatus=document.getElementById('warren-context-status');if(contextStatus)contextStatus.textContent='Consultando fundamentales, SEC EDGAR, noticias y datos de cartera…';
             try{
                 const context=buildPortfolioAnalystPayload();
-                // Investiga los activos citados; si la pregunta es general, consulta las dos mayores posiciones.
+                // WARREN investiga también activos que no están en cartera ni seguimiento.
                 const allAssets=[...(context.positions||[]),...(context.watchlist||[])],q=question.toLowerCase();
                 const matched=allAssets.filter(a=>{const ticker=String(a.ticker||a.symbol||'').toLowerCase(),name=String(a.name||'').toLowerCase();return (ticker&&q.includes(ticker))||(name.length>3&&q.includes(name));});
-                // No dispares investigación externa en todas las preguntas: solo cuando se mencione una empresa o se soliciten fundamentales/noticias.
-                const asksResearch=matched.length>0||/fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|analiza.*empresa|analisis.*empresa/i.test(question);
-                const researchTargets=(matched.length?matched.slice(0,1):asksResearch?(context.positions||[]).slice().sort((a,b)=>(Number(b.marketValueEUR)||0)-(Number(a.marketValueEUR)||0)).slice(0,1):[]).slice(0,1);
-                context.externalResearch=[];
-                if(researchTargets.length&&contextStatus)contextStatus.textContent='Investigando una empresa en fuentes públicas (máximo 15 segundos)…';
+                const asksResearch=matched.length>0||/(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|estrategia)/i.test(question);
+                context.externalResearch=[];context.marketSearch=null;
+                let researchTargets=matched.slice(0,2).map(a=>({symbol:String(a.ticker||a.symbol||'').trim(),name:String(a.name||'')}));
+                if(!researchTargets.length&&asksResearch){
+                    if(contextStatus)contextStatus.textContent='Buscando activos y noticias en el mercado…';
+                    const searchController=new AbortController();let searchTimer;
+                    try{
+                        searchTimer=setTimeout(()=>searchController.abort(),9000);
+                        const sr=await fetch(ASSET_NEWS_WORKER+'/research/search?q='+encodeURIComponent(question),{signal:searchController.signal});
+                        const sd=await sr.json().catch(()=>({}));
+                        if(sr.ok){
+                            context.marketSearch={query:sd.query||question,quotes:(sd.quotes||[]).slice(0,5),news:(sd.news||[]).slice(0,5),sources:sd.sources||[],limitations:sd.limitations||[],generatedAt:sd.generatedAt||null};
+                            researchTargets=(sd.quotes||[]).filter(x=>x.symbol).slice(0,2).map(x=>({symbol:String(x.symbol),name:String(x.name||'')}));
+                        }else context.marketSearch={query:question,quotes:[],news:[],limitations:[sd.error||'Búsqueda de mercado no disponible.']};
+                    }catch(e){context.marketSearch={query:question,quotes:[],news:[],limitations:[e.name==='AbortError'?'La búsqueda de mercado agotó el tiempo disponible.':String(e.message||e)]};}
+                    finally{if(searchTimer)clearTimeout(searchTimer);}
+                }
+                if(researchTargets.length&&contextStatus)contextStatus.textContent='Investigando hasta dos activos en fuentes públicas…';
                 context.externalResearch=await Promise.all(researchTargets.map(async asset=>{
-                    const symbol=String(asset.ticker||asset.symbol||'').trim();if(!symbol)return null;
+                    const symbol=String(asset.symbol||'').trim();if(!symbol)return null;
                     const controller=new AbortController();let timer;
                     try{
-                        timer=setTimeout(()=>controller.abort(),15000);
+                        timer=setTimeout(()=>controller.abort(),18000);
                         const r=await fetch(ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||'')),{signal:controller.signal});
                         const d=await r.json().catch(()=>({}));
                         return r.ok?d:{symbol,error:d.error||'Investigación no disponible',limitations:d.limitations||[]};
-                    }catch(e){return{symbol,error:e.name==='AbortError'?'Investigación externa agotó 15 segundos; se continúa con los datos de cartera.':String(e.message||e)};}
+                    }catch(e){return{symbol,error:e.name==='AbortError'?'La investigación externa agotó el tiempo disponible.':String(e.message||e)};}
                     finally{if(timer)clearTimeout(timer);}
                 }));
                 context.externalResearch=context.externalResearch.filter(Boolean);
