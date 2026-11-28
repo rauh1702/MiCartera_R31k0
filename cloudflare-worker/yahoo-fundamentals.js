@@ -1859,27 +1859,7 @@ export default {
         }
         try{out.news=(await fetchYahooNews(symbol,name)).sort((a,b)=>(b.publishedAt||"").localeCompare(a.publishedAt||"")).slice(0,6).map(x=>({title:x.title,summary:x.summary,publisher:x.publisher,publishedAt:x.publishedAt,url:x.url,impact:x.impact}));if(out.news.length)out.sources.push({name:"Yahoo Finance News",url:"https://finance.yahoo.com/quote/"+symbol+"/news/"})}catch(e){out.limitations.push("Noticias: "+String(e.message||e).slice(0,140))}
         if(!out.fundamentals&&!out.sec&&!out.news.length)return json({error:"No se pudo obtener investigación externa.",status:"unavailable",identity:{symbol,requestedName:name||null,validated:false},limitations:out.limitations,sources:out.sources},502,origin);
-        if(false){ // No se permiten filings ni cifras estáticas como fallback.
-          for(const filing of out.sec.filings.slice(0,2)){
-            try{
-              const doc=await fetchWithTimeout(filing.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,text/plain,*/*"}},6500);
-              if(!doc.ok){out.sec.filingReview.documents.push({...filing,reviewStatus:"HTTP "+doc.status,excerpts:[]});continue;}
-              const html=(await doc.text()).slice(0,2200000);
-              const body=html.replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\\s+/g," ");
-              const terms=["Iridium Transaction","ATM Equity Offerings","convertible senior notes","shares outstanding","common stock issued","bridge loan","cash and cash equivalents","revenue"];
-              const excerpts=[];
-              for(const term of terms){const index=body.toLowerCase().indexOf(term.toLowerCase());if(index>=0)excerpts.push(body.slice(Math.max(0,index-260),Math.min(body.length,index+900)).trim());}
-              out.sec.filingReview.documents.push({...filing,reviewStatus:"reviewed_fallback_fetch",excerpts});
-            }catch(error){out.sec.filingReview.documents.push({...filing,reviewStatus:String(error?.message||error).slice(0,120),excerpts:[]});}
-          }
-          out.sec.filingReview.documentsAttempted=out.sec.filingReview.documents.length;
-          out.sec.filingReview.documentsReviewed=out.sec.filingReview.documents.filter(d=>["reviewed","reviewed_fallback_fetch"].includes(d.reviewStatus)).length;
-          out.sec.filingReview.documentsWithRelevantLanguage=out.sec.filingReview.documents.filter(d=>["reviewed","reviewed_fallback_fetch"].includes(d.reviewStatus)&&d.excerpts?.length).length;
-          out.sec.filingReview.note="documentsAttempted cuenta intentos; documentsReviewed solo documentos descargados y procesados. La búsqueda automática de términos no equivale a revisar íntegramente el filing.";
-          const reviewByAccession=new Map(out.sec.filingReview.documents.map(d=>[d.accession,d]));
-          out.sec.filings=out.sec.filings.map(f=>{const reviewed=reviewByAccession.get(f.accession);return reviewed?{...f,reviewStatus:reviewed.reviewStatus,excerpts:reviewed.excerpts||[]}:f;});
-          out.sec.filingReview.reviewedAt=new Date().toISOString();
-        }
+        
         out.audit=buildResearchAudit(out);
         const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
         const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
@@ -2197,9 +2177,7 @@ export default {
               warnings:(x.audit.warnings||[]).slice(0,8),
               officialYoY:x.audit.officialYoY||null,
               calculations:x.audit.calculations?{revenueYoY:x.audit.calculations.revenueYoY}:null,
-              officialFallbackMetrics:x.audit.officialFallbackMetrics||null,
               corporateEvents:(x.audit.corporateEvents||[]).slice(0,6),
-              corporateFinanceControls:x.audit.corporateFinanceControls||null,
               sourceCoverage:x.audit.sourceCoverage||null
             }:null,
             investorRelations:x.investorRelations?{
@@ -2252,8 +2230,7 @@ export default {
               version:x.audit.version,status:x.audit.status,statusDetail:x.audit.statusDetail,
               warnings:(x.audit.warnings||[]).slice(0,5),
               officialYoY:x.audit.officialYoY,
-              officialFallbackMetrics:x.audit.officialFallbackMetrics,
-              corporateEvents:(x.audit.corporateEvents||[]).slice(0,4),corporateFinanceControls:x.audit.corporateFinanceControls||null
+              corporateEvents:(x.audit.corporateEvents||[]).slice(0,4)
             }:null,
             investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,error:x.investorRelations.error}:null,
             fundamentals:x.fundamentals?{price:x.fundamentals.price,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,1)}:null,
