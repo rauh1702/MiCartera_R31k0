@@ -3311,7 +3311,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         const sd=await sr.json().catch(()=>({}));
                         if(sr.ok){
                             context.marketSearch={query:sd.query||question,quotes:(sd.quotes||[]).slice(0,5),news:(sd.news||[]).slice(0,5),sources:sd.sources||[],limitations:sd.limitations||[],generatedAt:sd.generatedAt||null};
-                            researchTargets=(sd.quotes||[]).filter(x=>x.symbol).slice(0,2).map(x=>({symbol:String(x.symbol),name:String(x.name||'')}));
+                            researchTargets=(sd.quotes||[]).filter(x=>x.symbol).slice(0,2).map(x=>({symbol:String(x.symbol),name:String(x.name||''),cik:x.cik?String(x.cik):null}));
                         }else context.marketSearch={query:question,quotes:[],news:[],limitations:[sd.error||'Búsqueda de mercado no disponible.']};
                     }catch(e){context.marketSearch={query:question,quotes:[],news:[],limitations:[e.name==='AbortError'?'La búsqueda de mercado agotó el tiempo disponible.':String(e.message||e)]};}
                     finally{if(searchTimer)clearTimeout(searchTimer);}
@@ -3322,7 +3322,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     const controller=new AbortController();let timer;
                     try{
                         timer=setTimeout(()=>controller.abort(),18000);
-                        const r=await fetch(ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||'')),{signal:controller.signal});
+                        const researchUrl=ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||''))+(asset.cik?'&cik='+encodeURIComponent(String(asset.cik)):'');const r=await fetch(researchUrl,{signal:controller.signal});
                         const d=await r.json().catch(()=>({}));
                         return r.ok?d:{symbol,error:d.error||'Investigación no disponible',limitations:d.limitations||[]};
                     }catch(e){return{symbol,error:e.name==='AbortError'?'La investigación externa agotó el tiempo disponible.':String(e.message||e)};}
