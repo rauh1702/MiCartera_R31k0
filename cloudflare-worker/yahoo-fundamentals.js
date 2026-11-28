@@ -1125,8 +1125,9 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const system = options.messages?.find(m => m.role === "system")?.content || "";
     const contents = (options.messages || []).filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "") }] }));
     let diagnostic = "";
+    const geminiTimeoutMs = String(selection.section||"") === "warren" ? 28000 : 20000;
     for (const outputBudget of [2600, 4096]) {
-      const r = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: system ? { parts: [{ text: system }] } : undefined, contents, generationConfig: { temperature: 0.2, maxOutputTokens: outputBudget } }) }, 20000);
+      const r = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: system ? { parts: [{ text: system }] } : undefined, contents, generationConfig: { temperature: 0.2, maxOutputTokens: outputBudget } }) }, geminiTimeoutMs);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + ": " + String(d?.error?.message || "error").slice(0, 300));
       const candidate = d?.candidates?.[0] || {};
@@ -1144,13 +1145,33 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const warrenRequest = String(selection.section||"") === "warren";
     const outputBudgets = warrenRequest ? [2500, 4000] : [3000, 5000];
     for (const outputBudget of outputBudgets) {
-      const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: options.messages, max_tokens: outputBudget, temperature: 0.2, reasoning_effort: "low", reasoning_format: "hidden", stream: false }) }, 25000);
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error("Groq HTTP " + r.status + ": " + String(d?.error?.message || "error").slice(0, 300));
-      const choice = d?.choices?.[0] || {}, response = String(choice?.message?.content || "").trim();
-      const finish = String(choice.finish_reason || "no indicado");
-      if (response && finish !== "length") return { response, model: String(d?.model || model), provider: "groq" };
-      diagnostic = "Groq finish_reason=" + finish + ", texto parcial=" + response.length + " caracteres, presupuesto=" + outputBudget;
+      let rateLimitRetries = 0;
+      while (true) {
+        const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: options.messages, max_tokens: outputBudget, temperature: 0.2, reasoning_effort: "low", reasoning_format: "hidden", stream: false }) }, 25000);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const detail = String(d?.error?.message || "error").slice(0, 300);
+          // Groq comunica cuándo termina la ventana TPM. Esperamos ese plazo una
+          // sola vez en vez de abandonar inmediatamente el motor principal.
+          if (r.status === 429 && rateLimitRetries === 0 && warrenRequest) {
+            const match = detail.match(/try again in\\s+([0-9.]+)\\s*s/i);
+            const retrySeconds = match ? Number(match[1]) : 8;
+            if (Number.isFinite(retrySeconds) && retrySeconds <= 22) {
+              const waitMs = Math.max(1000, Math.ceil(retrySeconds * 1000) + 750);
+              diagnostic = "Groq 429 TPM; reintento tras " + (waitMs / 1000).toFixed(1) + " s";
+              await new Promise(resolve => setTimeout(resolve, waitMs));
+              rateLimitRetries++;
+              continue;
+            }
+          }
+          throw new Error("Groq HTTP " + r.status + (rateLimitRetries ? " tras reintento" : "") + ": " + detail);
+        }
+        const choice = d?.choices?.[0] || {}, response = String(choice?.message?.content || "").trim();
+        const finish = String(choice.finish_reason || "no indicado");
+        if (response && finish !== "length") return { response, model: String(d?.model || model), provider: "groq" };
+        diagnostic = "Groq finish_reason=" + finish + ", texto parcial=" + response.length + " caracteres, presupuesto=" + outputBudget;
+        break;
+      }
     }
     throw new Error("Groq no completó el análisis tras ampliar la salida. " + diagnostic);
   };
