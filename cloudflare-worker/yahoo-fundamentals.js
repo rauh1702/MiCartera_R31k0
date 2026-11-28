@@ -953,7 +953,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const model = selection.model && selection.model !== "auto" && provider === "groq" ? selection.model : "openai/gpt-oss-120b";
     let diagnostic = "";
     const warrenRequest = String(selection.section||"") === "warren";
-    const outputBudgets = warrenRequest ? [1050] : [3000, 5000];
+    const outputBudgets = warrenRequest ? [2500, 4000] : [3000, 5000];
     for (const outputBudget of outputBudgets) {
       const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: options.messages, max_tokens: outputBudget, temperature: 0.2, reasoning_effort: "low", reasoning_format: "hidden", stream: false }) }, 25000);
       const d = await r.json().catch(() => ({}));
