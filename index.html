@@ -3354,6 +3354,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     context.marketSearch=null;
                     context.externalResearch=(context.externalResearch||[]).slice(0,1).map(x=>({
                         symbol:x.symbol,name:x.name,companyName:x.companyName,generatedAt:x.generatedAt,
+                        identity:x.identity||null,investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,pageTitle:x.investorRelations.pageTitle,documents:(x.investorRelations.documents||[]).slice(0,5),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,
                         fundamentals:x.fundamentals?{
                             price:x.fundamentals.price,financialData:x.fundamentals.financialData,
                             quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),
@@ -3362,7 +3363,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                             annualIncome:(x.fundamentals.annualIncome||[]).slice(0,1),
                             marketCapitalization:x.fundamentals.marketCapitalization
                         }:null,
-                        sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,
+                        sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,identity:x.sec.identity||null,
                             shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,
                             filings:(x.sec.filings||[]).slice(0,3),
                             filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,
@@ -3378,9 +3379,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 // Último recurso para que conversación + contexto nunca excedan el límite del Worker.
                 if(contextJson.length>26000){
                     context.externalResearch=(context.externalResearch||[]).map(x=>({
-                        symbol:x.symbol,name:x.name,companyName:x.companyName,
+                        symbol:x.symbol,name:x.name,companyName:x.companyName,identity:x.identity||null,
+                        investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,documents:(x.investorRelations.documents||[]).slice(0,3),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,
                         fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData}:null,
-                        sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure}:null
+                        sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,identity:x.sec.identity||null,filings:(x.sec.filings||[]).slice(0,3),shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure}:null
                     }));
                     contextJson=JSON.stringify(context);
                 }
@@ -3398,10 +3400,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                             currentPrice:p.currentPrice,pmp:p.pmp
                         })),
                         externalResearch:(context.externalResearch||[]).slice(0,1).map(x=>({
-                            symbol:x.symbol,name:x.name,companyName:x.companyName,
+                            symbol:x.symbol,name:x.name,companyName:x.companyName,identity:x.identity||null,
+                            investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,documents:(x.investorRelations.documents||[]).slice(0,3),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,
                             fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData}:null,
-                            sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure}:null,
-                            sources:(x.sources||[]).slice(0,2),limitations:(x.limitations||[]).slice(0,3)
+                            sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,identity:x.sec.identity||null,filings:(x.sec.filings||[]).slice(0,3),shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure}:null,
+                            sources:(x.sources||[]).slice(0,3),limitations:(x.limitations||[]).slice(0,4)
                         }))
                     };
                     contextJson=JSON.stringify(context);
