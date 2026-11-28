@@ -1173,7 +1173,24 @@ async function discoverInvestorRelationsUrl(companyWebsite) {
   }
   const unique=[...new Map(candidates.sort((a,b)=>b.score-a.score).map(x=>[x.url,x])).values()];
   const best=unique[0];
-  return best?{status:"discovered",url:best.url,label:best.label,sourceWebsite:home.toString(),candidates:unique.slice(0,5)}:{status:"not_found",sourceWebsite:home.toString(),note:"No se encontró un enlace explícito a relaciones con inversores en la web corporativa."};
+  if(best)return {status:"discovered",url:best.url,label:best.label,sourceWebsite:home.toString(),candidates:unique.slice(0,5),method:"official_homepage_link"};
+  // Fallback de rutas habituales en webs corporativas que no exponen el enlace en portada.
+  const guessedPaths=["/investors","/investor-relations","/investors/financials","/company/investors"];
+  const guessedChecks=[];
+  for(const pathname of guessedPaths){
+   const target=new URL(pathname,home.origin);
+   try{
+    const check=await fetchWithTimeout(target.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},3500);
+    guessedChecks.push({url:target.toString(),status:check.status});
+    if(!check.ok)continue;
+    const page=(await check.text()).slice(0,350000).toLowerCase();
+    const hasIr=/(investor relations|investors|shareholders|financial results|annual report|quarterly results|sec filings)/i.test(page);
+    const hostToken=normalizeResearchLabel(home.hostname.split(".")[0]).replace(/^(www|ir)$/,"");
+    const hasCompanyToken=!hostToken||normalizeResearchLabel(page).includes(hostToken);
+    if(hasIr&&hasCompanyToken)return {status:"discovered",url:target.toString(),label:"Ruta IR verificada por contenido",sourceWebsite:home.toString(),method:"same_domain_common_path",guessedChecks};
+   }catch(error){guessedChecks.push({url:target.toString(),error:String(error?.message||error).slice(0,100)});}
+  }
+  return {status:"not_found",sourceWebsite:home.toString(),guessedChecks,note:"No se encontró un enlace IR ni una ruta habitual verificable en el dominio corporativo."};
  } catch(error){return {status:"unavailable",error:String(error?.message||error).slice(0,180)};}
 }
 /* Identidad secundaria por ticker, independiente de quoteSummary/cookie/crumb. */
