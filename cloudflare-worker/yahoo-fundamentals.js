@@ -1063,6 +1063,27 @@ function buildCorporateFinanceControls(symbol, fallback) {
   ]
  };
 }
+
+/* Controles de coherencia contable transversales, independientes del ticker. */
+function applyGeneralFinancialGuardrails(answer,researchItems) {
+ let output=String(answer||""),warnings=[];
+ const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
+ const low=output.toLowerCase();
+ const hasCashFlow=audits.some(a=>(a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0) ||
+  (a.officialFallbackMetrics&&a.officialFallbackMetrics.operatingCashFlowNineMonthsUSD!=null) ||
+  (a.corporateFinanceControls&&a.corporateFinanceControls.operatingCashFlow&&a.corporateFinanceControls.operatingCashFlow.valueUSD!=null));
+ if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))
+  warnings.push({code:"cash_flow_not_operating_loss",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
+ const hasCashAndProceeds=audits.some(a=>{const m=a.officialFallbackMetrics||{},c=a.corporateFinanceControls||{};return m.cashAndEquivalentsUSD!=null&&(m.atmNetProceedsNineMonthsUSD!=null||(c.atm&&c.atm.netProceedsUSD!=null));});
+ if(hasCashAndProceeds&&low.includes("atm")&&(low.includes("total financiación")||low.includes("total de financiación"))&&low.includes("efectivo"))
+  warnings.push({code:"possible_funding_double_count",message:"No sumes automáticamente caja y proceeds históricos de una emisión: pueden estar ya incorporados, total o parcialmente, en el saldo de caja. Reconcilia fechas, usos y flujos."});
+ const undrawn=audits.some(a=>{const c=a.corporateFinanceControls||{},b=c.bridgeLoan||{};return b.status==="terminated"&&Number(b.drawnAmountUSD||0)===0;});
+ if(undrawn&&(low.includes("préstamo puente vigente")||low.includes("crédito disponible")||low.includes("financiación disponible")&&low.includes("3.600 millones")))
+  warnings.push({code:"undrawn_commitment_not_funding",message:"Un compromiso de crédito cancelado y no dispuesto no es deuda ni financiación disponible. Distingue compromiso, importe dispuesto y saldo pendiente."});
+ if(warnings.length) output += [ "", "", "### Revisión de coherencia financiera", ...warnings.map(w=>"- **Control:** "+w.message)].join(String.fromCharCode(10));
+ return {answer:output,warnings};
+}
+
 function applyCorporateFinanceGuardrails(answer,researchItems) {
  let text=String(answer||""),warnings=[];
  for(const item of (researchItems||[])){
@@ -2210,7 +2231,8 @@ export default {
         const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", { messages:[{role:"system",content:system},...cleanMessages], max_tokens:1050 }, { ...aiConfig, provider:"auto", model:"auto", section:"warren" });
         const answer = String(result?.response || result?.result?.response || "").trim().slice(0,11000);
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
-        const corporateGuardrails=applyCorporateFinanceGuardrails(answer,research);
+        const generalGuardrails=applyGeneralFinancialGuardrails(answer,research);
+        const corporateGuardrails=applyCorporateFinanceGuardrails(generalGuardrails.answer,research);
         const sourcesUsed=[];
         for(const item of research){
           if(item.sec){
@@ -2232,7 +2254,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:corporateGuardrails.answer, analysisReview:{version:"corporate-finance-guardrails-v1",warningCount:corporateGuardrails.warnings.length,warnings:corporateGuardrails.warnings}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:corporateGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v2",warningCount:generalGuardrails.warnings.length+corporateGuardrails.warnings.length,warnings:[...generalGuardrails.warnings,...corporateGuardrails.warnings]}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700) },502,origin);
       }
