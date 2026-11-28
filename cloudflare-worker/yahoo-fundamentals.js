@@ -1053,6 +1053,7 @@ async function fetchYahooIssuerSearch(symbol,name=""){
   if(!match)return {status:"not_found",source:"Yahoo Finance Search"};
   const legalName=String(match.longname||match.shortname||"").trim()||null;
   const identity=validateResearchIdentity(symbol,name,legalName,{symbol:match.symbol});
+  if(name&&!legalName){identity.valid=false;identity.reason="Yahoo Search no devolvió nombre legal; no se puede validar la coincidencia con el nombre solicitado.";}
   return {status:identity.valid?"available":"identity_mismatch",source:"Yahoo Finance Search",identity,name:legalName,exchange:match.exchDisp||match.exchange||null,quoteType:match.quoteType||null,currency:match.currency||null};
  }catch(error){return {status:"unavailable",source:"Yahoo Finance Search",error:String(error?.message||error).slice(0,150)};}
 }
@@ -2227,7 +2228,7 @@ export default {
             }:null,
             investorRelations:x.investorRelations?{
               status:x.investorRelations.status,url:x.investorRelations.url,
-              documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,form:d.form,date:d.date,reviewStatus:d.reviewStatus})),
+              documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,form:d.form,date:d.date,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,260))})),
               error:x.investorRelations.error,statusCode:x.investorRelations.statusCode
             }:null,
             researchGeneratedAt:x.researchGeneratedAt,
