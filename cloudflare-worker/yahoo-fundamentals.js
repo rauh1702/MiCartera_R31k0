@@ -1498,7 +1498,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v5:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v6:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
@@ -1582,7 +1582,7 @@ export default {
                 const reviewTargets=[...forms].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,10);
                 const reviewed=await Promise.all(reviewTargets.map(async filing=>{
                   try {
-                    const response=await fetchWithTimeout(filing.url,{headers:{"User-Agent":h["User-Agent"],"Accept":"text/html,text/plain,*/*"}},7000);
+                    const response=await fetchWithTimeout(filing.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,text/plain,*/*"}},7000);
                     if(!response.ok)return {...filing,reviewStatus:"HTTP "+response.status,excerpts:[]};
                     const html=(await response.text()).slice(0,3500000);
                     const body=html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\s+/g," ");
