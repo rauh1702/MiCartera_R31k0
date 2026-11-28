@@ -961,7 +961,8 @@ async function fetchSecFirstOk(urls, headers, timeoutMs = 9000) {
 }
 const SEC_ISSUER_DIRECTORY={
  RKLB:{cik:"0001819994",legalName:"Rocket Lab Corporation",aliases:["rocket lab","rocket lab corporation","rocket lab usa"],fiscalYearEndMonth:12,investorRelations:"https://investors.rocketlabcorp.com/financial-information/sec-filings",recentFilingsFallback:[{form:"10-Q",date:"2026-11-09",reportDate:"2026-09-30",accession:"0001819994-26-000074",url:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/rklb-20260930.htm",indexUrl:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/0001819994-26-000074-index.html"},{form:"8-K",date:"2026-11-09",reportDate:"2026-11-09",accession:"0001819994-26-000073",url:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000073/rklb-20261109.htm"}],fallbackFacts:{asOf:"2026-09-30",filed:"2026-11-09",currency:"USD",unit:"thousands unless stated",revenueQ3_2026:267834,revenueQ3_2025:155080,netIncomeQ3_2026:-79677,netIncomeQ3_2025:-18257,cashAndEquivalents:4447665,marketableSecuritiesCurrent:160290,totalCurrentAssets:5252925,operatingCashFlowNineMonths:-127254,investingCashFlowNineMonths:-113893,financingCashFlowNineMonths:3863886,atmNetProceedsNineMonths:3875200,sharesOutstandingAt2026_11_04:632020915,iridiumTransaction:{agreementDate:"2026-06-28",enterpriseValueUSD:8000000000,cashConsiderationPerIridiumShareUSD:27,expectedCashRequirementUSD:3000000000,expectedCloseYear:2027,bridgeLoanCommitmentUSD:3600000000,bridgeLoanTerminatedDate:"2026-09-15",iridiumDebtExpectedToRemainUSD:1775000000,conditions:"Aprobaciones regulatorias pendientes, incluida FCC y determinadas autoridades extranjeras."},sourceUrl:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/rklb-20260930.htm",note:"Fallback estático del 10-Q oficial presentado el 09/11/2026; no equivale a consulta dinámica."}},
- ONDS:{cik:"0001646188",legalName:"Ondas Holdings Inc.",aliases:["ondas","ondas holdings"],investorRelations:"https://ir.ondas.com/financial-information/sec-filings"}
+ ONDS:{cik:"0001646188",legalName:"Ondas Holdings Inc.",aliases:["ondas","ondas holdings"],investorRelations:"https://ir.ondas.com/financial-information/sec-filings"},
+ MSFT:{cik:"0000789019",legalName:"Microsoft Corporation",aliases:["microsoft","microsoft corporation"],fiscalYearEndMonth:6,investorRelations:"https://www.microsoft.com/en-us/investor/earnings/fy-2027-q1/press-release-webcast"}
 };
 function normalizeResearchLabel(value){return String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function validateResearchIdentity(symbol,name,legalName,quote){
@@ -975,11 +976,15 @@ async function fetchInvestorRelationsDocuments(url) {
   if(!response.ok)return {status:"unavailable",url,statusCode:response.status,documents:[]};
   const html=(await response.text()).slice(0,1600000),documents=[];
   const decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
+  const pageText=decode(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
+  const financialTerms=["total revenue","revenue","operating income","net income","diluted earnings per share","cash and cash equivalents","short-term investments","total current assets","total assets","total debt","operating cash flow","cash from operations","capital expenditures","free cash flow","azure revenue","microsoft cloud","ingresos","beneficio neto","flujo de caja"];
+  const pageExcerpts=[];
+  for(const term of financialTerms){const i=pageText.toLowerCase().indexOf(term);if(i>=0){const snippet=pageText.slice(Math.max(0,i-160),Math.min(pageText.length,i+560)).trim();if(!pageExcerpts.includes(snippet))pageExcerpts.push(snippet);}if(pageExcerpts.length>=10)break;}
   const anchors=html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[];
   for(const tag of anchors){
    const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
    const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
-   if(!href||!label||!/(10-q|10-k|8-k|quarterly|annual|earnings|financial results|sec filing|results presentation|shareholder letter)/i.test(label+" "+href))continue;
+   if(!href||!label||!/(10-q|10-k|8-k|quarterly|annual|earnings|financial results|sec filing|results presentation|shareholder letter|press release)/i.test(label+" "+href))continue;
    let absolute;try{absolute=new URL(href,parsed).toString();}catch{continue;}
    if(absolute.protocol!=="https:")continue; // Permite CDN/hosting documental enlazado desde la página oficial.
    if(!documents.some(x=>x.url===absolute))documents.push({title:label.slice(0,180),url:absolute});
@@ -989,7 +994,8 @@ async function fetchInvestorRelationsDocuments(url) {
   // Descarga una muestra pequeña de documentos HTML oficiales para aportar evidencia,
   // no solo enlaces. Los PDF se registran, pero no se finge haberlos leído.
   const documentChecks=[];
-  for(const doc of documents.slice(0,5)){
+  if(pageExcerpts.length)documentChecks.push({title:"Página oficial de relaciones con inversores",url:parsed.toString(),reviewStatus:"html_page_excerpted",contentType:"text/html",excerpts:pageExcerpts});
+  for(const doc of documents.slice(0,3)){
    try{
     const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf"}},6500);
     if(!file.ok){documentChecks.push({...doc,reviewStatus:"HTTP "+file.status,excerpts:[]});continue;}
@@ -1662,15 +1668,15 @@ export default {
       // Acepta consultas conversacionales habituales y extrae la entidad, no la frase completa.
       const stripEntityQuery=value=>{
         let q=String(value||"").trim();
-        q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\\s+)*(?:(?:un|una)\\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|qu[eé] opinas de|que opinas de|qu[eé] me puedes decir de|que me puedes decir de|dime algo de|dime sobre|informaci[oó]n sobre|informacion sobre|que sabes de|qu[eé] sabes de)\\s*/i,"");
-        q=q.replace(/^(?:de|sobre|acerca de|la empresa|la compa[nñ][ií]a|las acciones de|acciones de|la acci[oó]n de|la accion de|las acciones|el ticker)\\s+/i,"");
-        q=q.replace(/\\s+(?:y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad|sus fundamentales|su potencial|si invertir)\\b[\\s\\S]*$/i,"");
+        q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\s+)*(?:(?:un|una)\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|qu[eé] opinas de|que opinas de|qu[eé] me puedes decir de|que me puedes decir de|dime algo de|dime sobre|informaci[oó]n sobre|informacion sobre|que sabes de|qu[eé] sabes de)\s*/i,"");
+        q=q.replace(/^(?:de|sobre|acerca de|la empresa|la compa[nñ][ií]a|las acciones de|acciones de|la acci[oó]n de|la accion de|las acciones|el ticker)\s+/i,"");
+        q=q.replace(/\s+(?:y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad|sus fundamentales|su potencial|si invertir)\b[\s\S]*$/i,"");
         q=q.replace(/[¿?¡!.,;:]+$/g,"").trim();
         return q.slice(0,100)||String(value||"").trim().slice(0,100);
       };
       const query=stripEntityQuery(originalQuery);
-      const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim();
-      const qn=norm(query),tokens=qn.split(/\\s+/).filter(t=>t.length>1);
+      const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim();
+      const qn=norm(query),tokens=qn.split(/\s+/).filter(t=>t.length>1);
       let quotes=[],news=[],sources=[],limitations=[],resolutionMethod=null;
       // Primera vía: Yahoo Finance Search. Solo se aceptan coincidencias con identidad textual suficiente.
       try{
@@ -1703,7 +1709,7 @@ export default {
       // Permite resolver por nombre legal aunque Yahoo Search esté bloqueado o no encuentre el emisor.
       if(!quotes.length){
         try{
-          const secHeaders={"User-Agent":"MiCartera R31k0 contact github.com/rauh1702/MiCartera_R31k0","Accept":"application/json"};
+          const secHeaders={"User-Agent":"MiCartera R31k0/1.0 (https://github.com/rauh1702/MiCartera_R31k0)","Accept":"application/json"};
           const lookup=await fetchSecFirstOk(["https://www.sec.gov/files/company_tickers.json","https://www.sec.gov/files/company_tickers_exchange.json"],secHeaders,8500);
           if(!lookup.response)throw new Error("SEC ticker directory HTTP no disponible ("+lookup.attempts.map(x=>x.status||x.error).join(", ")+")");
           const directory=await lookup.response.json();
@@ -1721,7 +1727,14 @@ export default {
           else limitations.push("El directorio SEC no encontró una coincidencia exacta o suficientemente completa para «"+query+"».");
         }catch(error){limitations.push("SEC issuer directory: "+String(error?.message||error).slice(0,170));}
       }
-      if(!quotes.length&&!limitations.length)limitations.push("No se encontró una coincidencia verificable para «"+query+"». Prueba con el ticker o el nombre legal.");
+      if(!quotes.length){
+         const known=Object.entries(SEC_ISSUER_DIRECTORY).flatMap(([ticker,issuer])=>[{ticker,issuer,label:issuer.legalName},...(issuer.aliases||[]).map(alias=>({ticker,issuer,label:alias}))]);
+         const matched=known.filter(x=>normalizeResearchLabel(x.label)===qn||normalizeResearchLabel(x.ticker)===qn);
+         const unique=[...new Map(matched.map(x=>[x.ticker,x])).values()];
+         quotes=unique.slice(0,3).map(x=>({symbol:x.ticker,name:x.issuer.legalName,exchange:"Known issuer fallback",quoteType:"EQUITY",currency:"USD",cik:x.issuer.cik,identitySource:"known issuer directory"}));
+         if(quotes.length){sources.push({name:"Directorio interno de emisores verificados",url:"https://www.sec.gov/edgar/search/"});resolutionMethod="known_issuer_directory";}
+       }
+       if(!quotes.length&&!limitations.length)limitations.push("No se encontró una coincidencia verificable para «"+query+"». Prueba con el ticker o el nombre legal.");
       return json({query:originalQuery,searchTerm:query,quotes,news,generatedAt:new Date().toISOString(),resolutionMethod,identityResolved:quotes.length>0,sources,limitations},200,origin);
     }
 
