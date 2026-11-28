@@ -986,7 +986,33 @@ async function fetchInvestorRelationsDocuments(url) {
    if(documents.length>=12)break;
   }
   const title=decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"").replace(/<[^>]*>/g," ").trim();
-  return {status:"available",url:parsed.toString(),pageTitle:title||null,documents,checkedAt:new Date().toISOString(),note:"Enlaces extraídos de la página oficial de relaciones con inversores; no se han descargado ni auditado automáticamente los documentos enlazados."};
+  // Descarga una muestra pequeña de documentos HTML oficiales para aportar evidencia,
+  // no solo enlaces. Los PDF se registran, pero no se finge haberlos leído.
+  const documentChecks=[];
+  for(const doc of documents.slice(0,5)){
+   try{
+    const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf"}},6500);
+    if(!file.ok){documentChecks.push({...doc,reviewStatus:"HTTP "+file.status,excerpts:[]});continue;}
+    const contentType=String(file.headers.get("content-type")||"").toLowerCase();
+    if(contentType.includes("pdf")||/\.pdf(?:$|[?#])/i.test(doc.url)){
+     documentChecks.push({...doc,reviewStatus:"PDF_NOT_PARSED",contentType,excerpts:[]});continue;
+    }
+    if(!contentType.includes("html")&&!contentType.includes("text")&&!contentType.includes("xml")){
+     documentChecks.push({...doc,reviewStatus:"UNSUPPORTED_CONTENT_TYPE",contentType,excerpts:[]});continue;
+    }
+    const source=(await file.text()).slice(0,850000);
+    const body=decode(source.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
+    const terms=["revenue","net income","operating income","cash and cash equivalents","operating cash flow","free cash flow","total assets","total debt","earnings per share","guidance","ingresos","beneficio neto","flujo de caja"];
+    const excerpts=[];
+    for(const term of terms){
+     const index=body.toLowerCase().indexOf(term);
+     if(index>=0){const snippet=body.slice(Math.max(0,index-180),Math.min(body.length,index+520)).trim();if(!excerpts.includes(snippet))excerpts.push(snippet);}
+     if(excerpts.length>=5)break;
+    }
+    documentChecks.push({...doc,reviewStatus:"html_downloaded_excerpted",contentType,excerpts});
+   }catch(error){documentChecks.push({...doc,reviewStatus:String(error?.message||error).slice(0,100),excerpts:[]});}
+  }
+  return {status:"available",url:parsed.toString(),pageTitle:title||null,documents:documentChecks,documentsAttempted:documentChecks.length,documentsReviewed:documentChecks.filter(d=>d.reviewStatus==="html_downloaded_excerpted").length,checkedAt:new Date().toISOString(),note:"Se descargaron y extrajeron extractos de los documentos HTML accesibles. Los PDF se identifican, pero no se interpretan; los extractos no equivalen a revisar íntegramente los documentos."};
  } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,160),documents:[]};}
 }
 /* Descubre la página oficial de relaciones con inversores desde la web corporativa. */
