@@ -1918,6 +1918,7 @@ export default {
             }
             const secIdentity=validateResearchIdentity(symbol,name,out.sec.companyName||issuer?.legalName||null,{symbol});
             out.sec.identity={...secIdentity,matchedKnownIssuer:Boolean(issuer),investorRelationsFallback:issuer?.investorRelations||null};
+            if(!secIdentity.valid){out.sec.identity.quarantined=true;out.sec.facts={};out.sec.filings=[];out.sec.filingReview={documentsAttempted:0,documentsReviewed:0,documents:[],note:"Se descartaron datos SEC porque el nombre legal no coincide con la identidad solicitada."};out.limitations.push("SEC: datos descartados por discrepancia de identidad del emisor.");}
             out.sources.push({name:"SEC EDGAR",url:"https://www.sec.gov/edgar/browse/?CIK="+Number(cik)});
             if(issuer?.investorRelations)out.sources.push({name:"Relaciones con inversores · fuente oficial alternativa",url:issuer.investorRelations});
           } else {
