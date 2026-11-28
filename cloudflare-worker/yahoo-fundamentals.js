@@ -651,7 +651,7 @@ function sanitizeDeepDiveAnalysis(analysis,validation,data){
  // Retirar fechas de ingresos que no existen en la serie trimestral recibida.
  const incomeRowsForDates=validation?.checks?.find(x=>x.code==="revenue_series")?.periods||[];
  const allowedIncomeDates=new Set(incomeRowsForDates.map(x=>x.date));
- text=text.split("\\n").map(line=>{if(/(?:ingresos|ventas|facturaci[oó]n|trimestral|trimestre)/i.test(line)){const dates=[...line.matchAll(/20\\d{2}-\\d{2}-\\d{2}/g)].map(x=>x[0]);if(dates.some(d=>!allowedIncomeDates.has(d)))return "- **Periodo no verificado:** La fecha o etiqueta del dato de ingresos no coincide con el histórico financiero recibido; no se utiliza para calcular crecimiento.";}return line;}).join("\\n");
+ text=text.split("\n").map(line=>{if(/(?:ingresos|ventas|facturaci[oó]n|trimestral|trimestre)/i.test(line)){const dates=[...line.matchAll(/20\d{2}-\d{2}-\d{2}/g)].map(x=>x[0]);if(dates.some(d=>!allowedIncomeDates.has(d)))return "- **Periodo no verificado:** La fecha o etiqueta del dato de ingresos no coincide con el histórico financiero recibido; no se utiliza para calcular crecimiento.";}return line;}).join("\n");
  // Eliminar afirmaciones YoY si no existe comparación entre el mismo trimestre de dos años distintos.
  const yoy=validation?.checks?.find(x=>x.code==="revenue_yoy_calculated");
  if(!yoy){text=text.replace(/[^\n.!?]*(?:ingresos|ventas|facturaci[oó]n)[^\n.!?]*(?:YoY|interanual|mismo periodo del a[nñ]o anterior|mismo trimestre del a[nñ]o anterior)[^\n.!?]*[.!?]?/gi,"No se puede calcular el crecimiento interanual: faltan dos cierres trimestrales comparables del mismo periodo. ");}
