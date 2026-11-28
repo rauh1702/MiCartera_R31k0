@@ -1376,6 +1376,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
         }
         break;
       } catch(error) {
+        if(error?.geminiAudit) throw error;
         const isTimeout=/abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""));
         fail(isTimeout
           ? "Gemini timeout tras "+audit.timeoutMs+" ms; no se recibieron cabeceras HTTP en el intento actual. Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
