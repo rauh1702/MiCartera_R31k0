@@ -1349,15 +1349,19 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
       if(remaining<=500) fail("Gemini agotó el presupuesto global de "+audit.timeoutMs+" ms antes de completar el intento.");
       audit.currentAttempt++;
       const attemptStarted=Date.now();
-      const attemptAudit={attempt:audit.currentAttempt,startedAt:new Date().toISOString(),timeToHeadersMs:null,httpStatus:null,httpOk:null,bodyReadMs:null,errorName:null,errorMessage:null};
+      const attemptAudit={attempt:audit.currentAttempt,startedAt:new Date().toISOString(),timeoutMs:null,timeToHeadersMs:null,httpStatus:null,httpOk:null,bodyReadMs:null,errorName:null,errorMessage:null,retryScheduled:false};
       audit.attempts.push(attemptAudit);
       audit.failureStage="waiting_for_http_headers";
       try {
         const headersStarted=Date.now();
+        // En WARREN limitamos el primer intento a 24 s para reservar tiempo
+        // para una única recuperación dentro del presupuesto global de 52 s.
+        const attemptTimeoutMs=isWarren&&audit.currentAttempt===1?Math.min(24000,remaining):remaining;
+        attemptAudit.timeoutMs=attemptTimeoutMs;
         response=await fetchWithTimeout(
           "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
           {method:"POST",headers:{"Content-Type":"application/json"},body:requestJson},
-          remaining
+          attemptTimeoutMs
         );
         const headerMs=Date.now()-headersStarted;
         attemptAudit.timeToHeadersMs=headerMs;
@@ -1400,6 +1404,28 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
         attemptAudit.elapsedMs=Date.now()-attemptStarted;
         audit.currentAttemptElapsedMs=attemptAudit.elapsedMs;
         const waitingForHeaders=audit.failureStage==="waiting_for_http_headers";
+        // Un AbortError por el timeout individual del primer intento o un fallo
+        // de transporte antes de cabeceras permite una sola recuperación.
+        // Los errores al leer el cuerpo no se reintentan.
+        const retryablePreHeader=waitingForHeaders&&(isTimeout||String(error?.name||"")==="TypeError");
+        const retryDelayMs=1200;
+        const retryBudget=audit.timeoutMs-(Date.now()-startedAt);
+        if(isWarren&&retryablePreHeader&&audit.retryCount===0&&retryBudget>retryDelayMs+1000){
+          attemptAudit.retryScheduled=true;
+          audit.retryAttempts.push({
+            attempt:audit.currentAttempt,
+            reason:isTimeout?"pre_header_timeout":"pre_header_transport_error",
+            errorName:attemptAudit.errorName,
+            errorMessage:attemptAudit.errorMessage,
+            elapsedMs:attemptAudit.elapsedMs,
+            attemptTimeoutMs:attemptAudit.timeoutMs,
+            retryDelayMs
+          });
+          audit.retryCount=1;
+          audit.failureStage="waiting_before_retry";
+          await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
+          continue;
+        }
         audit.failureStage=waitingForHeaders?"waiting_for_http_headers":"reading_http_response_body";
         fail(waitingForHeaders
           ? (isTimeout
