@@ -981,7 +981,7 @@ async function fetchInvestorRelationsDocuments(url) {
    const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
    if(!href||!label||!/(10-q|10-k|8-k|quarterly|annual|earnings|financial results|sec filing|results presentation|shareholder letter)/i.test(label+" "+href))continue;
    let absolute;try{absolute=new URL(href,parsed).toString();}catch{continue;}
-   if(!absolute.startsWith(parsed.origin+"/"))continue;
+   if(absolute.protocol!=="https:")continue; // Permite CDN/hosting documental enlazado desde la página oficial.
    if(!documents.some(x=>x.url===absolute))documents.push({title:label.slice(0,180),url:absolute});
    if(documents.length>=12)break;
   }
@@ -1524,7 +1524,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v10:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v11:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
