@@ -1742,7 +1742,7 @@ export default {
     if (url.pathname === "/ai/warren-chat" && request.method === "POST") {
       try {
         const raw = await request.text();
-        if (!raw || raw.length > 32000) return json({ error: "La consulta o el contexto superan el tamaño permitido." }, 413, origin);
+        if (!raw || raw.length > 96000) return json({ error: "La consulta o el contexto superan el límite máximo de 96 KB." }, 413, origin);
         const data = JSON.parse(raw), aiConfig = data?._ai || {}, context = data?.context;
         const messages = Array.isArray(data?.messages) ? data.messages : [];
         if (!context || typeof context !== "object") return json({ error: "No se ha recibido el contexto financiero de MiCartera." }, 400, origin);
