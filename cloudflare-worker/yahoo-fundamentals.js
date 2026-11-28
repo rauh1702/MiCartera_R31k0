@@ -1123,9 +1123,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
  const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
  const low=output.toLowerCase();
- const hasCashFlow=audits.some(a=>(a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0) ||
-  (a.officialFallbackMetrics&&a.officialFallbackMetrics.operatingCashFlowNineMonthsUSD!=null) ||
-  (a.corporateFinanceControls&&a.corporateFinanceControls.operatingCashFlow&&a.corporateFinanceControls.operatingCashFlow.valueUSD!=null));
+ const hasCashFlow=audits.some(a=>a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0);
  if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))
   warnings.push({code:"cash_flow_not_operating_loss",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
  const hasCashAndProceeds=false;
@@ -1861,7 +1859,7 @@ export default {
         }
         try{out.news=(await fetchYahooNews(symbol,name)).sort((a,b)=>(b.publishedAt||"").localeCompare(a.publishedAt||"")).slice(0,6).map(x=>({title:x.title,summary:x.summary,publisher:x.publisher,publishedAt:x.publishedAt,url:x.url,impact:x.impact}));if(out.news.length)out.sources.push({name:"Yahoo Finance News",url:"https://finance.yahoo.com/quote/"+symbol+"/news/"})}catch(e){out.limitations.push("Noticias: "+String(e.message||e).slice(0,140))}
         if(!out.fundamentals&&!out.sec&&!out.news.length)return json({error:"No se pudo obtener investigación externa.",status:"unavailable",identity:{symbol,requestedName:name||null,validated:false},limitations:out.limitations,sources:out.sources},502,origin);
-        if(out.sec?.fallbackUsed){
+        if(false){ // No se permiten filings ni cifras estáticas como fallback.
           for(const filing of out.sec.filings.slice(0,2)){
             try{
               const doc=await fetchWithTimeout(filing.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,text/plain,*/*"}},6500);
@@ -1883,7 +1881,7 @@ export default {
           out.sec.filingReview.reviewedAt=new Date().toISOString();
         }
         out.audit=buildResearchAudit(out);
-        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.sec?.fallbackUsed||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado o fallback, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
+        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
         const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
         out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,quoteSearchIdentity:out.quoteSearchIdentity?.identity||null,validated:Boolean(resolvedIdentity?.valid),validationSource:out.sec?.identity?.valid?"SEC Company Facts":out.fundamentals?.identity?.valid?"Yahoo Finance quoteSummary":out.quoteSearchIdentity?.identity?.valid?"Yahoo Finance Search":null,knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
         if(env?.NEWS_KV)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
