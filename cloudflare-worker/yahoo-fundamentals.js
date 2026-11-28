@@ -1072,7 +1072,7 @@ function applyCorporateFinanceGuardrails(answer,researchItems) {
    text=text.split("\n").map(line=>{
     if(/(?:ATM|at.the.market|al mercado)[^\n]*(?:3[,.]?875|proceeds|ingresos|financiaci[oó]n|diluci[oó]n|dilutiv[oa]s?)|(?:3[,.]?875[^\n]*ATM)/i.test(line)){
      if(atmDone)return "";atmDone=true;warnings.push({code:"atm_claim_normalized",message:"ATM amount and dilution nature normalized."});
-     return "- **ATM:** ingresos netos de 3.875.200.000 USD durante los nueve meses terminados el 30/09/2026 (fallback estático del 10-Q; cifra original en miles de USD). Una emisión de nuevas acciones es dilutiva; el número emitido en ese periodo y el porcentaje de dilución no están verificados en este expediente.";
+     return "- **ATM:** ingresos netos de 3.875.200.000 USD durante los nueve meses terminados el 30/09/2026 (fallback estático del 10-Q; cifra original en miles de USD). Una emisión de nuevas acciones es dilutiva. Un 8-K del 15/09/2026 informó de aproximadamente 29,3 millones de acciones vendidas bajo el programa ATM hasta esa fecha, con 1.944 millones USD de ingresos brutos; este dato no equivale al total de acciones emitidas en los nueve meses ni permite calcular por sí solo el porcentaje exacto de dilución.";
     }return line;
    }).filter(Boolean).join("\n");
   }
