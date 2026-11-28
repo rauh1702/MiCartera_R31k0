@@ -1044,33 +1044,49 @@ function financialEvidenceExcerpts(text,limit=8){
 }
 async function fetchInvestorRelationsDocuments(url) {
  try {
-  const parsed=new URL(url);if(parsed.protocol!=="https:")return {status:"rejected",documents:[],error:"URL oficial no segura."};
-  const response=await fetchWithTimeout(parsed.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},7500);
-  if(!response.ok)return {status:"unavailable",url,statusCode:response.status,documents:[]};
-  const html=(await response.text()).slice(0,1600000),documents=[];
-  const decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
-  const pageText=decode(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
-  const pageExcerpts=financialEvidenceExcerpts(pageText,10);
-  const anchors=html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[];
-  for(const tag of anchors){
-   const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
-   const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
-   if(!href||!label||!/(20-f|6-k|10-q|10-k|8-k|annual report|annual financial|quarterly|interim report|half.year|earnings|financial results|financial statements|results presentation|shareholder letter|press release|xbrl|ixbrl|\.pdf|\.xml)/i.test(label+" "+href))continue;
-   let absolute;try{absolute=new URL(href,parsed).toString();}catch{continue;}
-   if(absolute.protocol!=="https:")continue;
-   if(!documents.some(x=>x.url===absolute))documents.push({title:label.slice(0,180),url:absolute});
-   if(documents.length>=20)break;
+  const root=new URL(url);
+  if(root.protocol!=="https:")return {status:"rejected",documents:[],error:"URL oficial no segura."};
+  const decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)));
+  const seenPages=new Set(),pageQueue=[{url:root.toString(),depth:0}],documents=[],pageChecks=[];
+  const documentPattern=/(20-f|6-k|10-q|10-k|8-k|annual report|annual financial|quarterly|interim report|half.year|earnings|financial results|financial statements|results presentation|shareholder letter|press release|xbrl|ixbrl|\.pdf|\.xml)/i;
+  const pagePattern=/(annual report|annual reports|financial report|financial reports|quarterly|interim|financial results|investor|sec filings|regulatory filings|filings)/i;
+  // Algunas páginas IR solo enlazan a un índice de informes; se recorren unas pocas
+  // páginas internas relacionadas, sin salir del dominio corporativo.
+  while(pageQueue.length&&seenPages.size<6){
+   const current=pageQueue.shift();if(seenPages.has(current.url))continue;seenPages.add(current.url);
+   try{
+    const response=await fetchWithTimeout(current.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},7500);
+    pageChecks.push({url:current.url,statusCode:response.status});
+    if(!response.ok)continue;
+    const html=(await response.text()).slice(0,1600000);
+    const pageText=decode(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
+    const excerpts=financialEvidenceExcerpts(pageText,8);
+    if(excerpts.length)pageChecks[pageChecks.length-1].excerpts=excerpts;
+    const anchors=html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[];
+    for(const tag of anchors){
+     const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
+     const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
+     if(!href)continue;
+     let target;try{target=new URL(href,current.url);}catch{continue;}
+     if(target.protocol!=="https:"||target.username||target.password)continue;
+     const blob=label+" "+target.pathname+" "+target.search;
+     if(documentPattern.test(blob)){
+      const absolute=target.toString();
+      if(!documents.some(x=>x.url===absolute))documents.push({title:(label||target.pathname.split("/").filter(Boolean).pop()||"Documento financiero").slice(0,180),url:absolute,discoveredFrom:current.url});
+     }else if(current.depth<1&&target.hostname===root.hostname&&pagePattern.test(blob)&&!seenPages.has(target.toString())&&pageQueue.length<8){
+      pageQueue.push({url:target.toString(),depth:current.depth+1});
+     }
+    }
+   }catch(error){pageChecks.push({url:current.url,error:String(error?.message||error).slice(0,120)});}
   }
-  const title=decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"").replace(/<[^>]*>/g," ").trim();
-  const documentChecks=[];
-  if(pageExcerpts.length)documentChecks.push({title:"Página oficial de relaciones con inversores",url:parsed.toString(),reviewStatus:"html_page_excerpted",contentType:"text/html",excerpts:pageExcerpts});
   const ranked=documents.sort((a,b)=>{
-   const score=x=>{const t=(x.title+" "+x.url).toLowerCase();return (/annual report|annual financial|20-f/.test(t)?8:0)+(/quarterly|interim|half.year|6-k/.test(t)?7:0)+(/financial statements|xbrl|ixbrl/.test(t)?6:0)+(/\.pdf/.test(t)?2:0);};
+   const score=x=>{const t=(x.title+" "+x.url).toLowerCase();return (/annual report|annual financial|20-f/.test(t)?12:0)+(/quarterly|interim|half.year|6-k/.test(t)?9:0)+(/financial statements|xbrl|ixbrl/.test(t)?7:0)+(/\.pdf(?:$|[?#])/.test(t)?3:0)+(/2025|2026/.test(t)?4:0);};
    return score(b)-score(a);
   });
-  for(const doc of ranked.slice(0,6)){
+  const documentChecks=[];
+  for(const doc of ranked.slice(0,8)){
    try{
-    const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf,application/xml,*/*"}},7000);
+    const file=await fetchWithTimeout(doc.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml,text/plain,application/pdf,application/xml,*/*"}},9000);
     if(!file.ok){documentChecks.push({...doc,reviewStatus:"HTTP "+file.status,excerpts:[]});continue;}
     const contentType=String(file.headers.get("content-type")||"").toLowerCase();
     const isPdf=contentType.includes("pdf")||/\.pdf(?:$|[?#])/i.test(doc.url);
@@ -1083,15 +1099,18 @@ async function fetchInvestorRelationsDocuments(url) {
     if(!contentType.includes("html")&&!contentType.includes("text")&&!contentType.includes("xml")&&!/\.x?html?(?:$|[?#])|\.xml(?:$|[?#])/i.test(doc.url)){
      documentChecks.push({...doc,reviewStatus:"UNSUPPORTED_CONTENT_TYPE",contentType,excerpts:[]});continue;
     }
-    const source=(await file.text()).slice(0,1100000);
+    const source=(await file.text()).slice(0,1400000);
     const body=decode(source.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
-    const excerpts=financialEvidenceExcerpts(body,7);
+    const excerpts=financialEvidenceExcerpts(body,8);
     documentChecks.push({...doc,reviewStatus:/xbrl|ixbrl|\.xml/i.test(contentType+" "+doc.url)?"structured_html_or_xbrl_excerpted":"html_downloaded_excerpted",contentType,excerpts});
-   }catch(error){documentChecks.push({...doc,reviewStatus:String(error?.message||error).slice(0,100),excerpts:[]});}
+   }catch(error){documentChecks.push({...doc,reviewStatus:String(error?.message||error).slice(0,120),excerpts:[]});}
   }
+  const pageExcerpts=pageChecks.flatMap(p=>p.excerpts||[]).slice(0,10);
+  const title=pageChecks.length?new URL(pageChecks[0].url).hostname:null;
+  if(pageExcerpts.length)documentChecks.unshift({title:"Páginas oficiales de relaciones con inversores",url:root.toString(),reviewStatus:"html_page_excerpted",contentType:"text/html",excerpts:pageExcerpts});
   const reviewed=documentChecks.filter(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d.reviewStatus)).length;
-  return {status:"available",url:parsed.toString(),pageTitle:title||null,documents:documentChecks,documentsDiscovered:documents.length,documentsAttempted:documentChecks.length,documentsReviewed:reviewed,pdfDocumentsParsed:documentChecks.filter(d=>d.parser==="worker-pdf-text-stream-v1").length,checkedAt:new Date().toISOString(),note:"Se inspeccionan páginas HTML/XML y se intenta extraer texto de streams PDF. La extracción PDF es parcial: no reconstruye de forma fiable todas las tablas ni mapas de fuentes; cada documento indica su estado y los extractos no equivalen a revisar íntegramente el informe."};
- } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,160),documents:[]};}
+  return {status:"available",url:root.toString(),pageTitle:title,discoveryPages:pageChecks,documents:documentChecks,documentsDiscovered:documents.length,documentsAttempted:Math.min(ranked.length,8),documentsReviewed:reviewed,pdfDocumentsParsed:documentChecks.filter(d=>d.parser==="worker-pdf-text-stream-v1").length,checkedAt:new Date().toISOString(),note:"Se recorren la página IR y hasta cinco índices internos relacionados para localizar informes. La extracción PDF sigue siendo parcial; XBRL/iXBRL se conserva como extracto textual, no como hechos estructurados validados."};
+ } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,180),documents:[]};}
 }
 /* Descubre la página oficial de relaciones con inversores desde la web corporativa. */
 async function discoverInvestorRelationsUrl(companyWebsite) {
@@ -1827,8 +1846,8 @@ export default {
                   const accession=String(recent.accessionNumber?.[i]||"").replace(/-/g,"");
                   const doc=String(recent.primaryDocument?.[i]||"");
                   return {form,date:recent.filingDate?.[i]||null,reportDate:recent.reportDate?.[i]||null,accession:recent.accessionNumber?.[i]||null,document:doc,url:accession&&doc?"https://www.sec.gov/Archives/edgar/data/"+Number(cik)+"/"+accession+"/"+doc:null,indexUrl:accession?"https://www.sec.gov/Archives/edgar/data/"+Number(cik)+"/"+accession+"/index.json":null};
-                }).filter(x=>["10-K","10-Q","8-K","S-3","424B5","S-1","EFFECT"].includes(x.form));
-                const priority={"424B5":0,"S-3":1,"S-1":2,"8-K":3,"10-Q":4,"10-K":5,"EFFECT":6};
+                }).filter(x=>["20-F","6-K","10-K","10-Q","8-K","S-3","424B5","S-1","EFFECT"].includes(x.form));
+                const priority={"424B5":0,"S-3":1,"S-1":2,"6-K":3,"8-K":4,"20-F":5,"10-Q":6,"10-K":7,"EFFECT":8};
                 forms.sort((a,b)=>(priority[a.form]??9)-(priority[b.form]??9)||String(b.date||"").localeCompare(String(a.date||"")));
                 out.sec.filings=forms.slice(0,20);
                 const reviewTargets=[...forms].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,10);
