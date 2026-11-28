@@ -1284,37 +1284,99 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     return {response,model:cloudflareModel,provider:"cloudflare"};
   };
   const gemini = async () => {
-    if (!env?.GEMINI_API_KEY) throw new Error("Falta el Secret GEMINI_API_KEY.");
+    const startedAt = Date.now();
+    const isWarren = String(selection.section||"") === "warren";
+    const audit = {
+      provider:"gemini",
+      section:String(selection.section||"general"),
+      model:null,
+      timeoutMs:isWarren?52000:20000,
+      requestStartedAt:new Date().toISOString(),
+      systemInstructionChars:0,
+      contentsChars:0,
+      requestJsonChars:0,
+      estimatedInputTokens:0,
+      outputTokenLimit:isWarren?4096:null,
+      httpStatus:null,
+      httpOk:null,
+      timeToHeadersMs:null,
+      bodyReadMs:null,
+      totalMs:null,
+      finishReason:null,
+      promptTokenCount:null,
+      candidatesTokenCount:null,
+      totalTokenCount:null,
+      googleRequestId:null,
+      errorName:null,
+      errorMessage:null
+    };
+    const fail = (message, cause) => {
+      audit.totalMs=Date.now()-startedAt;
+      audit.errorName=String(cause?.name||"Error");
+      audit.errorMessage=String(cause?.message||message||"Error").slice(0,700);
+      const error=new Error(String(message||audit.errorMessage).slice(0,900));
+      error.geminiAudit=audit;
+      throw error;
+    };
+    if (!env?.GEMINI_API_KEY) fail("Falta el Secret GEMINI_API_KEY.");
     const model = selection.model && selection.model !== "auto" && provider === "gemini" ? selection.model : "gemini-3.8-flash";
+    audit.model=model;
     const system = options.messages?.find(m => m.role === "system")?.content || "";
     const contents = (options.messages || []).filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "") }] }));
-    let diagnostic = "";
-    const isWarren = String(selection.section||"") === "warren";
-    // Warren envía un contexto financiero y unas instrucciones extensas. El límite
-    // anterior de 28 s abortaba la petición antes de que Gemini terminara de generar.
-    // Una sola petición evita consumir casi dos ventanas completas y deja margen
-    // para el fallback Cloudflare dentro del timeout de 85 s del navegador.
-    const geminiTimeoutMs = isWarren ? 52000 : 20000;
-    const outputBudgets = isWarren ? [4096] : [2600, 4096];
-    for (const outputBudget of outputBudgets) {
-      let r;
-      try {
-        r = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: system ? { parts: [{ text: system }] } : undefined, contents, generationConfig: { temperature: 0.2, maxOutputTokens: outputBudget } }) }, geminiTimeoutMs);
-      } catch (error) {
-        if (isWarren && /abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""))) {
-          throw new Error("Gemini agotó el límite de 52 segundos en WARREN; la petición fue abortada antes de recibir respuesta.");
-        }
-        throw error;
-      }
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status + ": " + String(d?.error?.message || "error").slice(0, 300));
-      const candidate = d?.candidates?.[0] || {};
-      const response = (candidate?.content?.parts || []).map(p => String(p?.text || "")).join("\n").trim();
-      const finish = String(candidate.finishReason || "no indicado");
-      if (response && finish !== "MAX_TOKENS") return { response, model, provider: "gemini" };
-      diagnostic = "Gemini finishReason=" + finish + ", texto parcial=" + response.length + " caracteres, presupuesto=" + outputBudget;
+    const outputBudget = isWarren ? 4096 : 4096;
+    audit.systemInstructionChars=String(system).length;
+    audit.contentsChars=contents.reduce((sum,item)=>sum+(item.parts||[]).reduce((n,p)=>n+String(p.text||"").length,0),0);
+    const requestBody = {
+      ...(system ? {systemInstruction:{parts:[{text:system}]}} : {}),
+      contents,
+      generationConfig:{temperature:0.2,maxOutputTokens:outputBudget}
+    };
+    const requestJson=JSON.stringify(requestBody);
+    audit.requestJsonChars=requestJson.length;
+    audit.estimatedInputTokens=Math.ceil((audit.systemInstructionChars+audit.contentsChars)/4);
+    audit.outputTokenLimit=outputBudget;
+    let response;
+    try {
+      response=await fetchWithTimeout(
+        "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
+        {method:"POST",headers:{"Content-Type":"application/json"},body:requestJson},
+        audit.timeoutMs
+      );
+      audit.timeToHeadersMs=Date.now()-startedAt;
+      audit.httpStatus=response.status;
+      audit.httpOk=response.ok;
+      audit.googleRequestId=response.headers.get("x-goog-request-id")||response.headers.get("x-guploader-uploadid")||null;
+    } catch(error) {
+      const isTimeout=/abort|timeout/i.test(String(error?.name||"")+" "+String(error?.message||""));
+      fail(isTimeout
+        ? "Gemini timeout tras "+audit.timeoutMs+" ms; no se recibieron cabeceras HTTP. Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
+        : "Fallo de conexión con Gemini antes de recibir cabeceras HTTP: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
     }
-    throw new Error("Gemini no completó el análisis tras ampliar la salida. " + diagnostic);
+    const bodyStarted=Date.now();
+    let data={},rawText="";
+    try {
+      rawText=await response.text();
+      data=rawText?JSON.parse(rawText):{};
+    } catch(error) {
+      audit.bodyReadMs=Date.now()-bodyStarted;
+      fail("Gemini devolvió HTTP "+response.status+" pero el cuerpo no pudo leerse/parsearse: "+String(error?.message||error),error);
+    }
+    audit.bodyReadMs=Date.now()-bodyStarted;
+    audit.totalMs=Date.now()-startedAt;
+    if(!response.ok) {
+      const detail=String(data?.error?.message||rawText||"respuesta sin detalle").slice(0,650);
+      fail("Gemini HTTP "+response.status+": "+detail);
+    }
+    const candidate=data?.candidates?.[0]||{};
+    const textOut=(candidate?.content?.parts||[]).map(p=>String(p?.text||"")).join("\n").trim();
+    audit.finishReason=String(candidate.finishReason||"no indicado");
+    audit.promptTokenCount=Number.isFinite(data?.usageMetadata?.promptTokenCount)?data.usageMetadata.promptTokenCount:null;
+    audit.candidatesTokenCount=Number.isFinite(data?.usageMetadata?.candidatesTokenCount)?data.usageMetadata.candidatesTokenCount:null;
+    audit.totalTokenCount=Number.isFinite(data?.usageMetadata?.totalTokenCount)?data.usageMetadata.totalTokenCount:null;
+    if(!textOut || audit.finishReason==="MAX_TOKENS") {
+      fail("Gemini no completó la respuesta: finishReason="+audit.finishReason+", texto="+textOut.length+" caracteres.");
+    }
+    return {response:textOut,model,provider:"gemini",geminiAudit:audit};
   };
   const groq = async () => {
     if (!env?.GROQ_API_KEY) throw new Error("Falta el Secret GROQ_API_KEY.");
@@ -1428,7 +1490,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const started=Date.now();
     try{
       const result=await item.run();
-      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null});
+      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{})});
       const usedFallback=attempts.length>1;
       const fallbackNotice=usedFallback
         ? (section==="warren"
@@ -1441,7 +1503,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     }catch(e){
       const message=String(e?.message||e).slice(0,300);
       failures.push(item.provider+": "+message);
-      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message});
+      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{})});
     }
   }
   throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
