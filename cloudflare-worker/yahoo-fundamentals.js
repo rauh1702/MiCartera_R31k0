@@ -801,9 +801,9 @@ function runDeepDiveAnalysisValidation(analysis,data,base){
  if(/(quema|consumo|burn)[^.!?]{0,65}(sostenid[oa]|persistente|recurrente|trimestre tras trimestre|continuad[oa])/i.test(body)&&cashNegative<2)add("cash_burn_persistence_unverified","Se presenta el consumo de caja como persistente, pero no hay al menos dos periodos negativos que lo respalden.","Periodos negativos disponibles: "+cashNegative+".");
  // Contrastar fechas y etiquetas trimestrales del texto con las fechas reales del histórico recibido.
  const validIncomeDates=new Set(income.map(r=>new Date(r.endDate.raw*1000).toISOString().slice(0,10)));
- const dateContext=/(?:ingresos|ventas|facturaci[oó]n|trimestral|trimestre)[^.!?\\n]{0,220}20\\d{2}-\\d{2}-\\d{2}[^.!?\\n]*/gi;
- while((m=dateContext.exec(body))!==null){const dates=[...m[0].matchAll(/20\\d{2}-\\d{2}-\\d{2}/g)].map(x=>x[0]);for(const d of dates)if(!validIncomeDates.has(d))add("income_period_date_mismatch","La fecha atribuida a los ingresos trimestrales no coincide con ninguna fecha del histórico financiero recibido. Usar únicamente los cierres que aparecen en historicalFinancials.",m[0].trim());}
- const labelledPeriod=/(Q[1-4])\\s*(20\\d{2})[^.!?\\n]{0,180}(20\\d{2}-\\d{2}-\\d{2})/gi;
+ const dateContext=/(?:ingresos|ventas|facturaci[oó]n|trimestral|trimestre)[^.!?\n]{0,220}20\d{2}-\d{2}-\d{2}[^.!?\n]*/gi;
+ while((m=dateContext.exec(body))!==null){const dates=[...m[0].matchAll(/20\d{2}-\d{2}-\d{2}/g)].map(x=>x[0]);for(const d of dates)if(!validIncomeDates.has(d))add("income_period_date_mismatch","La fecha atribuida a los ingresos trimestrales no coincide con ninguna fecha del histórico financiero recibido. Usar únicamente los cierres que aparecen en historicalFinancials.",m[0].trim());}
+ const labelledPeriod=/(Q[1-4])\s*(20\d{2})[^.!?\n]{0,180}(20\d{2}-\d{2}-\d{2})/gi;
  while((m=labelledPeriod.exec(body))!==null){const q=Number(m[1].slice(1)),year=Number(m[2]),d=m[3],dt=new Date(d+"T00:00:00Z"),calendarQ=Math.floor(dt.getUTCMonth()/3)+1;if(year!==dt.getUTCFullYear()||q!==calendarQ)add("quarter_date_label_mismatch","La etiqueta Q/año no coincide con la fecha de cierre indicada. No asignar trimestre fiscal sin confirmar el calendario fiscal; corregir usando la fecha exacta.",m[0].trim());}
  // Auditar afirmaciones de crecimiento interanual: nunca comparar dos trimestres diferentes.
  const yoyClaims=/(?:ingresos|ventas|facturaci[oó]n)[^.!?]{0,180}(?:YoY|interanual|respecto al mismo periodo del a[nñ]o anterior|frente al mismo trimestre del a[nñ]o anterior)[^.!?]*/gi;
