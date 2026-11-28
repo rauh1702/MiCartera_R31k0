@@ -3291,6 +3291,17 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const asksResearch=matched.length>0||/(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|estrategia)/i.test(question);
                 context.externalResearch=[];context.marketSearch=null;
                 let researchTargets=matched.slice(0,2).map(a=>({symbol:String(a.ticker||a.symbol||'').trim(),name:String(a.name||'')}));
+                // Resolución determinista de emisores conocidos: no depender de Yahoo Search
+                // para convertir una consulta en lenguaje natural como "Analiza Rocket Lab".
+                const knownResearchIssuers=[
+                    {symbol:'RKLB',name:'Rocket Lab Corporation',aliases:['rocket lab','rocketlab']},
+                    {symbol:'ONDS',name:'Ondas Holdings Inc.',aliases:['ondas','ondas holdings']}
+                ];
+                if(!researchTargets.length){
+                    const normalizedQuestion=q.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+                    const known=knownResearchIssuers.find(x=>x.aliases.some(alias=>normalizedQuestion.includes(alias)));
+                    if(known)researchTargets=[{symbol:known.symbol,name:known.name}];
+                }
                 if(!researchTargets.length&&asksResearch){
                     if(contextStatus)contextStatus.textContent='Buscando activos y noticias en el mercado…';
                     const searchController=new AbortController();let searchTimer;
@@ -3318,6 +3329,15 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     finally{if(timer)clearTimeout(timer);}
                 }));
                 context.externalResearch=context.externalResearch.filter(Boolean);
+                // No permitir que una búsqueda de mercado aproximada sustituya al emisor
+                // reconocido explícitamente en la pregunta.
+                if(!context.externalResearch.length&&researchTargets.length){
+                    context.externalResearch=researchTargets.slice(0,2).map(a=>({
+                        symbol:a.symbol,name:a.name,status:'unavailable',
+                        identity:{symbol:a.symbol,requestedName:a.name,validated:false,knownIssuer:true,reason:'El endpoint de investigación no devolvió un expediente verificable.'},
+                        limitations:['No se recibió el expediente de investigación del Worker. No iniciar análisis fundamental.']
+                    }));
+                }
                 if(contextStatus)contextStatus.textContent='Preparando contexto y consultando el motor IA…';
                 // Mantén todas las posiciones, pero limita el detalle accesorio para respetar el límite del Worker.
                 context.positions=(context.positions||[]).map(p=>({...p,transactions:(p.transactions||[]).slice(-5)}));
