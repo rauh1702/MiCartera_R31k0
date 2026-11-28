@@ -1929,11 +1929,12 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v14:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v15:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
-        const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
+        const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[],sourceAudit:[]};
         out.quoteSearchIdentity=await fetchYahooIssuerSearch(symbol,name);
+        out.sourceAudit.push({source:"Yahoo Finance Search",status:out.quoteSearchIdentity.status||"unknown",error:out.quoteSearchIdentity.error||null,identity:out.quoteSearchIdentity.identity||null,checkedAt:new Date().toISOString()});
         if(out.quoteSearchIdentity.status==="available")out.sources.push({name:"Yahoo Finance Search · validación secundaria de identidad",url:"https://finance.yahoo.com/"});
         else if(out.quoteSearchIdentity.status==="identity_mismatch")out.limitations.push("Yahoo Search encontró el ticker, pero el nombre no coincide: "+String(out.quoteSearchIdentity.name||"sin nombre")+".");
         try{
@@ -1950,7 +1951,7 @@ export default {
           const coverage=(items,metrics)=>items.map(row=>({periodEnd:row.endDate||row.endDateRaw||null,available:metrics.filter(key=>row[key]!==undefined&&row[key]!==null&&Number.isFinite(Number(row[key]))),missing:metrics.filter(key=>row[key]===undefined||row[key]===null)}));
           out.fundamentals={identity:quoteIdentity,price:clean(raw.price),summaryDetail:clean(raw.summaryDetail),keyStatistics:clean(raw.defaultKeyStatistics),financialData:clean(raw.financialData),profile:clean(raw.assetProfile),annualIncome,quarterlyIncome,annualBalance,quarterlyBalance,annualCashFlow,quarterlyCashFlow,dataCoverage:{annualIncome:coverage(annualIncome,["totalRevenue","grossProfit","operatingIncome","netIncome","ebit","dilutedEPS"]),quarterlyIncome:coverage(quarterlyIncome,["totalRevenue","grossProfit","operatingIncome","netIncome","ebit","dilutedEPS"]),annualBalance:coverage(annualBalance,["cash","totalCash","totalDebt","totalAssets","totalStockholderEquity","ordinarySharesNumber"]),quarterlyBalance:coverage(quarterlyBalance,["cash","totalCash","totalDebt","totalAssets","totalStockholderEquity","ordinarySharesNumber"]),annualCashFlow:coverage(annualCashFlow,["totalCashFromOperatingActivities","capitalExpenditures","freeCashFlow"]),quarterlyCashFlow:coverage(quarterlyCashFlow,["totalCashFromOperatingActivities","capitalExpenditures","freeCashFlow"])},marketCapitalization:{value:raw.price?.marketCap?.raw??null,currency:raw.price?.currency??null,definition:"Capitalización bursátil reportada por Yahoo; no es evidencia de emisión ni dilución."}};
           out.sources.push({name:"Yahoo Finance",url:"https://finance.yahoo.com/quote/"+symbol+"/"});
-        }catch(e){out.limitations.push("Yahoo: "+String(e.message||e).slice(0,180))}
+        }catch(e){out.limitations.push("Yahoo: "+String(e.message||e).slice(0,180));out.sourceAudit.push({source:"Yahoo Finance quoteSummary",status:"error",error:String(e.message||e).slice(0,180),checkedAt:new Date().toISOString()})}
         // SEC: submissions y Company Facts se consultan/procesan de forma INDEPENDIENTE.
         // El CIK se resuelve dinámicamente desde el directorio oficial SEC para cada ticker.
         if(!/[.=^]/.test(symbol)) {
@@ -1966,7 +1967,7 @@ export default {
               const entry=Object.values(map).find(x=>String(x.ticker||"").toUpperCase()===symbol);
               if(entry)cik=String(entry.cik_str).padStart(10,"0");
             }
-          } catch(e) { out.limitations.push("SEC ticker map: "+String(e.message||e).slice(0,160)); }
+          } catch(e) { out.limitations.push("SEC ticker map: "+String(e.message||e).slice(0,160));out.sourceAudit.push({source:"SEC ticker directory",status:"error",error:String(e.message||e).slice(0,160),checkedAt:new Date().toISOString()}); }
           if(cik) {
             out.sec={cik,companyName:null,facts:{},filings:[],capitalStructure:{status:"insufficient_data",limitations:["Company Facts y submissions se evalúan por separado."]}};
             const requests=await Promise.all([
@@ -1974,6 +1975,7 @@ export default {
               fetchSecFirstOk(["https://data.sec.gov/submissions/CIK"+cik+".json","https://www.sec.gov/submissions/CIK"+cik+".json"],h,10000)
             ]);
             out.sec.access={companyFacts:{ok:Boolean(requests[0].response),attempts:requests[0].attempts},submissions:{ok:Boolean(requests[1].response),attempts:requests[1].attempts},checkedAt:new Date().toISOString()};
+            out.sourceAudit.push({source:"SEC Company Facts",status:requests[0].response?"available":"unavailable",attempts:requests[0].attempts,checkedAt:new Date().toISOString()},{source:"SEC Submissions",status:requests[1].response?"available":"unavailable",attempts:requests[1].attempts,checkedAt:new Date().toISOString()});
             if(requests[0].response) {
               try {
                 companyFacts=await requests[0].response.json();
@@ -2123,6 +2125,7 @@ export default {
         const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok||out.sec?.alternativeAccess?.submissions),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0,secFallbackReviewed=out.sec?.alternativeFilingReview?.documentsReviewed||0,irReviewed=out.investorRelations?.documentsReviewed||0;out.status=out.fundamentals&&(secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)||secFallbackReviewed>0||irReviewed>0)?"complete":(out.fundamentals||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y al menos una vía documental oficial recuperada; revisar cobertura y limitaciones de cada documento.":out.status==="partial"?"Investigación parcial: existen datos de mercado o documentos oficiales, pero falta completar la validación de fuentes y periodos.":"No se pudo validar información suficiente para completar la investigación.";
         const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
         out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,quoteSearchIdentity:out.quoteSearchIdentity?.identity||null,validated:Boolean(resolvedIdentity?.valid),validationSource:out.sec?.identity?.valid?"SEC Company Facts":out.fundamentals?.identity?.valid?"Yahoo Finance quoteSummary":out.quoteSearchIdentity?.identity?.valid?"Yahoo Finance Search":null,knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
+        out.audit={...(out.audit||{}),sourceAudit:out.sourceAudit,identityResolution:{requestedSymbol:symbol,requestedName:name||null,secCik:out.sec?.cik||null,secCompanyName:out.sec?.companyName||null,validated:out.identity.validated,validationSource:out.identity.validationSource},generatedAt:new Date().toISOString()};
         if(env?.NEWS_KV)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
         return json(out,200,origin);
       }catch(e){return json({error:String(e.message||e).slice(0,400)},502,origin)}
