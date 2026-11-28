@@ -1361,27 +1361,70 @@ export default {
     if (url.pathname === "/research/search" && request.method === "GET") {
       const originalQuery=String(url.searchParams.get("q")||"").trim().slice(0,180);
       if(originalQuery.length<2)return json({error:"Escribe una empresa, ticker, ETF o tema de mercado."},400,origin);
-      // Separa la entidad financiera de la instrucción conversacional para evitar búsquedas difusas irrelevantes.
-      let query=originalQuery
-        .replace(/^(por favor[, ]*)?(analiza|analizar|investiga|investigar|busca|buscar|compara|comparar|dime|háblame de|hablame de|qué sabes de|que sabes de|quiero analizar|quiero investigar)\s+/i,"")
-        .replace(/\s+(y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad).*/i,"")
-        .replace(/[¿?¡!.,;:]+$/g,"").trim().slice(0,100);
-      if(!query)query=originalQuery;
+      // Acepta consultas conversacionales habituales y extrae la entidad, no la frase completa.
+      const stripEntityQuery=value=>{
+        let q=String(value||"").trim();
+        q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\\s+)*(?:un\\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|que sabes de|qu[eé] sabes de)\\s+/i,"");
+        q=q.replace(/^(?:la empresa|la compa[nñ][ií]a|las acciones de|las acciones|el ticker)\\s+/i,"");
+        q=q.replace(/\\s+(?:y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad|sus fundamentales|su potencial|si invertir)\\b[\\s\\S]*$/i,"");
+        q=q.replace(/[¿?¡!.,;:]+$/g,"").trim();
+        return q.slice(0,100)||String(value||"").trim().slice(0,100);
+      };
+      const query=stripEntityQuery(originalQuery);
+      const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim();
+      const qn=norm(query),tokens=qn.split(/\\s+/).filter(t=>t.length>1);
+      let quotes=[],news=[],sources=[],limitations=[],resolutionMethod=null;
+      // Primera vía: Yahoo Finance Search. Solo se aceptan coincidencias con identidad textual suficiente.
       try{
         const u=new URL("https://query1.finance.yahoo.com/v1/finance/search");
-        u.searchParams.set("q",query);u.searchParams.set("quotesCount","10");u.searchParams.set("newsCount","6");u.searchParams.set("enableFuzzyQuery","false");
+        u.searchParams.set("q",query);u.searchParams.set("quotesCount","15");u.searchParams.set("newsCount","8");u.searchParams.set("enableFuzzyQuery","false");
         const r=await fetchWithTimeout(u.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"application/json"}},9000);
         if(!r.ok)throw new Error("Yahoo Search HTTP "+r.status);
         const raw=await r.json();
-        const quotes=(raw.quotes||[]).filter(x=>x.symbol&&/^(EQUITY|ETF|MUTUALFUND|INDEX|CRYPTOCURRENCY|CURRENCY)$/.test(String(x.quoteType||""))).slice(0,6).map(x=>({symbol:String(x.symbol),name:String(x.shortname||x.longname||x.symbol).slice(0,100),exchange:x.exchange||null,quoteType:x.quoteType||null,currency:x.currency||null}));
-        const news=(raw.news||[]).slice(0,6).map(x=>({title:String(x.title||"").slice(0,220),publisher:x.publisher||null,link:x.link||null,publishedAt:x.providerPublishTime?new Date(x.providerPublishTime*1000).toISOString():null,relatedTickers:Array.isArray(x.relatedTickers)?x.relatedTickers.slice(0,5):[]}));
-        const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
-        const qn=norm(query),tokens=qn.split(/\s+/).filter(t=>t.length>2);
-        const ranked=quotes.map(x=>{const label=norm(x.name+" "+x.symbol);const exact=label===qn||label.startsWith(qn+" ")||qn===norm(x.symbol);const overlap=tokens.filter(t=>label.includes(t)).length;return {...x,_score:(exact?100:0)+overlap*10};}).sort((a,b)=>b._score-a._score);
-        const relevant=ranked.filter(x=>x._score>0).map(({_score,...x})=>x);
-        const matchedNews=news.filter(n=>{const blob=norm(n.title+" "+(n.relatedTickers||[]).join(" "));return tokens.some(t=>blob.includes(t))||relevant.some(q=>n.relatedTickers?.includes(q.symbol));});
-        return json({query:originalQuery,searchTerm:query,quotes:relevant.slice(0,6),news:matchedNews.slice(0,6),generatedAt:new Date().toISOString(),sources:[{name:"Yahoo Finance Search",url:"https://finance.yahoo.com/"}],limitations:relevant.length?[]:["La búsqueda no encontró una coincidencia fiable para «"+query+"». No se adjuntan resultados aproximados para evitar analizar otra empresa. Prueba con el ticker o el nombre exacto."]},200,origin);
-      }catch(error){return json({error:"No se pudo buscar en Yahoo Finance: "+String(error?.message||error).slice(0,180)},502,origin);}
+        const candidates=(raw.quotes||[]).filter(x=>x.symbol&&/^(EQUITY|ETF|MUTUALFUND|INDEX|CRYPTOCURRENCY|CURRENCY)$/.test(String(x.quoteType||""))).map(x=>({symbol:String(x.symbol),name:String(x.shortname||x.longname||x.symbol).slice(0,100),exchange:x.exchange||null,quoteType:x.quoteType||null,currency:x.currency||null}));
+        const ranked=candidates.map(x=>{
+          const label=norm(x.name),sym=norm(x.symbol);
+          const exactName=label===qn||label.startsWith(qn+" ");
+          const exactTicker=sym===qn;
+          const hits=tokens.filter(t=>label.split(" ").includes(t)||sym.split(" ").includes(t)).length;
+          const allTokens=tokens.length>0&&hits===tokens.length;
+          return {...x,_score:(exactName?100:0)+(exactTicker?120:0)+(allTokens?40:0)+hits*8,_allTokens:allTokens,_exactName:exactName,_exactTicker:exactTicker};
+        }).sort((a,b)=>b._score-a._score);
+        // Para nombres compuestos exigimos que coincidan todos los términos significativos.
+        quotes=ranked.filter(x=>x._exactName||x._exactTicker||x._allTokens)
+          .map(({_score,_allTokens,_exactName,_exactTicker,...x})=>x).slice(0,6);
+        news=(raw.news||[]).slice(0,8).map(x=>({title:String(x.title||"").slice(0,220),publisher:x.publisher||null,link:x.link||null,publishedAt:x.providerPublishTime?new Date(x.providerPublishTime*1000).toISOString():null,relatedTickers:Array.isArray(x.relatedTickers)?x.relatedTickers.slice(0,5):[]}));
+        const relevantSymbols=new Set(quotes.map(x=>x.symbol));
+        news=news.filter(n=>{
+          const blob=norm(n.title+" "+(n.relatedTickers||[]).join(" "));
+          return n.relatedTickers?.some(t=>relevantSymbols.has(t))||tokens.some(t=>blob.split(" ").includes(t));
+        }).slice(0,6);
+        if(quotes.length){sources.push({name:"Yahoo Finance Search",url:"https://finance.yahoo.com/"});resolutionMethod="yahoo_exact_or_token_match";}
+      }catch(error){limitations.push("Yahoo Search: "+String(error?.message||error).slice(0,150));}
+      // Segunda vía independiente: directorio oficial SEC (incluye emisores de EE. UU.).
+      // Permite resolver por nombre legal aunque Yahoo Search esté bloqueado o no encuentre el emisor.
+      if(!quotes.length){
+        try{
+          const secHeaders={"User-Agent":"MiCartera R31k0 contact github.com/rauh1702/MiCartera_R31k0","Accept":"application/json"};
+          const lookup=await fetchSecFirstOk(["https://www.sec.gov/files/company_tickers.json","https://www.sec.gov/files/company_tickers_exchange.json"],secHeaders,8500);
+          if(!lookup.response)throw new Error("SEC ticker directory HTTP no disponible ("+lookup.attempts.map(x=>x.status||x.error).join(", ")+")");
+          const directory=await lookup.response.json();
+          const entries=Object.values(directory||{}).map(x=>({symbol:String(x.ticker||"").toUpperCase(),name:String(x.title||""),cik:String(x.cik_str||"").padStart(10,"0")}))
+            .filter(x=>x.symbol&&x.name);
+          const ranked=entries.map(x=>{
+            const label=norm(x.name),sym=norm(x.symbol);
+            const exactTicker=sym===qn,exactName=label===qn||label.startsWith(qn+" ");
+            const hits=tokens.filter(t=>label.split(" ").includes(t)||sym.split(" ").includes(t)).length;
+            const allTokens=tokens.length>0&&hits===tokens.length;
+            return {...x,_score:(exactTicker?150:0)+(exactName?120:0)+(allTokens?50:0)+hits*10,_allTokens:allTokens,_exactTicker:exactTicker,_exactName:exactName};
+          }).filter(x=>x._exactTicker||x._exactName||x._allTokens).sort((a,b)=>b._score-a._score);
+          quotes=ranked.slice(0,5).map(x=>({symbol:x.symbol,name:x.name,exchange:"SEC EDGAR issuer directory",quoteType:"EQUITY",currency:null,cik:x.cik,identitySource:"SEC issuer directory"}));
+          if(quotes.length){sources.push({name:"SEC EDGAR · directorio oficial de emisores",url:"https://www.sec.gov/files/company_tickers.json"});resolutionMethod="sec_issuer_directory";}
+          else limitations.push("El directorio SEC no encontró una coincidencia exacta o suficientemente completa para «"+query+"».");
+        }catch(error){limitations.push("SEC issuer directory: "+String(error?.message||error).slice(0,170));}
+      }
+      if(!quotes.length&&!limitations.length)limitations.push("No se encontró una coincidencia verificable para «"+query+"». Prueba con el ticker o el nombre legal.");
+      return json({query:originalQuery,searchTerm:query,quotes,news,generatedAt:new Date().toISOString(),resolutionMethod,identityResolved:quotes.length>0,sources,limitations},200,origin);
     }
 
     if (url.pathname === "/research/company" && request.method === "GET") {
