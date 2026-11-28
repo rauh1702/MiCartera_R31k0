@@ -1430,6 +1430,7 @@ export default {
     if (url.pathname === "/research/company" && request.method === "GET") {
       const symbol=String(url.searchParams.get("symbol")||"").trim().toUpperCase();
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
+      const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
       const key="research:v4:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
@@ -1456,7 +1457,7 @@ export default {
           const knownCiks=Object.fromEntries(Object.entries(SEC_ISSUER_DIRECTORY).map(([ticker,issuer])=>[ticker,issuer.cik]));
           const issuer=SEC_ISSUER_DIRECTORY[symbol]||null;
           const h={"User-Agent":"MiCartera R31k0 contact github.com/rauh1702/MiCartera_R31k0","Accept":"application/json"};
-          let cik=knownCiks[symbol]||null, companyFacts=null, submissions=null;
+          let cik=(suppliedCik.length>=1&&suppliedCik.length<=10)?suppliedCik.padStart(10,"0"):(knownCiks[symbol]||null), companyFacts=null, submissions=null;
           try {
             if(!cik) {
               const lookup=await fetchSecFirstOk(["https://www.sec.gov/files/company_tickers.json","https://www.sec.gov/files/company_tickers_exchange.json"],h,8000);
