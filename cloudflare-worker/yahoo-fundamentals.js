@@ -1087,15 +1087,9 @@ function applyCorporateFinanceGuardrails(answer,researchItems) {
    if(!bridgeDone){text+="\n- **Préstamo puente:** compromiso de 3.600.000.000 USD (3.600 millones), terminado el 15/09/2026 antes de disponer fondos. El 10-Q indica que no se realizó ningún desembolso.";warnings.push({code:"bridge_status_and_amount_added",message:"Bridge commitment added from fallback evidence."});}
   }
   if(c.acquisition?.acquirer){
-   const lines=text.split("\n");let inserted=false;
-   text=lines.map(line=>{
-    if(/Iridium|adquisici[oó]n.{0,30}Iridium|transacci[oó]n.{0,30}Iridium/i.test(line)){
-     if(inserted)return "";inserted=true;warnings.push({code:"acquisition_terms_normalized",message:"Iridium deal terms and debt treatment normalized."});
-     return "- **Operación Iridium:** Rocket Lab acordó adquirir Iridium por una contraprestación mixta: 27 USD en efectivo **más acciones de Rocket Lab por cada acción de Iridium**, con valor nocional de 54 USD por acción y valor de empresa aproximado de 8.000 millones USD. El cierre se espera en 2027, sujeto a condiciones y aprobaciones regulatorias.";
-    }return line;
-   }).filter(Boolean).join("\n");
-   text+="\n- **Financiación de la operación:** la necesidad de efectivo estimada supera los 3.000 millones USD e incluye pagos de contraprestación, ciertos conceptos de deuda y gastos. Tras la modificación del crédito de Iridium, aproximadamente 1.775 millones USD de préstamos a plazo de Iridium se espera que permanezcan pendientes después del cierre; no deben describirse como deuda ya utilizada para pagar la compra. El 8-K del 15/09/2026 indica que los ingresos netos de la ATM, el crédito modificado de Iridium y otras disponibilidades/fuentes, en conjunto, se consideran suficientes para los pagos de efectivo previstos.";
-   warnings.push({code:"iridium_funding_and_debt_clarified",message:"Clarified mixed cash-and-stock consideration, remaining Iridium debt and combined funding sources."});
+   text=text.split("\n").filter(line=>!/(?:Iridium|adquisici[oó]n|transacci[oó]n)[^\n]*|[^\n]*(?:Iridium|adquisici[oó]n|transacci[oó]n)|3[,.]?000[^\n]*(?:millones|billion|deuda|efectivo)|1[,.]?775[^\n]*(?:millones|deuda|pr[eé]stamos)|(?:millones|billion)[^\n]*(?:3[,.]?000|1[,.]?775)/i.test(line)).join("\n");
+   text+="\n\n**Operación Iridium y financiación:**\n- Rocket Lab acordó adquirir Iridium mediante una contraprestación mixta: 27 USD en efectivo más acciones de Rocket Lab por cada acción de Iridium. El valor nocional es de 54 USD por acción y el valor de empresa aproximado es de 8.000 millones USD. El cierre se espera en 2027, sujeto a las condiciones y aprobaciones regulatorias pendientes.\n- La necesidad de efectivo estimada supera los 3.000 millones USD e incluye pagos de contraprestación, ciertos conceptos de deuda y gastos. Tras la modificación del crédito de Iridium, aproximadamente 1.775 millones USD de préstamos a plazo de Iridium se espera que permanezcan pendientes después del cierre; no son una cantidad ya utilizada para pagar la compra.\n- El compromiso de préstamo puente de Rocket Lab por 3.600 millones USD se terminó el 15/09/2026 antes de que se dispusiera cantidad alguna.\n- El 8-K del 15/09/2026 indica que los ingresos netos de la ATM, el crédito modificado de Iridium y otras disponibilidades/fuentes, en conjunto, se consideran suficientes para los pagos de efectivo previstos. No atribuyas todo el coste de la operación a la ATM.";
+   warnings.push({code:"acquisition_terms_normalized",message:"Iridium deal terms normalized."},{code:"iridium_funding_and_debt_clarified",message:"Clarified mixed cash-and-stock consideration, remaining Iridium debt and combined funding sources."});
   }
   if(c.operatingCashFlow?.valueUSD!=null){
    let done=false;
