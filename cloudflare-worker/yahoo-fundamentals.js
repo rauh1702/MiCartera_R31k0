@@ -1154,7 +1154,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           // Groq comunica cuándo termina la ventana TPM. Esperamos ese plazo una
           // sola vez en vez de abandonar inmediatamente el motor principal.
           if (r.status === 429 && rateLimitRetries === 0 && warrenRequest) {
-            const match = detail.match(/try again in\\s+([0-9.]+)\\s*s/i);
+            const match = detail.match(/try again in\s+([0-9.]+)\s*s/i);
             const retrySeconds = match ? Number(match[1]) : 8;
             if (Number.isFinite(retrySeconds) && retrySeconds <= 22) {
               const waitMs = Math.max(1000, Math.ceil(retrySeconds * 1000) + 750);
