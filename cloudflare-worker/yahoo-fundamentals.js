@@ -1249,22 +1249,48 @@ function buildResearchAudit(out){
 }
 
 
-/* Controles de coherencia contable transversales, independientes del ticker. */
+/* Controles de coherencia contable y revisión determinista transversales. */
+function buildWarrenDeterministicReview(researchItems,answerText="") {
+ const checks=[],warnings=[],items=Array.isArray(researchItems)?researchItems:[];
+ const warn=(code,message,severity="medium",symbol=null)=>{if(!warnings.some(w=>w.code===code&&w.symbol===symbol))warnings.push({code,message,severity,symbol});};
+ for(const item of items){
+  const symbol=String(item?.symbol||"").toUpperCase()||null,a=item?.audit||null,c=a?.calculations||{},cov=a?.sourceCoverage||{};
+  const identity=item?.identity?.validated??item?.identity?.valid??item?.sec?.identity?.valid;
+  checks.push({code:"issuer_identity",symbol,status:identity===true?"validated":identity===false?"not_validated":"not_available",source:item?.identity?.validationSource||a?.identityResolution?.validationSource||null});
+  if(identity===false)warn("issuer_identity_unverified","La identidad del emisor no está validada; no presentar el análisis fundamental como confirmado.","high",symbol);
+  if(!a){checks.push({code:"financial_audit",symbol,status:"not_available"});warn("financial_audit_missing","No se recibió auditoría financiera determinista para este emisor.","high",symbol);continue;}
+  checks.push({code:"financial_audit",symbol,status:"available",version:a.version||null,generatedAt:a.generatedAt||null});
+  const yoy=c.revenueYoY;
+  checks.push(yoy?{code:"revenue_yoy",symbol,status:"calculated",from:yoy.from||null,to:yoy.to||null,changePct:Number.isFinite(Number(yoy.changePct))?Number(yoy.changePct):null}:{code:"revenue_yoy",symbol,status:"not_calculable"});
+  if(!yoy)warn("revenue_yoy_unavailable","No existe una pareja comparable validada para calcular crecimiento interanual.","medium",symbol);
+  const periods=Array.isArray(c.cashFlowPeriods)?c.cashFlowPeriods:[];
+  checks.push({code:"cash_flow_periods",symbol,status:periods.length?"available":"not_available",periods:periods.slice(0,4).map(p=>({start:p.periodStart||null,end:p.periodEnd||null,durationDays:p.durationDays??null,periodType:p.periodType||"unknown",operatingCashFlow:p.operatingCashFlow??null,freeCashFlow:p.freeCashFlow??null}))});
+  for(const p of periods){
+   if(p.periodType==="cumulative_or_long_period"||Number(p.durationDays)>150)warn("cash_flow_cumulative_period","El flujo "+String(p.periodStart||"fecha inicial no disponible")+"–"+String(p.periodEnd||"fecha final no disponible")+" cubre "+String(p.durationDays??"duración no disponible")+" días y debe tratarse como acumulado, no como trimestre aislado.","high",symbol);
+   else if(p.periodType==="duration_not_verifiable")warn("cash_flow_duration_unverified","No se puede verificar la duración del periodo del flujo; no etiquetarlo como trimestre.","medium",symbol);
+  }
+  const ratio=c.balanceSheetDebtToCash;
+  checks.push(ratio&&Number.isFinite(Number(ratio.ratio))?{code:"balance_sheet_debt_to_cash",symbol,status:"calculated",periodEnd:ratio.periodEnd||null,cash:ratio.cash??null,debt:ratio.debt??null,ratio:Number(ratio.ratio)}:{code:"balance_sheet_debt_to_cash",symbol,status:"not_calculable"});
+  checks.push({code:"official_source_coverage",symbol,status:cov.secDynamic?"sec_dynamic_available":Number(cov.secFilingReviewCount||0)>0?"filings_reviewed":"limited",secDynamic:Boolean(cov.secDynamic),filingsAttempted:cov.secFilingAttemptCount??null,filingsReviewed:cov.secFilingReviewCount??null});
+  if(Number(cov.secFilingAttemptCount||0)>Number(cov.secFilingReviewCount||0))warn("sec_filings_incomplete","Se intentaron revisar documentos SEC que no llegaron a revisarse; la cobertura documental es parcial.","high",symbol);
+  for(const w of (Array.isArray(a.warnings)?a.warnings:[]).slice(0,10))if(w?.severity==="high"||["cashflow_cumulative_period","sec_filings_not_reviewed"].includes(w?.code))warn("research_"+String(w.code),String(w.message||"Advertencia de auditoría de investigación."),w.severity||"high",symbol);
+ }
+ const low=String(answerText||"").toLowerCase();
+ if(checks.some(x=>x.code==="revenue_yoy"&&x.status==="not_calculable")&&/\b(?:yoy|interanual|interanuales)\b/.test(low))warn("answer_mentions_unavailable_yoy","La respuesta menciona crecimiento YoY/interanual sin pareja comparable validada.","high");
+ if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||Number(p.durationDays)>150))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
+ return {version:"warren-deterministic-review-v1",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
+}
 function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
- const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
- const low=output.toLowerCase();
+ const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean),low=output.toLowerCase();
  const hasCashFlow=audits.some(a=>a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0);
- if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))
-  warnings.push({code:"cash_flow_not_operating_loss",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
- const hasCashAndProceeds=false;
- if(hasCashAndProceeds&&low.includes("atm")&&(low.includes("total financiación")||low.includes("total de financiación"))&&low.includes("efectivo"))
-  warnings.push({code:"possible_funding_double_count",message:"No sumes automáticamente caja y proceeds históricos de una emisión: pueden estar ya incorporados, total o parcialmente, en el saldo de caja. Reconcilia fechas, usos y flujos."});
- const undrawn=audits.some(a=>{const c=a.corporateFinanceControls||{},b=c.bridgeLoan||{};return b.status==="terminated"&&Number(b.drawnAmountUSD||0)===0;});
- if(undrawn&&(low.includes("préstamo puente vigente")||low.includes("crédito disponible")||low.includes("financiación disponible")&&low.includes("3.600 millones")))
-  warnings.push({code:"undrawn_commitment_not_funding",message:"Un compromiso de crédito cancelado y no dispuesto no es deuda ni financiación disponible. Distingue compromiso, importe dispuesto y saldo pendiente."});
- if(warnings.length) output += [ "", "", "### Revisión de coherencia financiera", ...warnings.map(w=>"- **Control:** "+w.message)].join(String.fromCharCode(10));
- return {answer:output,warnings};
+ if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))warnings.push({code:"cash_flow_not_operating_loss",severity:"medium",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
+ const undrawn=audits.some(a=>{const b=a.corporateFinanceControls?.bridgeLoan||{};return b.status==="terminated"&&Number(b.drawnAmountUSD||0)===0;});
+ if(undrawn&&(low.includes("préstamo puente vigente")||low.includes("crédito disponible")||low.includes("financiación disponible")&&low.includes("3.600 millones")))warnings.push({code:"undrawn_commitment_not_funding",severity:"high",message:"Un compromiso de crédito cancelado y no dispuesto no es deuda ni financiación disponible."});
+ const review=buildWarrenDeterministicReview(researchItems,output);warnings.push(...review.warnings);
+ const unique=[...new Map(warnings.map(w=>[w.code+"|"+(w.symbol||""),w])).values()];
+ if(unique.length)output += ["","","### Revisión de coherencia financiera",...unique.map(w=>"- **"+String(w.severity||"medium").toUpperCase()+" · "+w.code+"**: "+w.message)].join(String.fromCharCode(10));
+ return {answer:output,warnings:unique,review};
 }
 
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
@@ -2622,7 +2648,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v2",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v3",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700) },502,origin);
       }
