@@ -989,6 +989,32 @@ async function fetchInvestorRelationsDocuments(url) {
   return {status:"available",url:parsed.toString(),pageTitle:title||null,documents,checkedAt:new Date().toISOString(),note:"Enlaces extraídos de la página oficial de relaciones con inversores; no se han descargado ni auditado automáticamente los documentos enlazados."};
  } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,160),documents:[]};}
 }
+/* Descubre la página oficial de relaciones con inversores desde la web corporativa. */
+async function discoverInvestorRelationsUrl(companyWebsite) {
+ try {
+  let home=new URL(String(companyWebsite||""));
+  if(home.protocol!=="https:")return {status:"unavailable",error:"La web corporativa no ofrece una URL HTTPS válida."};
+  home.hash="";
+  const response=await fetchWithTimeout(home.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},7000);
+  if(!response.ok)return {status:"unavailable",url:home.toString(),statusCode:response.status};
+  const html=(await response.text()).slice(0,1200000),decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
+  const candidates=[];
+  for(const tag of html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[]){
+   const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
+   const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
+   if(!href)continue;
+   let target;try{target=new URL(href,home);}catch{continue;}
+   if(target.protocol!=="https:"||target.username||target.password)continue;
+   const blob=(label+" "+target.pathname+" "+target.hostname).toLowerCase();
+   if(!/(investor relations|investors|shareholders|financial information|financial results|sec filings|annual report|quarterly results|investor centre|investor center|investor-relations|investor\b)/i.test(blob))continue;
+   const score=(/investor relations|investor-relations/i.test(blob)?8:0)+(/financial information|financial results|sec filings|annual report|quarterly results/i.test(blob)?5:0)+(/investors|investor\b/i.test(blob)?3:0);
+   candidates.push({url:target.toString(),label:label.slice(0,140),score});
+  }
+  const unique=[...new Map(candidates.sort((a,b)=>b.score-a.score).map(x=>[x.url,x])).values()];
+  const best=unique[0];
+  return best?{status:"discovered",url:best.url,label:best.label,sourceWebsite:home.toString(),candidates:unique.slice(0,5)}:{status:"not_found",sourceWebsite:home.toString(),note:"No se encontró un enlace explícito a relaciones con inversores en la web corporativa."};
+ } catch(error){return {status:"unavailable",error:String(error?.message||error).slice(0,180)};}
+}
 function researchEpoch(v){if(v&&typeof v==="object"){if(v.raw!=null)return researchEpoch(v.raw);if(v.fmt)return researchEpoch(v.fmt);if(v.date)return researchEpoch(v.date);}if(typeof v==="number"&&Number.isFinite(v))return v>1e11?Math.floor(v/1000):Math.floor(v);const t=Date.parse(String(v||"").slice(0,10)+"T00:00:00Z");return Number.isFinite(t)?Math.floor(t/1000):null;}
 function researchIso(v){const t=researchEpoch(v);return t==null?null:new Date(t*1000).toISOString().slice(0,10);}
 function buildResearchAudit(out){
@@ -1012,7 +1038,7 @@ function buildResearchAudit(out){
  const officialFallback=sec.fallbackUsed&&issuer?.fallbackFacts?issuer.fallbackFacts:null;
  const officialYoY=officialFallback&&officialFallback.revenueQ3_2026!=null&&officialFallback.revenueQ3_2025>0?{currentPeriod:"2026-09-30",priorPeriod:"2025-09-30",currentRevenue:officialFallback.revenueQ3_2026*1000,priorRevenue:officialFallback.revenueQ3_2025*1000,changePct:(officialFallback.revenueQ3_2026/officialFallback.revenueQ3_2025-1)*100,source:"SEC 10-Q fallback estático (documento no descargado en esta consulta)",verifiedFromOfficialFiling:false,evidenceStatus:"static_official_filing_fallback",documentReviewedThisRequest:false}:null;
  if(officialYoY){yoy=officialYoY;for(let i=warnings.length-1;i>=0;i--)if(warnings[i].code==="yoy_unavailable")warnings.splice(i,1);}
- const secDynamic=Boolean(sec.access?.submissions?.ok||sec.access?.companyFacts?.ok),attempted=sec.filingReview?.documentsAttempted??sec.filingReview?.documents?.length??0,reviewed=sec.filingReview?.documentsReviewed||0;if(!secDynamic)warnings.push({code:"sec_dynamic_unavailable",severity:"high",message:"SEC no ha permitido recuperar Company Facts ni submissions en esta consulta; los datos estáticos no equivalen a una revisión documental."});if(fb)warnings.push({code:"static_official_fallback_used",severity:"medium",message:"Se han utilizado datos estáticos atribuidos al último 10-Q conocido. El documento no se ha podido descargar ni revisar en esta consulta.",filed:fb.filed,asOf:fb.asOf});if(attempted>reviewed)warnings.push({code:"sec_filings_not_reviewed",severity:"high",message:"Hay documentos SEC intentados que no pudieron descargarse y revisarse.",documentsAttempted:attempted,documentsReviewed:reviewed});if(!lb||cash==null||debt==null)warnings.push({code:"balance_sheet_data_missing",severity:"medium",message:"No hay datos verificables suficientes de balance para calcular caja, deuda y deuda neta del último periodo."});if(!cashflow.length||cashflow.every(x=>x.periodType==="duration_not_verifiable"||(x.operatingCashFlow==null&&x.freeCashFlow==null)))warnings.push({code:"cash_flow_data_missing",severity:"medium",message:"No hay flujos de caja con periodo y cifras verificables suficientes para analizar generación o consumo de caja."});return{version:"research-audit-v3",generatedAt:new Date().toISOString(),symbol:out.symbol,sourceCoverage:{yahoo:Boolean(out.fundamentals),secDynamic,secStaticFallback:Boolean(fb),secFilingReviewCount:reviewed,secFilingAttemptCount:attempted},periods:{latestIncome:li?{periodEnd:li._date,revenue:num(li.totalRevenue),netIncome:num(li.netIncome)}:null,latestBalance:lb?{periodEnd:lb._date,cash,debt}:null},calculations:{revenueYoY:yoy,revenueQoQ:qoq,latestQuarterMargins:margins,balanceSheetDebtToCash:cash!=null&&debt!=null&&cash>0?{periodEnd:lb._date,cash,debt,ratio:debt/cash}:null,cashFlowPeriods:cashflowPeriods},corporateEvents:events,secAccess:sec.access||null,officialFallbackMetrics:officialFallback?{asOf:officialFallback.asOf,filed:officialFallback.filed,currency:officialFallback.currency,unit:officialFallback.unit,revenueQ3_2026USD:officialFallback.revenueQ3_2026*1000,revenueQ3_2025USD:officialFallback.revenueQ3_2025*1000,netIncomeQ3_2026USD:officialFallback.netIncomeQ3_2026*1000,netIncomeQ3_2025USD:officialFallback.netIncomeQ3_2025*1000,cashAndEquivalentsUSD:officialFallback.cashAndEquivalents*1000,marketableSecuritiesCurrentUSD:officialFallback.marketableSecuritiesCurrent*1000,totalCurrentAssetsUSD:officialFallback.totalCurrentAssets*1000,operatingCashFlowNineMonthsUSD:officialFallback.operatingCashFlowNineMonths*1000,investingCashFlowNineMonthsUSD:officialFallback.investingCashFlowNineMonths*1000,financingCashFlowNineMonthsUSD:officialFallback.financingCashFlowNineMonths*1000,atmNetProceedsNineMonthsUSD:officialFallback.atmNetProceedsNineMonths*1000,sharesOutstandingAt2026_11_04:officialFallback.sharesOutstandingAt2026_11_04,iridiumTransaction:officialFallback.iridiumTransaction}:null,knownOfficialFilingFallback:fb?{asOf:fb.asOf,filed:fb.filed,sourceUrl:fb.sourceUrl,note:fb.note,selectedFacts:fb}:null,warnings};
+ const secDynamic=Boolean(sec.access?.submissions?.ok||sec.access?.companyFacts?.ok),attempted=sec.filingReview?.documentsAttempted??sec.filingReview?.documents?.length??0,reviewed=sec.filingReview?.documentsReviewed||0;if(!secDynamic)warnings.push({code:"sec_dynamic_unavailable",severity:"high",message:"SEC no ha permitido recuperar Company Facts ni submissions en esta consulta; los datos estáticos no equivalen a una revisión documental."});if(fb)warnings.push({code:"static_official_fallback_used",severity:"medium",message:"Se han utilizado datos estáticos atribuidos al último 10-Q conocido. El documento no se ha podido descargar ni revisar en esta consulta.",filed:fb.filed,asOf:fb.asOf});if(attempted>reviewed)warnings.push({code:"sec_filings_not_reviewed",severity:"high",message:"Hay documentos SEC intentados que no pudieron descargarse y revisarse.",documentsAttempted:attempted,documentsReviewed:reviewed});if(!lb||cash==null||debt==null)warnings.push({code:"balance_sheet_data_missing",severity:"medium",message:"No hay datos verificables suficientes de balance para calcular caja, deuda y deuda neta del último periodo."});if(!cashflow.length||cashflow.every(x=>x.periodType==="duration_not_verifiable"||(x.operatingCashFlow==null&&x.freeCashFlow==null)))warnings.push({code:"cash_flow_data_missing",severity:"medium",message:"No hay flujos de caja con periodo y cifras verificables suficientes para analizar generación o consumo de caja."});return{version:"research-audit-v4",generatedAt:new Date().toISOString(),symbol:out.symbol,sourceCoverage:{yahoo:Boolean(out.fundamentals),secDynamic,secStaticFallback:Boolean(fb),secFilingReviewCount:reviewed,secFilingAttemptCount:attempted},periods:{latestIncome:li?{periodEnd:li._date,revenue:num(li.totalRevenue),netIncome:num(li.netIncome)}:null,latestBalance:lb?{periodEnd:lb._date,cash,debt}:null},calculations:{revenueYoY:yoy,revenueQoQ:qoq,latestQuarterMargins:margins,balanceSheetDebtToCash:cash!=null&&debt!=null&&cash>0?{periodEnd:lb._date,cash,debt,ratio:debt/cash}:null,cashFlowPeriods:cashflowPeriods},corporateEvents:events,secAccess:sec.access||null,officialFallbackMetrics:officialFallback?{asOf:officialFallback.asOf,filed:officialFallback.filed,currency:officialFallback.currency,unit:officialFallback.unit,revenueQ3_2026USD:officialFallback.revenueQ3_2026*1000,revenueQ3_2025USD:officialFallback.revenueQ3_2025*1000,netIncomeQ3_2026USD:officialFallback.netIncomeQ3_2026*1000,netIncomeQ3_2025USD:officialFallback.netIncomeQ3_2025*1000,cashAndEquivalentsUSD:officialFallback.cashAndEquivalents*1000,marketableSecuritiesCurrentUSD:officialFallback.marketableSecuritiesCurrent*1000,totalCurrentAssetsUSD:officialFallback.totalCurrentAssets*1000,operatingCashFlowNineMonthsUSD:officialFallback.operatingCashFlowNineMonths*1000,investingCashFlowNineMonthsUSD:officialFallback.investingCashFlowNineMonths*1000,financingCashFlowNineMonthsUSD:officialFallback.financingCashFlowNineMonths*1000,atmNetProceedsNineMonthsUSD:officialFallback.atmNetProceedsNineMonths*1000,sharesOutstandingAt2026_11_04:officialFallback.sharesOutstandingAt2026_11_04,iridiumTransaction:officialFallback.iridiumTransaction}:null,knownOfficialFilingFallback:fb?{asOf:fb.asOf,filed:fb.filed,sourceUrl:fb.sourceUrl,note:fb.note,selectedFacts:fb}:null,warnings};
 }
 
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
@@ -1498,7 +1524,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v9:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v10:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
@@ -1621,7 +1647,26 @@ export default {
           }
         }
         const issuerForIR=SEC_ISSUER_DIRECTORY[symbol];
-        if(issuerForIR?.investorRelations){out.investorRelations=await fetchInvestorRelationsDocuments(issuerForIR.investorRelations);if(out.investorRelations.status==="available"){out.sources.push({name:"Relaciones con inversores · documentos oficiales",url:out.investorRelations.url});for(const doc of (out.investorRelations.documents||[]).slice(0,5))out.sources.push({name:doc.title,url:doc.url});}else out.limitations.push("Relaciones con inversores: "+(out.investorRelations.error||("HTTP "+(out.investorRelations.statusCode||"no disponible"))));}
+        let irUrl=issuerForIR?.investorRelations||null;
+        let irDiscovery=null;
+        if(!irUrl&&out.fundamentals?.profile?.website){
+          irDiscovery=await discoverInvestorRelationsUrl(out.fundamentals.profile.website);
+          if(irDiscovery.status==="discovered")irUrl=irDiscovery.url;
+        }
+        if(irUrl){
+          out.investorRelations=await fetchInvestorRelationsDocuments(irUrl);
+          out.investorRelations.discovery=irDiscovery||{status:"known_issuer_directory",source:"directorio interno de emisores"};
+          if(out.investorRelations.status==="available"){
+            out.sources.push({name:"Relaciones con inversores · web oficial",url:out.investorRelations.url});
+            for(const doc of (out.investorRelations.documents||[]).slice(0,8))out.sources.push({name:doc.title,url:doc.url});
+            if(!out.investorRelations.documents?.length)out.limitations.push("Se encontró la página oficial de relaciones con inversores, pero no se identificaron enlaces documentales reconocibles.");
+          }else out.limitations.push("Relaciones con inversores: "+(out.investorRelations.error||("HTTP "+(out.investorRelations.statusCode||"no disponible"))));
+        }else if(irDiscovery){
+          out.investorRelations={status:irDiscovery.status,url:irDiscovery.sourceWebsite||null,discovery:irDiscovery,documents:[]};
+          out.limitations.push("No se pudo localizar una página oficial de relaciones con inversores automáticamente.");
+        }else if(out.fundamentals?.profile?.website){
+          out.investorRelations={status:"not_attempted",companyWebsite:out.fundamentals.profile.website,documents:[]};
+        }
         try{out.news=(await fetchYahooNews(symbol,name)).sort((a,b)=>(b.publishedAt||"").localeCompare(a.publishedAt||"")).slice(0,6).map(x=>({title:x.title,summary:x.summary,publisher:x.publisher,publishedAt:x.publishedAt,url:x.url,impact:x.impact}));if(out.news.length)out.sources.push({name:"Yahoo Finance News",url:"https://finance.yahoo.com/quote/"+symbol+"/news/"})}catch(e){out.limitations.push("Noticias: "+String(e.message||e).slice(0,140))}
         if(!out.fundamentals&&!out.sec&&!out.news.length)return json({error:"No se pudo obtener investigación externa.",status:"unavailable",identity:{symbol,requestedName:name||null,validated:false},limitations:out.limitations,sources:out.sources},502,origin);
         if(out.sec?.fallbackUsed){
@@ -2105,4 +2150,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-DILUTION-UI-2026-11-22-v2
+// MiCartera R31k0 Worker build: WARREN-UNIVERSAL-ISSUER-RESEARCH-2026-11-28-v1
