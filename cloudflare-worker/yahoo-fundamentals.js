@@ -1995,20 +1995,88 @@ export default {
         let contextJson=JSON.stringify(contextLite);
         if(contextJson.length>6200){contextLite.externalResearch=research.map(x=>({...x,fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,identity:x.sec.identity,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:x.sec.facts,filings:(x.sec.filings||[]).slice(0,4),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,2)}}:null,news:(x.news||[]).slice(0,1),sources:(x.sources||[]).slice(0,3),limitations:(x.limitations||[]).slice(0,4)}));contextJson=JSON.stringify(contextLite);}
         if(contextJson.length>9000){contextLite.recentPerformanceSnapshots=[];contextLite.recentNews=[];contextLite.strategies=[];contextLite.journal=[];contextJson=JSON.stringify(contextLite);}
-        // Último nivel de compactación: conserva todas las posiciones y reduce campos accesorios.
-        if(contextJson.length>11000){
-          contextLite.positions=positions.map(p=>({name:String(p.name||"").slice(0,70),ticker:p.ticker,isin:p.isin,shares:p.shares,marketValueEUR:p.marketValueEUR,investedEUR:p.investedEUR,unrealizedProfitEUR:p.unrealizedProfitEUR,realizedProfitEUR:p.realizedProfitEUR,currentPrice:p.currentPrice,pmp:p.pmp}));
-          contextLite.externalResearch=research.map(x=>({symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status,identity:x.identity,audit:x.audit||null,investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,documents:(x.investorRelations.documents||[]).slice(0,5),note:x.investorRelations.note}:null,researchGeneratedAt:x.researchGeneratedAt,fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,1),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,filings:(x.sec.filings||[]).slice(0,2),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documents:(x.sec.filingReview?.documents||[]).slice(0,1).map(d=>({form:d.form,date:d.date,url:d.url,excerpts:(d.excerpts||[]).slice(0,1).map(t=>String(t).slice(0,180))}))}}:null,sources:(x.sources||[]).slice(0,2),limitations:(x.limitations||[]).slice(0,3)}));
+        // Compactación estricta de último recurso: conserva cartera y señales de evidencia,
+        // pero evita que un expediente extenso bloquee toda la conversación.
+        if(contextJson.length>10500){
+          const minimalResearch=research.slice(0,1).map(x=>({
+            symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status,
+            identity:x.identity?{valid:x.identity.valid,validated:x.identity.validated,symbol:x.identity.symbol,companyName:x.identity.companyName,reason:x.identity.reason}:null,
+            audit:x.audit?{
+              version:x.audit.version,status:x.audit.status,statusDetail:x.audit.statusDetail,
+              warnings:(x.audit.warnings||[]).slice(0,8),
+              officialYoY:x.audit.officialYoY||null,
+              calculations:x.audit.calculations?{revenueYoY:x.audit.calculations.revenueYoY}:null,
+              officialFallbackMetrics:x.audit.officialFallbackMetrics||null,
+              corporateEvents:(x.audit.corporateEvents||[]).slice(0,6),
+              sourceCoverage:x.audit.sourceCoverage||null
+            }:null,
+            investorRelations:x.investorRelations?{
+              status:x.investorRelations.status,url:x.investorRelations.url,
+              documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,form:d.form,date:d.date,reviewStatus:d.reviewStatus})),
+              error:x.investorRelations.error,statusCode:x.investorRelations.statusCode
+            }:null,
+            researchGeneratedAt:x.researchGeneratedAt,
+            fundamentals:x.fundamentals?{
+              price:x.fundamentals.price,
+              financialData:x.fundamentals.financialData?Object.fromEntries(Object.entries(x.fundamentals.financialData).slice(0,12)):null,
+              quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),
+              marketCapitalization:x.fundamentals.marketCapitalization
+            }:null,
+            sec:x.sec?{
+              cik:x.sec.cik,companyName:x.sec.companyName,
+              shareCountComparison:x.sec.shareCountComparison,
+              capitalStructure:x.sec.capitalStructure,
+              filings:(x.sec.filings||[]).slice(0,3).map(f=>({form:f.form,date:f.date,reportDate:f.reportDate,filed:f.filed,url:f.url,reviewStatus:f.reviewStatus})),
+              filingReview:x.sec.filingReview?{
+                documentsAttempted:x.sec.filingReview.documentsAttempted,
+                documentsReviewed:x.sec.filingReview.documentsReviewed,
+                documentsWithRelevantLanguage:x.sec.filingReview.documentsWithRelevantLanguage,
+                documents:(x.sec.filingReview.documents||[]).slice(0,2).map(d=>({form:d.form,date:d.date,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,1).map(t=>String(t).slice(0,180))}))
+              }:null
+            }:null,
+            sources:(x.sources||[]).slice(0,3),
+            limitations:(x.limitations||[]).slice(0,5)
+          }));
+          contextLite.positions=positions.map(p=>({
+            name:String(p.name||"").slice(0,55),ticker:p.ticker,isin:p.isin,
+            shares:p.shares,marketValueEUR:p.marketValueEUR,investedEUR:p.investedEUR,
+            unrealizedProfitEUR:p.unrealizedProfitEUR,realizedProfitEUR:p.realizedProfitEUR,
+            currentPrice:p.currentPrice,pmp:p.pmp
+          }));
+          contextLite.externalResearch=minimalResearch;
+          contextLite.portfolioSummary=typeof contextLite.portfolioSummary==="string"?contextLite.portfolioSummary.slice(0,900):contextLite.portfolioSummary;
+          contextLite.totals=compactWarrenEvidence(contextLite.totals,0);
+          contextLite.health=null;contextLite.recentPerformanceSnapshots=[];
+          contextLite.recentNews=[];contextLite.strategies=[];contextLite.journal=[];
           contextLite.marketSearch=null;
           contextJson=JSON.stringify(contextLite);
         }
-        // Elimina solo contexto accesorio si aún supera el límite; nunca elimina posiciones.
+        // Si un proveedor devuelve un objeto excepcionalmente grande, reducir solo los detalles
+        // textuales, nunca rechazar una consulta válida por el tamaño del expediente.
         if(contextJson.length>11000){
-          contextLite.health=null;contextLite.recentPerformanceSnapshots=[];contextLite.recentNews=[];
-          contextLite.strategies=[];contextLite.journal=[];
+          contextLite.externalResearch=(contextLite.externalResearch||[]).map(x=>({
+            symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status,
+            identity:x.identity,audit:x.audit?{
+              version:x.audit.version,status:x.audit.status,statusDetail:x.audit.statusDetail,
+              warnings:(x.audit.warnings||[]).slice(0,5),
+              officialYoY:x.audit.officialYoY,
+              officialFallbackMetrics:x.audit.officialFallbackMetrics,
+              corporateEvents:(x.audit.corporateEvents||[]).slice(0,4)
+            }:null,
+            investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,error:x.investorRelations.error}:null,
+            fundamentals:x.fundamentals?{price:x.fundamentals.price,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,1)}:null,
+            sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,filings:(x.sec.filings||[]).slice(0,2),filingReview:x.sec.filingReview?{documentsAttempted:x.sec.filingReview.documentsAttempted,documentsReviewed:x.sec.filingReview.documentsReviewed}:null}:null,
+            sources:(x.sources||[]).slice(0,2),limitations:(x.limitations||[]).slice(0,3)
+          }));
+          contextLite.portfolioSummary=null;contextLite.totals=null;
           contextJson=JSON.stringify(contextLite);
         }
-        if(contextJson.length>11000)throw new Error("El contexto financiero mínimo de WARREN supera el límite ("+contextJson.length+" caracteres).");
+        if(contextJson.length>11000){
+          // Último seguro: mantiene las diez posiciones habituales, reducidas a campos esenciales.
+          contextLite.positions=positions.slice(0,20).map(p=>({ticker:p.ticker,name:String(p.name||"").slice(0,35),shares:p.shares,marketValueEUR:p.marketValueEUR,investedEUR:p.investedEUR,unrealizedProfitEUR:p.unrealizedProfitEUR}));
+          contextLite.externalResearch=(contextLite.externalResearch||[]).map(x=>({symbol:x.symbol,name:x.name,status:x.status,identity:x.identity,audit:x.audit?{version:x.audit.version,status:x.audit.status,warnings:(x.audit.warnings||[]).slice(0,4),officialFallbackMetrics:x.audit.officialFallbackMetrics}:null,limitations:(x.limitations||[]).slice(0,3)}));
+          contextJson=JSON.stringify(contextLite);
+        }
         const evidenceRules="AUDITORÍA DETERMINISTA: si externalResearch.audit existe, úsala como capa prioritaria y no la descartes por cifras de Yahoo. Si audit.officialFallbackMetrics existe, utiliza esos importes y fechas oficiales como referencia principal. Para RKLB el fallback 10-Q reporta ingresos Q3 2026 y Q3 2025; no los sustituyas por filas Yahoo con fechas inconsistentes. Indica el crecimiento YoY calculado en audit.calculations.revenueYoY. Refleja la ATM y la adquisición Iridium en audit.corporateEvents y audit.officialFallbackMetrics. No digas que no existe evidencia de ATM/Iridium si esos campos están presentes. Distingue los ingresos netos de ATM del total de financiación, y acciones en circulación de acciones emitidas durante el periodo. Distingue compromiso de préstamo puente y deuda efectivamente dispuesta. Distingue ingresos/beneficio del periodo y saldo de caja. Distingue revenueYoY (mismo trimestre natural del año anterior) de revenueQoQ. Comprueba cashFlowPeriods.durationDays: más de 150 días significa flujo acumulado, no trimestre independiente. Usa corporateEvents para detectar adquisiciones, ATM/emisiones, convertibles, warrants y deuda. Si knownOfficialFilingFallback existe, cítalo con su fecha y aclara que es fallback estático. Si secAccess muestra 403/timeout, describe bloqueo de acceso y nunca ausencia de filings.\n"+
            "CONTROL OBLIGATORIO DE EVIDENCIA: antes de redactar, clasifica cada cifra relevante como (1) dato explícito con fuente y fecha/periodo, (2) cálculo reproducible indicando fórmula y datos de entrada, o (3) no verificado/no disponible. No presentes como hecho cifras que solo aparezcan en mensajes anteriores si no están en el contexto actual.\\n"+
           "PRECIO Y MERCADO: el precio de una posición de MiCartera puede ser una cotización de cartera; identifica su fuente y hora/fecha si existen. No lo llames último cierre ni precio actual si no consta timestamp y fuente. Volumen alto no equivale automáticamente a liquidez: para afirmarlo hacen falta importe negociado, spread y profundidad/continuidad; si solo hay volumen de acciones, describe únicamente ese volumen.\\n"+
