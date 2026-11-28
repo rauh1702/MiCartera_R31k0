@@ -1328,8 +1328,8 @@ export default {
       if(originalQuery.length<2)return json({error:"Escribe una empresa, ticker, ETF o tema de mercado."},400,origin);
       // Separa la entidad financiera de la instrucción conversacional para evitar búsquedas difusas irrelevantes.
       let query=originalQuery
-        .replace(/^(por favor[, ]*)?(analiza|analizar|investiga|investigar|busca|buscar|compara|comparar|dime|háblame de|hablame de|qué sabes de|que sabes de|quiero analizar|quiero investigar)\\s+/i,"")
-        .replace(/\\s+(y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad).*/i,"")
+        .replace(/^(por favor[, ]*)?(analiza|analizar|investiga|investigar|busca|buscar|compara|comparar|dime|háblame de|hablame de|qué sabes de|que sabes de|quiero analizar|quiero investigar)\s+/i,"")
+        .replace(/\s+(y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad).*/i,"")
         .replace(/[¿?¡!.,;:]+$/g,"").trim().slice(0,100);
       if(!query)query=originalQuery;
       try{
@@ -1340,8 +1340,8 @@ export default {
         const raw=await r.json();
         const quotes=(raw.quotes||[]).filter(x=>x.symbol&&/^(EQUITY|ETF|MUTUALFUND|INDEX|CRYPTOCURRENCY|CURRENCY)$/.test(String(x.quoteType||""))).slice(0,6).map(x=>({symbol:String(x.symbol),name:String(x.shortname||x.longname||x.symbol).slice(0,100),exchange:x.exchange||null,quoteType:x.quoteType||null,currency:x.currency||null}));
         const news=(raw.news||[]).slice(0,6).map(x=>({title:String(x.title||"").slice(0,220),publisher:x.publisher||null,link:x.link||null,publishedAt:x.providerPublishTime?new Date(x.providerPublishTime*1000).toISOString():null,relatedTickers:Array.isArray(x.relatedTickers)?x.relatedTickers.slice(0,5):[]}));
-        const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
-        const qn=norm(query),tokens=qn.split(/\\s+/).filter(t=>t.length>2);
+        const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+        const qn=norm(query),tokens=qn.split(/\s+/).filter(t=>t.length>2);
         const ranked=quotes.map(x=>{const label=norm(x.name+" "+x.symbol);const exact=label===qn||label.startsWith(qn+" ")||qn===norm(x.symbol);const overlap=tokens.filter(t=>label.includes(t)).length;return {...x,_score:(exact?100:0)+overlap*10};}).sort((a,b)=>b._score-a._score);
         const relevant=ranked.filter(x=>x._score>0).map(({_score,...x})=>x);
         const matchedNews=news.filter(n=>{const blob=norm(n.title+" "+(n.relatedTickers||[]).join(" "));return tokens.some(t=>blob.includes(t))||relevant.some(q=>n.relatedTickers?.includes(q.symbol));});
