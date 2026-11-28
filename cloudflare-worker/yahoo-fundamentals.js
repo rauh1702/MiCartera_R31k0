@@ -1042,14 +1042,50 @@ function financialEvidenceExcerpts(text,limit=8){
  for(const term of terms){let from=0,index;while((index=lower.indexOf(term,from))>=0){const snippet=body.slice(Math.max(0,index-180),Math.min(body.length,index+560)).trim();if(!excerpts.includes(snippet))excerpts.push(snippet);from=index+term.length;if(excerpts.length>=limit)break;}if(excerpts.length>=limit)break;}
  return excerpts;
 }
+/* Extrae hechos iXBRL/XBRL inline conservando contexto, unidad y escala.
+   No sustituye una revisión contable: devuelve hechos etiquetados con su contexto original. */
+function extractIxbrlEvidence(html, limit=160) {
+ const source=String(html||"");
+ const decode=v=>String(v||"").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n)));
+ const attr=(tag,name)=>{const m=tag.match(new RegExp("\\b"+name+"\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"]","i"));return m?decode(m[1]):null;};
+ const contexts={};
+ for(const m of source.matchAll(/<(?:xbrli:)?context\b[^>]*\bid\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:xbrli:)?context\s*>/gi)){
+  const body=m[2],instant=body.match(/<(?:xbrli:)?instant[^>]*>([\s\S]*?)<\/(?:xbrli:)?instant>/i),start=body.match(/<(?:xbrli:)?startDate[^>]*>([\s\S]*?)<\/(?:xbrli:)?startDate>/i),end=body.match(/<(?:xbrli:)?endDate[^>]*>([\s\S]*?)<\/(?:xbrli:)?endDate>/i);
+  contexts[m[1]]={instant:instant?decode(instant[1].replace(/<[^>]*>/g,"").trim()):null,start:start?decode(start[1].replace(/<[^>]*>/g,"").trim()):null,end:end?decode(end[1].replace(/<[^>]*>/g,"").trim()):null,dimensions:[...body.matchAll(/<(?:xbrldi:)?explicitMember[^>]*dimension=["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:xbrldi:)?explicitMember>/gi)].map(x=>({dimension:x[1],member:decode(x[2].replace(/<[^>]*>/g,"").trim())}))};
+ }
+ const facts=[];
+ for(const m of source.matchAll(/<(?:ix:)?nonfraction\b[^>]*>[\s\S]*?<\/(?:ix:)?nonfraction\s*>/gi)){
+  const tag=m[0],name=attr(tag,"name"); if(!name)continue;
+  const contextRef=attr(tag,"contextref"),unitRef=attr(tag,"unitref"),scaleRaw=attr(tag,"scale"),sign=attr(tag,"sign");
+  let raw=decode(tag.replace(/^<[^>]*>/,"").replace(/<\/[^>]*>$/,"").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim());
+  const numeric=raw.replace(/,/g,"").replace(/[−–]/g,"-").replace(/^\((.*)\)$/,"-$1").replace(/[^0-9.+-]/g,"");
+  let value=numeric&&/^[-+]?\d*\.?\d+$/.test(numeric)?Number(numeric):null;
+  const scale=Number.isFinite(Number(scaleRaw))?Number(scaleRaw):0;
+  if(value!==null){value*=Math.pow(10,scale);if(sign==="-")value=-Math.abs(value);if(!Number.isFinite(value))value=null;}
+  const context=contexts[contextRef]||null;
+  facts.push({name,localName:name.split(":").pop(),value,rawValue:raw,unit:unitRef||null,scale,sign:sign||null,contextRef:contextRef||null,period:context,decimals:attr(tag,"decimals"),format:attr(tag,"format")});
+  if(facts.length>=limit)break;
+ }
+ const relevant=facts.filter(f=>/(revenue|sales|operatingincome|profitloss|netincome|assets|liabilities|cashandcash|cashflow|debt|borrowings|propertyplantandequipment|capitalexpenditure|equity)/i.test(f.localName));
+ return {parser:"inline-xbrl-facts-v1",contextsParsed:Object.keys(contexts).length,factsParsed:facts.length,relevantFacts:relevant.slice(0,limit),facts:facts.slice(0,Math.min(limit,80)),note:"Hechos extraídos de etiquetas ix:nonFraction con contexto y unidad cuando están presentes; validar taxonomía, dimensiones, duplicados y estados consolidados antes de usarlos como cifra definitiva."};
+}
+function extractOfficialCikCandidates(text) {
+ const body=String(text||"");
+ const found=new Set();
+ for(const re of [/(?:central\s+index\s+key|cik)\s*[:#]?\s*0*(\d{6,10})/gi,/(?:sec\s+file\s+number|commission\s+file\s+number)[\s\S]{0,100}?(\d{6,10})/gi]){
+  for(const m of body.matchAll(re)){const n=String(m[1]||"").replace(/\D/g,"");if(n.length>=6&&n.length<=10)found.add(n.padStart(10,"0"));}
+ }
+ return [...found];
+}
+
 async function fetchInvestorRelationsDocuments(url) {
  try {
   const root=new URL(url);
   if(root.protocol!=="https:")return {status:"rejected",documents:[],error:"URL oficial no segura."};
   const decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)));
   const seenPages=new Set(),pageQueue=[{url:root.toString(),depth:0}],documents=[],pageChecks=[];
-  const documentPattern=/(20-f|6-k|10-q|10-k|8-k|annual report|annual financial|quarterly|interim report|half.year|earnings|financial results|financial statements|results presentation|shareholder letter|press release|xbrl|ixbrl|\.pdf|\.xml)/i;
-  const pagePattern=/(annual report|annual reports|financial report|financial reports|quarterly|interim|financial results|investor|sec filings|regulatory filings|filings)/i;
+  const documentPattern=/(20[-_ ]?f|6[-_ ]?k|10[-_ ]?q|10[-_ ]?k|8[-_ ]?k|annual[-_ ]?report|annual financial|quarterly|interim report|half.year|earnings|financial results|financial statements|results presentation|shareholder letter|press release|xbrl|ixbrl|\.pdf(?:\.html)?|\.xml|\.xlsx|\.zip)/i;
+  const pagePattern=/(annual[-_ ]?report|annual reports|financial report|financial reports|quarterly|interim|financial results|investor|sec filings|regulatory filings|filings)/i;
   // Algunas páginas IR solo enlazan a un índice de informes; se recorren unas pocas
   // páginas internas relacionadas, sin salir del dominio corporativo.
   while(pageQueue.length&&seenPages.size<6){
@@ -1060,6 +1096,7 @@ async function fetchInvestorRelationsDocuments(url) {
     if(!response.ok)continue;
     const html=(await response.text()).slice(0,1600000);
     const pageText=decode(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," "));
+     extractOfficialCikCandidates(pageText).forEach(x=>cikCandidates.add(x));
     const excerpts=financialEvidenceExcerpts(pageText,8);
     if(excerpts.length)pageChecks[pageChecks.length-1].excerpts=excerpts;
     const anchors=html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[];
@@ -1069,7 +1106,7 @@ async function fetchInvestorRelationsDocuments(url) {
      if(!href)continue;
      let target;try{target=new URL(href,current.url);}catch{continue;}
      if(target.protocol!=="https:"||target.username||target.password)continue;
-     const blob=label+" "+target.pathname+" "+target.search;
+     const blob=label+" "+target.pathname+" "+target.search+" "+tag;
      if(documentPattern.test(blob)){
       const absolute=target.toString();
       if(!documents.some(x=>x.url===absolute))documents.push({title:(label||target.pathname.split("/").filter(Boolean).pop()||"Documento financiero").slice(0,180),url:absolute,discoveredFrom:current.url});
@@ -1080,7 +1117,7 @@ async function fetchInvestorRelationsDocuments(url) {
    }catch(error){pageChecks.push({url:current.url,error:String(error?.message||error).slice(0,120)});}
   }
   const ranked=documents.sort((a,b)=>{
-   const score=x=>{const t=(x.title+" "+x.url).toLowerCase();return (/annual report|annual financial|20-f/.test(t)?12:0)+(/quarterly|interim|half.year|6-k/.test(t)?9:0)+(/financial statements|xbrl|ixbrl/.test(t)?7:0)+(/\.pdf(?:$|[?#])/.test(t)?3:0)+(/2025|2026/.test(t)?4:0);};
+   const score=x=>{const t=(x.title+" "+x.url).toLowerCase();return (/annual[-_ ]?report|annual financial|20[-_ ]?f/.test(t)?12:0)+(/quarterly|interim|half.year|6[-_ ]?k/.test(t)?9:0)+(/financial statements|xbrl|ixbrl/.test(t)?7:0)+(/\.pdf(?:\.html)?(?:$|[?#])/.test(t)?3:0)+(/2025|2026/.test(t)?4:0)+(/financial workbook|\.xlsx/.test(t)?2:0);};
    return score(b)-score(a);
   });
   const documentChecks=[];
@@ -1108,8 +1145,8 @@ async function fetchInvestorRelationsDocuments(url) {
   const pageExcerpts=pageChecks.flatMap(p=>p.excerpts||[]).slice(0,10);
   const title=pageChecks.length?new URL(pageChecks[0].url).hostname:null;
   if(pageExcerpts.length)documentChecks.unshift({title:"Páginas oficiales de relaciones con inversores",url:root.toString(),reviewStatus:"html_page_excerpted",contentType:"text/html",excerpts:pageExcerpts});
-  const reviewed=documentChecks.filter(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d.reviewStatus)).length;
-  return {status:"available",url:root.toString(),pageTitle:title,discoveryPages:pageChecks,documents:documentChecks,documentsDiscovered:documents.length,documentsAttempted:Math.min(ranked.length,8),documentsReviewed:reviewed,pdfDocumentsParsed:documentChecks.filter(d=>d.parser==="worker-pdf-text-stream-v1").length,checkedAt:new Date().toISOString(),note:"Se recorren la página IR y hasta cinco índices internos relacionados para localizar informes. La extracción PDF sigue siendo parcial; XBRL/iXBRL se conserva como extracto textual, no como hechos estructurados validados."};
+  const reviewed=documentChecks.filter(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","ixbrl_facts_extracted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d.reviewStatus)).length;
+  return {status:"available",url:root.toString(),pageTitle:title,discoveryPages:pageChecks,cikCandidates:[...cikCandidates],documents:documentChecks,documentsDiscovered:documents.length,documentsAttempted:Math.min(ranked.length,8),documentsReviewed:reviewed,ixbrlFactsExtracted:documentChecks.reduce((n,d)=>n+(d.ixbrl?.factsParsed||0),0),pdfDocumentsParsed:documentChecks.filter(d=>d.parser==="worker-pdf-text-stream-v1").length,checkedAt:new Date().toISOString(),note:"Se recorren la página IR y hasta cinco índices internos relacionados para localizar informes. La extracción PDF sigue siendo parcial; XBRL/iXBRL se conserva como extracto textual, no como hechos estructurados validados."};
  } catch(error){return {status:"unavailable",url,error:String(error?.message||error).slice(0,180),documents:[]};}
 }
 /* Descubre la página oficial de relaciones con inversores desde la web corporativa. */
@@ -1766,7 +1803,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v13:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v14:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
@@ -1846,7 +1883,7 @@ export default {
                   const accession=String(recent.accessionNumber?.[i]||"").replace(/-/g,"");
                   const doc=String(recent.primaryDocument?.[i]||"");
                   return {form,date:recent.filingDate?.[i]||null,reportDate:recent.reportDate?.[i]||null,accession:recent.accessionNumber?.[i]||null,document:doc,url:accession&&doc?"https://www.sec.gov/Archives/edgar/data/"+Number(cik)+"/"+accession+"/"+doc:null,indexUrl:accession?"https://www.sec.gov/Archives/edgar/data/"+Number(cik)+"/"+accession+"/index.json":null};
-                }).filter(x=>["20-F","6-K","10-K","10-Q","8-K","S-3","424B5","S-1","EFFECT"].includes(x.form));
+                }).filter(x=>["20-F","6-K","10-K","10-Q","8-K","S-3","424B5","S-1","EFFECT","F-1","F-3","F-4"].includes(x.form));
                 const priority={"424B5":0,"S-3":1,"S-1":2,"6-K":3,"8-K":4,"20-F":5,"10-Q":6,"10-K":7,"EFFECT":8};
                 forms.sort((a,b)=>(priority[a.form]??9)-(priority[b.form]??9)||String(b.date||"").localeCompare(String(a.date||"")));
                 out.sec.filings=forms.slice(0,20);
@@ -1900,6 +1937,10 @@ export default {
           out.investorRelations=await fetchInvestorRelationsDocuments(irUrl);
           out.investorRelations.discovery=irDiscovery||{status:"discovered_dynamically",source:"descubrimiento automático"};
           if(out.investorRelations.status==="available"){
+             if(out.investorRelations.cikCandidates?.length){
+               out.sec=out.sec||{cik:null,companyName:null,facts:{},filings:[],capitalStructure:{status:"insufficient_data",limitations:["SEC submissions/Company Facts no disponibles en esta consulta."]}};
+               out.sec.officialDocumentCikCandidates=out.investorRelations.cikCandidates;
+             }
             out.sources.push({name:"Relaciones con inversores · web oficial",url:out.investorRelations.url});
             for(const doc of (out.investorRelations.documents||[]).slice(0,8))out.sources.push({name:doc.title,url:doc.url});
             if(!out.investorRelations.documents?.length)out.limitations.push("Se encontró la página oficial de relaciones con inversores, pero no se identificaron enlaces documentales reconocibles.");
