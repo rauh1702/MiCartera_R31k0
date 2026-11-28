@@ -1620,6 +1620,22 @@ export default {
         if(issuerForIR?.investorRelations){out.investorRelations=await fetchInvestorRelationsDocuments(issuerForIR.investorRelations);if(out.investorRelations.status==="available"){out.sources.push({name:"Relaciones con inversores · documentos oficiales",url:out.investorRelations.url});for(const doc of (out.investorRelations.documents||[]).slice(0,5))out.sources.push({name:doc.title,url:doc.url});}else out.limitations.push("Relaciones con inversores: "+(out.investorRelations.error||("HTTP "+(out.investorRelations.statusCode||"no disponible"))));}
         try{out.news=(await fetchYahooNews(symbol,name)).sort((a,b)=>(b.publishedAt||"").localeCompare(a.publishedAt||"")).slice(0,6).map(x=>({title:x.title,summary:x.summary,publisher:x.publisher,publishedAt:x.publishedAt,url:x.url,impact:x.impact}));if(out.news.length)out.sources.push({name:"Yahoo Finance News",url:"https://finance.yahoo.com/quote/"+symbol+"/news/"})}catch(e){out.limitations.push("Noticias: "+String(e.message||e).slice(0,140))}
         if(!out.fundamentals&&!out.sec&&!out.news.length)return json({error:"No se pudo obtener investigación externa.",status:"unavailable",identity:{symbol,requestedName:name||null,validated:false},limitations:out.limitations,sources:out.sources},502,origin);
+        if(out.sec?.fallbackUsed){
+          for(const filing of out.sec.filings.slice(0,2)){
+            try{
+              const doc=await fetchWithTimeout(filing.url,{headers:{"User-Agent":h["User-Agent"],"Accept":"text/html,text/plain,*/*"}},6500);
+              if(!doc.ok){out.sec.filingReview.documents.push({...filing,reviewStatus:"HTTP "+doc.status,excerpts:[]});continue;}
+              const html=(await doc.text()).slice(0,2200000);
+              const body=html.replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\\s+/g," ");
+              const terms=["Iridium Transaction","ATM Equity Offerings","convertible senior notes","shares outstanding","common stock issued","bridge loan","cash and cash equivalents","revenue"];
+              const excerpts=[];
+              for(const term of terms){const index=body.toLowerCase().indexOf(term.toLowerCase());if(index>=0)excerpts.push(body.slice(Math.max(0,index-260),Math.min(body.length,index+900)).trim());}
+              out.sec.filingReview.documents.push({...filing,reviewStatus:"reviewed_fallback_fetch",excerpts});
+            }catch(error){out.sec.filingReview.documents.push({...filing,reviewStatus:String(error?.message||error).slice(0,120),excerpts:[]});}
+          }
+          out.sec.filingReview.documentsReviewed=out.sec.filingReview.documents.length;
+          out.sec.filingReview.documentsWithRelevantLanguage=out.sec.filingReview.documents.filter(d=>d.excerpts?.length).length;
+        }
         out.audit=buildResearchAudit(out);
         out.status="partial_or_complete";
         out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,validated:Boolean((out.sec?.identity?.valid)||(out.fundamentals?.identity?.valid)),knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
