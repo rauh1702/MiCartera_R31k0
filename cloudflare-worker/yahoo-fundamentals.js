@@ -1136,46 +1136,6 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  return {answer:output,warnings};
 }
 
-function applyCorporateFinanceGuardrails(answer,researchItems) {
- let text=String(answer||""),warnings=[];
- for(const item of (researchItems||[])){
-  const c=item?.audit?.corporateFinanceControls;if(!c)continue;
-  if(c.atm?.netProceedsUSD!=null){
-   let atmDone=false;
-   text=text.split("\n").map(line=>{
-    if(/(?:ATM|at.the.market|al mercado)[^\n]*(?:3[,.]?875|proceeds|ingresos|financiaci[oó]n|diluci[oó]n|dilutiv[oa]s?)|(?:3[,.]?875[^\n]*ATM)/i.test(line)){
-     if(atmDone)return "";atmDone=true;warnings.push({code:"atm_claim_normalized",message:"ATM amount and dilution nature normalized."});
-     return "- **ATM:** ingresos netos de 3.875.200.000 USD durante los nueve meses terminados el 30/09/2026 (fallback estático del 10-Q; cifra original en miles de USD). Una emisión de nuevas acciones es dilutiva. Un 8-K del 15/09/2026 informó de aproximadamente 29,3 millones de acciones vendidas bajo el programa ATM hasta esa fecha, con 1.944 millones USD de ingresos brutos; este dato no equivale al total de acciones emitidas en los nueve meses ni permite calcular por sí solo el porcentaje exacto de dilución.";
-    }return line;
-   }).filter(Boolean).join("\n");
-  }
-  if(c.bridgeLoan?.status==="terminated"){
-   let bridgeDone=false;
-   text=text.split("\n").map(line=>{
-    if(/(?:bridge loan|bridge debt|pr[eé]stamo puente|deuda puente|compromiso de pr[eé]stamo)[^\n]*|[^\n]*(?:bridge loan|bridge debt|pr[eé]stamo puente|deuda puente)/i.test(line)){
-     if(bridgeDone)return "";bridgeDone=true;warnings.push({code:"bridge_status_and_amount_normalized",message:"Bridge commitment corrected to USD 3.6bn and confirmed undrawn."});
-     return "- **Préstamo puente:** compromiso de 3.600.000.000 USD (3.600 millones), terminado el 15/09/2026 antes de disponer fondos. El 10-Q indica que no se realizó ningún desembolso; por tanto, no se convirtió en deuda de Rocket Lab.";
-    }return line;
-   }).filter(Boolean).join("\n");
-   if(!bridgeDone){text+="\n- **Préstamo puente:** compromiso de 3.600.000.000 USD (3.600 millones), terminado el 15/09/2026 antes de disponer fondos. El 10-Q indica que no se realizó ningún desembolso.";warnings.push({code:"bridge_status_and_amount_added",message:"Bridge commitment added from fallback evidence."});}
-  }
-  if(c.acquisition?.acquirer){
-   text=text.split("\n").filter(line=>!/(?:Iridium|adquisici[oó]n|transacci[oó]n)[^\n]*|[^\n]*(?:Iridium|adquisici[oó]n|transacci[oó]n)|3[,.]?000[^\n]*(?:millones|billion|deuda|efectivo)|1[,.]?775[^\n]*(?:millones|deuda|pr[eé]stamos)|(?:millones|billion)[^\n]*(?:3[,.]?000|1[,.]?775)/i.test(line)).join("\n");
-   text+="\n\n**Operación Iridium y financiación:**\n- Rocket Lab acordó adquirir Iridium mediante una contraprestación mixta: 27 USD en efectivo más acciones de Rocket Lab por cada acción de Iridium. El valor nocional es de 54 USD por acción y el valor de empresa aproximado es de 8.000 millones USD. El cierre se espera en 2027, sujeto a las condiciones y aprobaciones regulatorias pendientes.\n- La necesidad de efectivo estimada supera los 3.000 millones USD e incluye pagos de contraprestación, ciertos conceptos de deuda y gastos. Tras la modificación del crédito de Iridium, aproximadamente 1.775 millones USD de préstamos a plazo de Iridium se espera que permanezcan pendientes después del cierre; no son una cantidad ya utilizada para pagar la compra.\n- El compromiso de préstamo puente de Rocket Lab por 3.600 millones USD se terminó el 15/09/2026 antes de que se dispusiera cantidad alguna.\n- El 8-K del 15/09/2026 indica que los ingresos netos de la ATM, el crédito modificado de Iridium y otras disponibilidades/fuentes, en conjunto, se consideran suficientes para los pagos de efectivo previstos. No atribuyas todo el coste de la operación a la ATM.";
-   warnings.push({code:"acquisition_terms_normalized",message:"Iridium deal terms normalized."},{code:"iridium_funding_and_debt_clarified",message:"Clarified mixed cash-and-stock consideration, remaining Iridium debt and combined funding sources."});
-  }
-  if(c.operatingCashFlow?.valueUSD!=null){
-   let done=false;
-   text=text.split("\n").map(line=>/(?:flujo de caja operativo|cash flow operativo|operating cash flow)[^\n]*(?:127[,.]?254|nueve meses|9 meses|acumulad)|(?:127[,.]?254)[^\n]*(?:flujo de caja operativo|operating cash flow)/i.test(line)?(done? "":(done=true,warnings.push({code:"operating_cash_flow_period_normalized",message:"Operating cash flow normalized to nine-month cumulative USD."}),"- **Flujo de caja operativo:** -127.254.000 USD acumulados durante los nueve meses terminados el 30/09/2026; no es una cifra trimestral independiente.")):line).filter(Boolean).join("\n");
-  }
-  if(c.financingCashFlow?.valueUSD!=null&&/flujo de efectivo financiero|flujo de caja financiero|financing cash flow/i.test(text)){
-   text=text.replace(/((?:flujo de efectivo financiero|flujo de caja financiero|financing cash flow)[^\n]*)/i,"Flujo neto de actividades de financiación: 3.863.886.000 USD acumulados en nueve meses. Es el flujo neto total de esa categoría y no demuestra por sí solo que todo el importe proceda de la ATM.");
-   warnings.push({code:"financing_cash_flow_interpretation",message:"Clarified that total financing cash flow is not synonymous with ATM proceeds."});
-  }
- }
- return {answer:text,warnings};
-}
-
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
   const provider = ["cloudflare","openrouter","auto","gemini","groq"].includes(String(selection.provider||"").toLowerCase()) ? String(selection.provider).toLowerCase() : "auto";
   const model = String(selection.model||"openrouter/free").trim().slice(0,180) || "openrouter/free";
@@ -2246,7 +2206,7 @@ export default {
           contextLite.externalResearch=(contextLite.externalResearch||[]).map(x=>({symbol:x.symbol,name:x.name,status:x.status,identity:x.identity,audit:x.audit?{version:x.audit.version,status:x.audit.status,warnings:(x.audit.warnings||[]).slice(0,4),officialFallbackMetrics:x.audit.officialFallbackMetrics,corporateFinanceControls:x.audit.corporateFinanceControls||null}:null,limitations:(x.limitations||[]).slice(0,3)}));
           contextJson=JSON.stringify(contextLite);
         }
-        const evidenceRules="AUDITORÍA DETERMINISTA: si externalResearch.audit existe, úsala como capa prioritaria y no la descartes por cifras de Yahoo. Si audit.officialFallbackMetrics existe, utiliza esos importes y fechas oficiales como referencia principal. Para RKLB el fallback 10-Q reporta ingresos Q3 2026 y Q3 2025; no los sustituyas por filas Yahoo con fechas inconsistentes. Indica el crecimiento YoY calculado en audit.calculations.revenueYoY. Refleja la ATM y la adquisición Iridium en audit.corporateEvents y audit.officialFallbackMetrics. No digas que no existe evidencia de ATM/Iridium si esos campos están presentes. Distingue los ingresos netos de ATM del total de financiación, y acciones en circulación de acciones emitidas durante el periodo. Distingue compromiso de préstamo puente y deuda efectivamente dispuesta. Distingue ingresos/beneficio del periodo y saldo de caja. Distingue revenueYoY (mismo trimestre natural del año anterior) de revenueQoQ. Comprueba cashFlowPeriods.durationDays: más de 150 días significa flujo acumulado, no trimestre independiente. Usa corporateEvents para detectar adquisiciones, ATM/emisiones, convertibles, warrants y deuda. Si knownOfficialFilingFallback existe, cítalo con su fecha y aclara que es fallback estático. Si secAccess muestra 403/timeout, describe bloqueo de acceso y nunca ausencia de filings.\n"+
+        const evidenceRules="AUDITORÍA DETERMINISTA: si externalResearch.audit existe, úsala como capa prioritaria y no la descartes por cifras de Yahoo. Indica el crecimiento YoY calculado en audit.calculations.revenueYoY. Distingue ingresos/beneficio del periodo y saldo de caja. Distingue revenueYoY (mismo trimestre natural del año anterior) de revenueQoQ. Comprueba cashFlowPeriods.durationDays: más de 150 días significa flujo acumulado, no trimestre independiente. Usa corporateEvents para detectar adquisiciones, ATM/emisiones, convertibles, warrants y deuda. Si secAccess muestra 403/timeout, describe bloqueo de acceso y nunca ausencia de filings.\n"+
            "CONTROL OBLIGATORIO DE EVIDENCIA: antes de redactar, clasifica cada cifra relevante como (1) dato explícito con fuente y fecha/periodo, (2) cálculo reproducible indicando fórmula y datos de entrada, o (3) no verificado/no disponible. No presentes como hecho cifras que solo aparezcan en mensajes anteriores si no están en el contexto actual.\\n"+
           "PRECIO Y MERCADO: el precio de una posición de MiCartera puede ser una cotización de cartera; identifica su fuente y hora/fecha si existen. No lo llames último cierre ni precio actual si no consta timestamp y fuente. Volumen alto no equivale automáticamente a liquidez: para afirmarlo hacen falta importe negociado, spread y profundidad/continuidad; si solo hay volumen de acciones, describe únicamente ese volumen.\\n"+
           "RESULTADOS Y BALANCE: cada ingreso, pérdida, EPS, caja y deuda debe indicar periodo (trimestre/año terminado en fecha), moneda y fuente. No mezcles cifras trimestrales y anuales ni divisas. Distingue pérdida neta de pérdida operativa y deuda total de deuda neta. No califiques deuda como moderada/alta sin compararla con caja, flujo de caja, vencimientos y capacidad de financiación. No infieras problemas de gestión a partir de pérdidas aisladas.\\n"+"FLUJO DE CAJA Y PERIODOS: las magnitudes de flujo son importes acumulados entre una fecha inicial y final, no saldos puntuales. Comprueba start/end y duración antes de llamarlas trimestrales; si cubren seis o nueve meses, etiquétalas como acumuladas. No asumas que una fila de Yahoo etiquetada como quarterly es un trimestre independiente. Contrasta caja operativa, inversión y financiación con el estado de flujos del 10-Q/10-K SEC. Si las fuentes discrepan, prioriza el filing SEC y explica la discrepancia. Comprueba también las unidades (USD, miles de USD, millones) antes de convertir o comparar; nunca infieras la escala solo por el tamaño de la cifra.\\n"+
@@ -2270,7 +2230,7 @@ export default {
         const answer = String(result?.response || result?.result?.response || "").trim().slice(0,11000);
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
         const generalGuardrails=applyGeneralFinancialGuardrails(answer,research);
-        const corporateGuardrails=applyCorporateFinanceGuardrails(generalGuardrails.answer,research);
+        const corporateGuardrails={answer:generalGuardrails.answer,warnings:[]};
         const sourcesUsed=[];
         for(const item of research){
           if(item.sec){
@@ -2292,7 +2252,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:corporateGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v2",warningCount:generalGuardrails.warnings.length+corporateGuardrails.warnings.length,warnings:[...generalGuardrails.warnings,...corporateGuardrails.warnings]}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v2",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700) },502,origin);
       }
