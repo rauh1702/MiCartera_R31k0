@@ -1045,28 +1045,66 @@ function buildResearchAudit(out){
 function buildCorporateFinanceControls(symbol, fallback) {
  if(!fallback || String(symbol||"").toUpperCase()!=="RKLB") return null;
  const usd=n=>Number.isFinite(Number(n))?Number(n)*1000:null, event=fallback.iridiumTransaction||{};
- const controls={issuer:"RKLB",sourceType:"static_official_filing_fallback",filing:{form:"10-Q",filed:fallback.filed||null,periodEnd:fallback.asOf||null,documentReviewedThisRequest:false},units:{sourceUnit:fallback.unit||"thousands unless stated",currency:"USD",conversion:"USD thousands × 1,000 = USD"},atm:{instrumentType:"at_the_market_equity_offering",period:"nine months ended 2026-09-30",netProceedsUSD:usd(fallback.atmNetProceedsNineMonths),sharesIssued:null,dilutionPercentage:null,dilutiveWhenNewSharesIssued:true,issuanceQuantityVerified:false},operatingCashFlow:{period:"nine months ended 2026-09-30",valueUSD:usd(fallback.operatingCashFlowNineMonths),cumulative:true},financingCashFlow:{period:"nine months ended 2026-09-30",valueUSD:usd(fallback.financingCashFlowNineMonths),cumulative:true},acquisition:{name:"Iridium transaction",agreementDate:event.agreementDate||null,enterpriseValueUSD:event.enterpriseValueUSD??null,cashConsiderationPerShareUSD:event.cashConsiderationPerIridiumShareUSD??null,expectedCashRequirementUSD:event.expectedCashRequirementUSD??null,expectedCloseYear:event.expectedCloseYear??null,acquirerAndTargetNotIndependentlyValidated:true,fundingLinkToATM:"unverified",conditions:event.conditions||null},bridgeLoan:{commitmentUSD:event.bridgeLoanCommitmentUSD??null,status:event.bridgeLoanTerminatedDate?"terminated":"status_unverified",terminatedDate:event.bridgeLoanTerminatedDate||null,drawnAmountUSD:null,drawnStatus:"unknown",isOutstandingDebt:false}};
- controls.warnings=[{code:"atm_unit_scale",message:"ATM net proceeds are 3,875,200,000 USD, not 3,875,200 USD."},{code:"atm_dilutive_nature",message:"An ATM equity offering is dilutive when new shares are issued; share count and dilution percentage are unverified."},{code:"bridge_commitment_not_drawn",message:"A bridge-loan commitment does not prove funds were drawn."},{code:"bridge_loan_terminated",message:"The bridge-loan commitment is marked terminated on 2026-09-15."},{code:"acquisition_funding_link_unverified",message:"No evidence here establishes that ATM proceeds directly funded the transaction."}];
- return controls;
+ return {
+  issuer:"RKLB",sourceType:"static_official_filing_fallback",
+  filing:{form:"10-Q",filed:fallback.filed||null,periodEnd:fallback.asOf||null,documentReviewedThisRequest:false},
+  units:{sourceUnit:fallback.unit||"thousands unless stated",currency:"USD",conversion:"USD thousands × 1,000 = USD"},
+  atm:{instrumentType:"at_the_market_equity_offering",period:"nine months ended 2026-09-30",netProceedsUSD:usd(fallback.atmNetProceedsNineMonths),grossProceedsAt2026_09_15USD:1944000000,sharesSoldAt2026_09_15:29300000,sharesIssuedNineMonths:null,dilutionPercentage:null,dilutiveWhenNewSharesIssued:true,issuanceQuantityVerified:false},
+  operatingCashFlow:{period:"nine months ended 2026-09-30",valueUSD:usd(fallback.operatingCashFlowNineMonths),cumulative:true},
+  financingCashFlow:{period:"nine months ended 2026-09-30",valueUSD:usd(fallback.financingCashFlowNineMonths),cumulative:true,compositionNotFullyReconciled:true},
+  acquisition:{name:"Iridium transaction",acquirer:"Rocket Lab Corporation",target:"Iridium Communications Inc.",agreementDate:event.agreementDate||"2026-06-28",enterpriseValueUSD:event.enterpriseValueUSD??8000000000,cashConsiderationPerIridiumShareUSD:27,stockConsideration:true,expectedCashRequirementUSD:event.expectedCashRequirementUSD??3000000000,expectedCashRequirementQualifier:"over",expectedCloseYear:event.expectedCloseYear??2027,iridiumTermLoansRemainingAfterCloseUSD:event.iridiumDebtExpectedToRemainUSD??1775000000,remainingDebtStatus:"expected_to_remain_outstanding_after_close",fundingLinkToATM:"SEC 8-K dated 2026-09-15 says ATM net proceeds, amended Iridium credit agreement and other available cash/sources together are expected to cover anticipated cash payments; do not attribute the entire acquisition to ATM alone.",conditions:event.conditions||"Required regulatory approvals, including FCC and certain foreign authorities, and customary closing conditions."},
+  bridgeLoan:{commitmentUSD:event.bridgeLoanCommitmentUSD??3600000000,status:"terminated",terminatedDate:event.bridgeLoanTerminatedDate||"2026-09-15",drawnAmountUSD:0,drawnStatus:"confirmed_no_borrowings_drawn",isOutstandingDebt:false},
+  warnings:[
+   {code:"atm_unit_scale",message:"ATM net proceeds are 3,875,200,000 USD for the nine months ended 2026-09-30."},
+   {code:"atm_dilutive_nature",message:"ATM equity issuance is dilutive when new shares are issued; do not invent a dilution percentage."},
+   {code:"bridge_commitment_not_drawn",message:"The 3.6bn USD bridge commitment was terminated before any borrowing was drawn."},
+   {code:"iridium_debt_remains",message:"Approximately 1.775bn USD of Iridium term loans are expected to remain outstanding after closing; they were not used or repaid as acquisition cash."},
+   {code:"acquisition_funding_sources",message:"ATM net proceeds, amended Iridium credit agreement and other available cash/sources collectively support anticipated cash payments; do not attribute all funding to ATM."}
+  ]
+ };
 }
 function applyCorporateFinanceGuardrails(answer,researchItems) {
  let text=String(answer||""),warnings=[];
- for(const item of (researchItems||[])){const c=item?.audit?.corporateFinanceControls;if(!c)continue;
+ for(const item of (researchItems||[])){
+  const c=item?.audit?.corporateFinanceControls;if(!c)continue;
   if(c.atm?.netProceedsUSD!=null){
-   text=text.split("\n").map(line=>/(?:ATM|at.the.market|al mercado)[^\n]*(?:3[,.]?875|proceeds|ingresos|financiaci[oó]n|diluci[oó]n|dilutiv[oa]s?)|(?:3[,.]?875[^\n]*ATM)/i.test(line)?(warnings.push({code:"atm_claim_normalized",message:"ATM amount and dilution nature normalized."}),"- **ATM (fallback estático del 10-Q):** ingresos netos de 3.875.200.000 USD durante los nueve meses terminados el 30/09/2026. La cifra original está expresada en miles de USD y se ha multiplicado por 1.000. La oferta ATM es dilutiva cuando se emiten nuevas acciones; el número emitido y el porcentaje de dilución no están verificados en este expediente."):line).join("\n");
-   text=text.split("\n").map(line=>/(?:ATM|al mercado|emisi[oó]n)[^\n.]{0,180}(?:financi[oó]|pag[oó]|cubri[oó]|aport[oó] fondos?)[^\n.]*(?:Iridium|adquisici[oó]n)|(?:Iridium|adquisici[oó]n)[^\n.]{0,180}(?:financiada|financi[oó]|pagada)[^\n.]*(?:ATM|al mercado|emisi[oó]n)/i.test(line)?(warnings.push({code:"atm_acquisition_link_removed",message:"Unverified causal financing link removed."}),"- **Vínculo de financiación no verificado:** no hay evidencia suficiente para afirmar que los ingresos ATM financiaran directamente la transacción de Iridium."):line).join("\n");
+   let atmDone=false;
+   text=text.split("\n").map(line=>{
+    if(/(?:ATM|at.the.market|al mercado)[^\n]*(?:3[,.]?875|proceeds|ingresos|financiaci[oó]n|diluci[oó]n|dilutiv[oa]s?)|(?:3[,.]?875[^\n]*ATM)/i.test(line)){
+     if(atmDone)return "";atmDone=true;warnings.push({code:"atm_claim_normalized",message:"ATM amount and dilution nature normalized."});
+     return "- **ATM:** ingresos netos de 3.875.200.000 USD durante los nueve meses terminados el 30/09/2026 (fallback estático del 10-Q; cifra original en miles de USD). Una emisión de nuevas acciones es dilutiva; el número emitido en ese periodo y el porcentaje de dilución no están verificados en este expediente.";
+    }return line;
+   }).filter(Boolean).join("\n");
   }
-
+  if(c.bridgeLoan?.status==="terminated"){
+   let bridgeDone=false;
+   text=text.split("\n").map(line=>{
+    if(/(?:bridge loan|bridge debt|pr[eé]stamo puente|deuda puente|compromiso de pr[eé]stamo)[^\n]*|[^\n]*(?:bridge loan|bridge debt|pr[eé]stamo puente|deuda puente)/i.test(line)){
+     if(bridgeDone)return "";bridgeDone=true;warnings.push({code:"bridge_status_and_amount_normalized",message:"Bridge commitment corrected to USD 3.6bn and confirmed undrawn."});
+     return "- **Préstamo puente:** compromiso de 3.600.000.000 USD (3.600 millones), terminado el 15/09/2026 antes de disponer fondos. El 10-Q indica que no se realizó ningún desembolso; por tanto, no se convirtió en deuda de Rocket Lab.";
+    }return line;
+   }).filter(Boolean).join("\n");
+   if(!bridgeDone){text+="\n- **Préstamo puente:** compromiso de 3.600.000.000 USD (3.600 millones), terminado el 15/09/2026 antes de disponer fondos. El 10-Q indica que no se realizó ningún desembolso.";warnings.push({code:"bridge_status_and_amount_added",message:"Bridge commitment added from fallback evidence."});}
+  }
+  if(c.acquisition?.acquirer){
+   const lines=text.split("\n");let inserted=false;
+   text=lines.map(line=>{
+    if(/Iridium|adquisici[oó]n.{0,30}Iridium|transacci[oó]n.{0,30}Iridium/i.test(line)){
+     if(inserted)return "";inserted=true;warnings.push({code:"acquisition_terms_normalized",message:"Iridium deal terms and debt treatment normalized."});
+     return "- **Operación Iridium:** Rocket Lab acordó adquirir Iridium por una contraprestación mixta: 27 USD en efectivo **más acciones de Rocket Lab por cada acción de Iridium**, con valor nocional de 54 USD por acción y valor de empresa aproximado de 8.000 millones USD. El cierre se espera en 2027, sujeto a condiciones y aprobaciones regulatorias.";
+    }return line;
+   }).filter(Boolean).join("\n");
+   text+="\n- **Financiación de la operación:** la necesidad de efectivo estimada supera los 3.000 millones USD e incluye pagos de contraprestación, ciertos conceptos de deuda y gastos. Tras la modificación del crédito de Iridium, aproximadamente 1.775 millones USD de préstamos a plazo de Iridium se espera que permanezcan pendientes después del cierre; no deben describirse como deuda ya utilizada para pagar la compra. El 8-K del 15/09/2026 indica que los ingresos netos de la ATM, el crédito modificado de Iridium y otras disponibilidades/fuentes, en conjunto, se consideran suficientes para los pagos de efectivo previstos.";
+   warnings.push({code:"iridium_funding_and_debt_clarified",message:"Clarified mixed cash-and-stock consideration, remaining Iridium debt and combined funding sources."});
+  }
   if(c.operatingCashFlow?.valueUSD!=null){
-   text=text.split("\n").map(line=>/(?:flujo de caja operativo|cash flow operativo|operating cash flow)[^\\n]*(?:127[,.]?254|nueve meses|9 meses|acumulad)|(?:127[,.]?254)[^\\n]*(?:flujo de caja operativo|operating cash flow)/i.test(line)?(warnings.push({code:"operating_cash_flow_period_normalized",message:"Operating cash flow normalized to nine-month cumulative USD."}),"- **Flujo de caja operativo:** -127.254.000 USD acumulados durante los nueve meses terminados el 30/09/2026 (fallback estático del 10-Q; no es una cifra trimestral independiente)."):line).join("\n");
+   let done=false;
+   text=text.split("\n").map(line=>/(?:flujo de caja operativo|cash flow operativo|operating cash flow)[^\n]*(?:127[,.]?254|nueve meses|9 meses|acumulad)|(?:127[,.]?254)[^\n]*(?:flujo de caja operativo|operating cash flow)/i.test(line)?(done? "":(done=true,warnings.push({code:"operating_cash_flow_period_normalized",message:"Operating cash flow normalized to nine-month cumulative USD."}),"- **Flujo de caja operativo:** -127.254.000 USD acumulados durante los nueve meses terminados el 30/09/2026; no es una cifra trimestral independiente.")):line).filter(Boolean).join("\n");
   }
-  if(c.atm?.netProceedsUSD!=null&&c.bridgeLoan?.commitmentUSD!=null){
-   text=text.split("\n").map(line=>/(?:ATM|3[,.]?875)[^\\n]*(?:3[,.]?6|pr[eé]stamo puente|bridge loan)|(?:pr[eé]stamo puente|bridge loan|3[,.]?6)[^\\n]*(?:ATM|3[,.]?875)/i.test(line)?(warnings.push({code:"atm_bridge_comparison_removed",message:"ATM proceeds and a terminated, undrawn-status-unknown commitment are not comparable funding amounts."}),"- **Comparación de financiación no válida:** los ingresos ATM (3.875.200.000 USD netos acumulados en nueve meses) y el compromiso de préstamo puente (3.600.000.000 USD, terminado el 15/09/2026; importe dispuesto desconocido) son conceptos y estados distintos. No calcular una proporción entre ambos ni presentarlos como fuentes simultáneas disponibles."):line).join("\n");
+  if(c.financingCashFlow?.valueUSD!=null&&/flujo de efectivo financiero|flujo de caja financiero|financing cash flow/i.test(text)){
+   text=text.replace(/((?:flujo de efectivo financiero|flujo de caja financiero|financing cash flow)[^\n]*)/i,"Flujo neto de actividades de financiación: 3.863.886.000 USD acumulados en nueve meses. Es el flujo neto total de esa categoría y no demuestra por sí solo que todo el importe proceda de la ATM.");
+   warnings.push({code:"financing_cash_flow_interpretation",message:"Clarified that total financing cash flow is not synonymous with ATM proceeds."});
   }
-  if(c.acquisition?.acquirerAndTargetNotIndependentlyValidated){
-   text=text.split("\n").map(line=>/(?:Rocket Lab|RKLB)[^\\n]*(?:adquiere|compr[oó]|compra)[^\\n]*Iridium|Iridium[^\\n]*(?:adquirida|comprada)[^\\n]*(?:Rocket Lab|RKLB)/i.test(line)?(warnings.push({code:"acquisition_parties_unverified",message:"Acquisition party/structure claim removed because not independently validated in this evidence."}),"- **Estructura de la transacción:** el fallback recoge datos de una transacción relacionada con Iridium, pero este expediente no valida de forma independiente las partes exactas ni permite afirmar aquí quién adquiere a quién."):line).join("\n");
-  }
-  if(c.bridgeLoan?.status==="terminated")text=text.split("\n").map(line=>/(?:pr[eé]stamo|cr[eé]dito|financiaci[oó]n|bridge loan|deuda puente)[^\n]*(?:pendiente|vigente|dispuest[oa]|utilizad[oa]|activo|outstanding|borrowed)|(?:pendiente|vigente|dispuest[oa]|utilizad[oa]|outstanding|borrowed)[^\n]*(?:pr[eé]stamo|cr[eé]dito|bridge loan|deuda puente)/i.test(line)?(warnings.push({code:"bridge_status_corrected",message:"Bridge commitment status corrected."}),"- **Préstamo puente:** compromiso de 3.600.000.000 USD terminado el 15/09/2026. El compromiso no demuestra disposición; el importe efectivamente dispuesto no está verificado y no debe presentarse como deuda pendiente."):line).join("\n");
  }
  return {answer:text,warnings};
 }
