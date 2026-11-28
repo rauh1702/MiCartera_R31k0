@@ -3324,13 +3324,16 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         timer=setTimeout(()=>controller.abort(),45000);
                         const researchUrl=ASSET_NEWS_WORKER+'/research/company?symbol='+encodeURIComponent(symbol)+'&name='+encodeURIComponent(String(asset.name||''))+(asset.cik?'&cik='+encodeURIComponent(String(asset.cik)):'');const r=await fetch(researchUrl,{signal:controller.signal});
                         const d=await r.json().catch(()=>({}));
-                        return r.ok?d:{symbol,error:d.error||'Investigación no disponible',limitations:d.limitations||[]};
-                    }catch(e){return{symbol,error:e.name==='AbortError'?'La investigación externa agotó el tiempo disponible.':String(e.message||e)};}
+                        // La identidad válida puede venir del resumen superior o de una fuente anidada.
+                        // Nunca se marca como validada si ninguna fuente aporta valid:true.
+                        const identity=d.identity||(d.sec?.identity?.valid&&d.sec.identity)||(d.fundamentals?.identity?.valid&&d.fundamentals.identity)||(d.quoteSearchIdentity?.identity?.valid&&d.quoteSearchIdentity.identity)||null;
+                        return {...d,symbol:d.symbol||symbol,identity:identity||{symbol,requestedName:String(asset.name||''),validated:false,reason:'El Worker no devolvió un bloque de identidad verificable.'},requestAudit:{endpoint:'/research/company',requestedSymbol:symbol,requestedName:String(asset.name||''),httpStatus:r.status,httpOk:r.ok,generatedAt:new Date().toISOString(),responseStatus:d.status||null},...(!r.ok?{error:d.error||'Worker HTTP '+r.status}:{})};
+                    }catch(e){return{symbol,error:e.name==='AbortError'?'La investigación externa agotó el tiempo disponible.':String(e.message||e),errorName:e.name||'Error',requestAudit:{endpoint:'/research/company',requestedSymbol:symbol,requestedName:String(asset.name||''),httpStatus:null,httpOk:false,timeout:e.name==='AbortError',generatedAt:new Date().toISOString()}};}
                     finally{if(timer)clearTimeout(timer);}
                 }));
                 context.externalResearch=context.externalResearch.filter(Boolean);
                 // Registrar el enrutamiento y la respuesta técnica sin ocultar fallos.
-                context.researchRouting={...(context.researchRouting||{}),targets:researchTargets.map(x=>({symbol:x.symbol,name:x.name||null,cik:x.cik||null})),results:context.externalResearch.map(x=>({symbol:x.symbol||null,status:x.status||'unknown',error:x.error||null,identity:x.identity||null,audit:x.audit||null,limitations:x.limitations||[]}))};
+                context.researchRouting={...(context.researchRouting||{}),targets:researchTargets.map(x=>({symbol:x.symbol,name:x.name||null,cik:x.cik||null})),results:context.externalResearch.map(x=>({symbol:x.symbol||null,status:x.status||'unknown',error:x.error||null,identity:x.identity||null,requestAudit:x.requestAudit||null,audit:x.audit||null,limitations:x.limitations||[]}))};
                 // No permitir que una búsqueda de mercado aproximada sustituya al emisor
                 // reconocido explícitamente en la pregunta.
                 if(!context.externalResearch.length&&researchTargets.length){
