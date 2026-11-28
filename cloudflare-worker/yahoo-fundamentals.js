@@ -1015,6 +1015,55 @@ async function discoverInvestorRelationsUrl(companyWebsite) {
   return best?{status:"discovered",url:best.url,label:best.label,sourceWebsite:home.toString(),candidates:unique.slice(0,5)}:{status:"not_found",sourceWebsite:home.toString(),note:"No se encontró un enlace explícito a relaciones con inversores en la web corporativa."};
  } catch(error){return {status:"unavailable",error:String(error?.message||error).slice(0,180)};}
 }
+/* Identidad secundaria por ticker, independiente de quoteSummary/cookie/crumb. */
+async function fetchYahooIssuerSearch(symbol,name=""){
+ try{
+  const u=new URL("https://query1.finance.yahoo.com/v1/finance/search");
+  u.searchParams.set("q",symbol);u.searchParams.set("quotesCount","12");u.searchParams.set("newsCount","0");u.searchParams.set("enableFuzzyQuery","false");
+  const response=await fetchWithTimeout(u.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"application/json"}},6500);
+  if(!response.ok)throw new Error("Yahoo Search HTTP "+response.status);
+  const payload=await response.json();
+  const match=(payload.quotes||[]).find(x=>String(x.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&/^(EQUITY|ETF)$/.test(String(x.quoteType||"")));
+  if(!match)return {status:"not_found",source:"Yahoo Finance Search"};
+  const legalName=String(match.longname||match.shortname||"").trim()||null;
+  const identity=validateResearchIdentity(symbol,name,legalName,{symbol:match.symbol});
+  return {status:identity.valid?"available":"identity_mismatch",source:"Yahoo Finance Search",identity,name:legalName,exchange:match.exchDisp||match.exchange||null,quoteType:match.quoteType||null,currency:match.currency||null};
+ }catch(error){return {status:"unavailable",source:"Yahoo Finance Search",error:String(error?.message||error).slice(0,150)};}
+}
+
+/* Descubre IR por nombre cuando Yahoo quoteSummary no entrega assetProfile.website. */
+async function discoverInvestorRelationsFromSearch(companyName){
+ const company=String(companyName||"").trim();
+ if(company.length<2)return {status:"not_attempted"};
+ const tokens=normalizeResearchLabel(company).split(/\s+/).filter(x=>x.length>2&&!["inc","corp","corporation","limited","ltd","plc","company","co"].includes(x));
+ const blocked=["bing.com","duckduckgo.com","yahoo.com","sec.gov","marketwatch.com","investing.com","reuters.com","bloomberg.com","stockanalysis.com","marketscreener.com","linkedin.com","wikipedia.org"];
+ const attempts=[];
+ for(const query of [company+" investor relations official website",company+" annual report investor relations"]){
+  for(const endpoint of ["https://www.bing.com/search?q=","https://html.duckduckgo.com/html/?q="]){
+   const provider=new URL(endpoint).hostname;
+   try{
+    const response=await fetchWithTimeout(endpoint+encodeURIComponent(query),{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},5500);
+    if(!response.ok){attempts.push({provider,status:response.status});continue;}
+    const html=(await response.text()).slice(0,900000),anchors=html.match(/<a\b[^>]*href=["'][^"']+["'][^>]*>[\s\S]*?<\/a>/gi)||[],found=[];
+    for(const tag of anchors){
+     const href=(tag.match(/href=["']([^"']+)["']/i)||[])[1]||"",label=tag.replace(/<[^>]*>/g," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/\s+/g," ").trim();
+     if(!href||!/(investor relations|investors|shareholders|annual report|quarterly results|financial results|sec filings)/i.test(label+" "+href))continue;
+     let target;try{target=new URL(href);}catch{continue;}
+     if(target.protocol!=="https:"||target.username||target.password||blocked.some(h=>target.hostname===h||target.hostname.endsWith("."+h)))continue;
+     const blob=normalizeResearchLabel(target.hostname+" "+label+" "+target.pathname),matched=tokens.filter(t=>blob.includes(t)).length;
+     if(!matched)continue;
+     const score=matched*10+(/investor relations|investors|shareholders/i.test(label+" "+target.pathname)?8:0)+(/annual report|quarterly results|financial results|sec filings/i.test(label+" "+target.pathname)?4:0);
+     found.push({url:target.toString(),label:label.slice(0,180),score,provider});
+    }
+    found.sort((a,b)=>b.score-a.score);
+    if(found.length)return {status:"discovered",url:found[0].url,label:found[0].label,provider,candidates:found.slice(0,4),query};
+    attempts.push({provider,status:"no_official_ir_match"});
+   }catch(error){attempts.push({provider,error:String(error?.message||error).slice(0,100)});}
+  }
+ }
+ return {status:"not_found",attempts};
+}
+
 function researchEpoch(v){if(v&&typeof v==="object"){if(v.raw!=null)return researchEpoch(v.raw);if(v.fmt)return researchEpoch(v.fmt);if(v.date)return researchEpoch(v.date);}if(typeof v==="number"&&Number.isFinite(v))return v>1e11?Math.floor(v/1000):Math.floor(v);const t=Date.parse(String(v||"").slice(0,10)+"T00:00:00Z");return Number.isFinite(t)?Math.floor(t/1000):null;}
 function researchIso(v){const t=researchEpoch(v);return t==null?null:new Date(t*1000).toISOString().slice(0,10);}
 function buildResearchAudit(out){
@@ -1654,10 +1703,13 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v11:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v12:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
+        out.quoteSearchIdentity=await fetchYahooIssuerSearch(symbol,name);
+        if(out.quoteSearchIdentity.status==="available")out.sources.push({name:"Yahoo Finance Search · validación secundaria de identidad",url:"https://finance.yahoo.com/"});
+        else if(out.quoteSearchIdentity.status==="identity_mismatch")out.limitations.push("Yahoo Search encontró el ticker, pero el nombre no coincide: "+String(out.quoteSearchIdentity.name||"sin nombre")+".");
         try{
           const {cookies,crumb}=await fetchYahooSession(),u=new URL("https://query1.finance.yahoo.com/v10/finance/quoteSummary/"+encodeURIComponent(symbol));
           u.searchParams.set("modules","price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,incomeStatementHistory,incomeStatementHistoryQuarterly,balanceSheetHistory,balanceSheetHistoryQuarterly,cashflowStatementHistory,cashflowStatementHistoryQuarterly");u.searchParams.set("formatted","false");u.searchParams.set("crumb",crumb);
@@ -1678,7 +1730,7 @@ export default {
         if(!/[.=^]/.test(symbol)) {
           const knownCiks=Object.fromEntries(Object.entries(SEC_ISSUER_DIRECTORY).map(([ticker,issuer])=>[ticker,issuer.cik]));
           const issuer=SEC_ISSUER_DIRECTORY[symbol]||null;
-          const h={"User-Agent":"MiCartera R31k0 contact github.com/rauh1702/MiCartera_R31k0","Accept":"application/json"};
+          const h={"User-Agent":"MiCartera R31k0/1.0 (https://github.com/rauh1702/MiCartera_R31k0)","Accept":"application/json"};
           let cik=(suppliedCik.length>=1&&suppliedCik.length<=10)?suppliedCik.padStart(10,"0"):(knownCiks[symbol]||null), companyFacts=null, submissions=null;
           try {
             if(!cik) {
@@ -1783,6 +1835,11 @@ export default {
           irDiscovery=await discoverInvestorRelationsUrl(out.fundamentals.profile.website);
           if(irDiscovery.status==="discovered")irUrl=irDiscovery.url;
         }
+        const verifiedCompanyName=out.sec?.companyName||out.fundamentals?.profile?.longName||out.fundamentals?.profile?.name||out.fundamentals?.price?.longName||out.quoteSearchIdentity?.name||name;
+        if(!irUrl&&verifiedCompanyName&&out.quoteSearchIdentity?.status!=="identity_mismatch"){
+          irDiscovery=await discoverInvestorRelationsFromSearch(verifiedCompanyName);
+          if(irDiscovery.status==="discovered")irUrl=irDiscovery.url;
+        }
         if(irUrl){
           out.investorRelations=await fetchInvestorRelationsDocuments(irUrl);
           out.investorRelations.discovery=irDiscovery||{status:"known_issuer_directory",source:"directorio interno de emisores"};
@@ -1821,8 +1878,9 @@ export default {
           out.sec.filingReview.reviewedAt=new Date().toISOString();
         }
         out.audit=buildResearchAudit(out);
-        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.sec?.fallbackUsed)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado o fallback, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
-        out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,validated:Boolean((out.sec?.identity?.valid)||(out.fundamentals?.identity?.valid)),knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
+        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.sec?.fallbackUsed||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado o fallback, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
+        const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
+        out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,quoteSearchIdentity:out.quoteSearchIdentity?.identity||null,validated:Boolean(resolvedIdentity?.valid),validationSource:out.sec?.identity?.valid?"SEC Company Facts":out.fundamentals?.identity?.valid?"Yahoo Finance quoteSummary":out.quoteSearchIdentity?.identity?.valid?"Yahoo Finance Search":null,knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
         if(env?.NEWS_KV)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
         return json(out,200,origin);
       }catch(e){return json({error:String(e.message||e).slice(0,400)},502,origin)}
