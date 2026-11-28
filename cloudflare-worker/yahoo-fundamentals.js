@@ -1399,10 +1399,13 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
         attemptAudit.errorMessage=String(error?.message||"sin detalle").slice(0,500);
         attemptAudit.elapsedMs=Date.now()-attemptStarted;
         audit.currentAttemptElapsedMs=attemptAudit.elapsedMs;
-        audit.failureStage="waiting_for_http_headers";
-        fail(isTimeout
-          ? "Gemini timeout esperando cabeceras HTTP en el intento "+audit.currentAttempt+" tras "+attemptAudit.elapsedMs+" ms (presupuesto global "+audit.timeoutMs+" ms). Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
-          : "Fallo de conexión esperando cabeceras HTTP en el intento "+audit.currentAttempt+": "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
+        const waitingForHeaders=audit.failureStage==="waiting_for_http_headers";
+        audit.failureStage=waitingForHeaders?"waiting_for_http_headers":"reading_http_response_body";
+        fail(waitingForHeaders
+          ? (isTimeout
+            ? "Gemini timeout esperando cabeceras HTTP en el intento "+audit.currentAttempt+" tras "+attemptAudit.elapsedMs+" ms (presupuesto global "+audit.timeoutMs+" ms). Diagnóstico: "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle")
+            : "Fallo de conexión esperando cabeceras HTTP en el intento "+audit.currentAttempt+": "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"))
+          : "Fallo leyendo el cuerpo HTTP de Gemini en el intento "+audit.currentAttempt+": "+String(error?.name||"Error")+": "+String(error?.message||"sin detalle"),error);
       }
     }
     audit.totalMs=Date.now()-startedAt;
