@@ -1952,11 +1952,48 @@ export default {
         }else if(out.fundamentals?.profile?.website){
           out.investorRelations={status:"not_attempted",companyWebsite:out.fundamentals.profile.website,documents:[]};
         }
+        // Reintento SEC a partir de CIKs hallados en enlaces oficiales. Se acepta solo si
+        // el nombre legal de submissions coincide con el emisor investigado.
+        if(out.investorRelations?.cikCandidates?.length&&(!out.sec?.access?.submissions?.ok||!out.sec?.identity?.valid)){
+          const expected=normalizeResearchLabel(out.fundamentals?.profile?.longName||out.fundamentals?.profile?.name||out.quoteSearchIdentity?.name||name);
+          for(const candidateCik of out.investorRelations.cikCandidates.slice(0,3)){
+            try{
+              const endpoint="https://data.sec.gov/submissions/CIK"+candidateCik+".json";
+              const result=await fetchSecFirstOk([endpoint,"https://www.sec.gov/submissions/CIK"+candidateCik+".json"],{"User-Agent":"MiCartera R31k0/1.0 (https://github.com/rauh1702/MiCartera_R31k0)","Accept":"application/json"},6500);
+              if(!result.response)continue;
+              const submission=await result.response.json(),legal=String(submission.name||submission.entityName||"");
+              const actual=normalizeResearchLabel(legal),tokens=expected.split(" ").filter(t=>t.length>2);
+              const matched=tokens.length>0&&tokens.filter(t=>actual.includes(t)).length>=Math.min(2,tokens.length);
+              if(!matched)continue;
+              out.sec=out.sec||{facts:{},filings:[]};
+              out.sec.cik=candidateCik;out.sec.companyName=legal;out.sec.alternativeIdentityVerified=true;
+              out.sec.alternativeAccess={submissions:true,url:result.url,checkedAt:new Date().toISOString()};
+              const recent=submission.filings?.recent||{};
+              const forms=(recent.form||[]).map((form,i)=>{
+                const accession=String(recent.accessionNumber?.[i]||"").replace(/-/g,""),doc=String(recent.primaryDocument?.[i]||"");
+                return {form,date:recent.filingDate?.[i]||null,reportDate:recent.reportDate?.[i]||null,accession:recent.accessionNumber?.[i]||null,document:doc,url:accession&&doc?"https://www.sec.gov/Archives/edgar/data/"+Number(candidateCik)+"/"+accession+"/"+doc:null};
+              }).filter(x=>["20-F","6-K","10-K","10-Q","8-K"].includes(x.form)).slice(0,12);
+              out.sec.filings=forms;
+              const reviewed=await Promise.all(forms.slice(0,4).map(async filing=>{
+                try{
+                  const response=await fetchWithTimeout(filing.url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,*/*"}},6500);
+                  if(!response.ok)return {...filing,reviewStatus:"HTTP "+response.status,excerpts:[]};
+                  const html=(await response.text()).slice(0,3000000),ixbrl=extractIxbrlEvidence(html,120);
+                  const body=html.replace(/<[^>]*>/g," ").replace(/\s+/g," ");
+                  return {...filing,reviewStatus:ixbrl.factsParsed?"ixbrl_facts_extracted":"html_downloaded_excerpted",ixbrl:ixbrl.factsParsed?ixbrl:null,excerpts:financialEvidenceExcerpts(body,5)};
+                }catch(error){return {...filing,reviewStatus:String(error.message||error).slice(0,120),excerpts:[]};}
+              }));
+              out.sec.alternativeFilingReview={documentsAttempted:reviewed.length,documentsReviewed:reviewed.filter(x=>["ixbrl_facts_extracted","html_downloaded_excerpted"].includes(x.reviewStatus)).length,documents:reviewed};
+              out.sources.push({name:"SEC submissions · CIK hallado en fuente oficial",url:result.url});
+              break;
+            }catch(error){out.limitations.push("Reintento SEC con CIK oficial: "+String(error.message||error).slice(0,120));}
+          }
+        }
         try{out.news=(await fetchYahooNews(symbol,name)).sort((a,b)=>(b.publishedAt||"").localeCompare(a.publishedAt||"")).slice(0,6).map(x=>({title:x.title,summary:x.summary,publisher:x.publisher,publishedAt:x.publishedAt,url:x.url,impact:x.impact}));if(out.news.length)out.sources.push({name:"Yahoo Finance News",url:"https://finance.yahoo.com/quote/"+symbol+"/news/"})}catch(e){out.limitations.push("Noticias: "+String(e.message||e).slice(0,140))}
         if(!out.fundamentals&&!out.sec&&!out.news.length)return json({error:"No se pudo obtener investigación externa.",status:"unavailable",identity:{symbol,requestedName:name||null,validated:false},limitations:out.limitations,sources:out.sources},502,origin);
         
         out.audit=buildResearchAudit(out);
-        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0;out.status=out.fundamentals&&secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)?"complete":(out.fundamentals||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y fuentes SEC dinámicas disponibles; revisión documental sin errores conocidos.":out.status==="partial"?"Investigación parcial: hay datos de mercado, pero faltan fuentes oficiales dinámicas o documentos revisados.":"No se pudo validar información suficiente para completar la investigación.";
+        const secDynamicOk=Boolean(out.sec?.access?.submissions?.ok||out.sec?.access?.companyFacts?.ok||out.sec?.alternativeAccess?.submissions),attemptedDocs=out.sec?.filingReview?.documentsAttempted??out.sec?.filingReview?.documents?.length??0,reviewedDocs=out.sec?.filingReview?.documentsReviewed||0,secFallbackReviewed=out.sec?.alternativeFilingReview?.documentsReviewed||0,irReviewed=out.investorRelations?.documentsReviewed||0;out.status=out.fundamentals&&(secDynamicOk&&(attemptedDocs===0||reviewedDocs===attemptedDocs)||secFallbackReviewed>0||irReviewed>0)?"complete":(out.fundamentals||out.investorRelations?.documents?.length)?"partial":"failed";out.statusDetail=out.status==="complete"?"Cotización y al menos una vía documental oficial recuperada; revisar cobertura y limitaciones de cada documento.":out.status==="partial"?"Investigación parcial: existen datos de mercado o documentos oficiales, pero falta completar la validación de fuentes y periodos.":"No se pudo validar información suficiente para completar la investigación.";
         const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
         out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,quoteSearchIdentity:out.quoteSearchIdentity?.identity||null,validated:Boolean(resolvedIdentity?.valid),validationSource:out.sec?.identity?.valid?"SEC Company Facts":out.fundamentals?.identity?.valid?"Yahoo Finance quoteSummary":out.quoteSearchIdentity?.identity?.valid?"Yahoo Finance Search":null,knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
         if(env?.NEWS_KV)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
