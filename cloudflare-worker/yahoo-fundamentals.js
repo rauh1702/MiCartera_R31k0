@@ -959,11 +959,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
 async function fetchSecFirstOk(urls, headers, timeoutMs = 9000) {
  const attempts=[];for(const url of urls){try{const response=await fetchWithTimeout(url,{headers,redirect:"follow"},timeoutMs);if(response.ok)return {response,url,attempts};attempts.push({url,status:response.status});}catch(error){attempts.push({url,error:String(error?.message||error).slice(0,120)});}}return {response:null,url:null,attempts};
 }
-const SEC_ISSUER_DIRECTORY={
- RKLB:{cik:"0001819994",legalName:"Rocket Lab Corporation",aliases:["rocket lab","rocket lab corporation","rocket lab usa"],fiscalYearEndMonth:12,investorRelations:"https://investors.rocketlabcorp.com/financial-information/sec-filings",recentFilingsFallback:[{form:"10-Q",date:"2026-11-09",reportDate:"2026-09-30",accession:"0001819994-26-000074",url:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/rklb-20260930.htm",indexUrl:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/0001819994-26-000074-index.html"},{form:"8-K",date:"2026-11-09",reportDate:"2026-11-09",accession:"0001819994-26-000073",url:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000073/rklb-20261109.htm"}],fallbackFacts:{asOf:"2026-09-30",filed:"2026-11-09",currency:"USD",unit:"thousands unless stated",revenueQ3_2026:267834,revenueQ3_2025:155080,netIncomeQ3_2026:-79677,netIncomeQ3_2025:-18257,cashAndEquivalents:4447665,marketableSecuritiesCurrent:160290,totalCurrentAssets:5252925,operatingCashFlowNineMonths:-127254,investingCashFlowNineMonths:-113893,financingCashFlowNineMonths:3863886,atmNetProceedsNineMonths:3875200,sharesOutstandingAt2026_11_04:632020915,iridiumTransaction:{agreementDate:"2026-06-28",enterpriseValueUSD:8000000000,cashConsiderationPerIridiumShareUSD:27,expectedCashRequirementUSD:3000000000,expectedCloseYear:2027,bridgeLoanCommitmentUSD:3600000000,bridgeLoanTerminatedDate:"2026-09-15",iridiumDebtExpectedToRemainUSD:1775000000,conditions:"Aprobaciones regulatorias pendientes, incluida FCC y determinadas autoridades extranjeras."},sourceUrl:"https://www.sec.gov/Archives/edgar/data/1819994/000181999426000074/rklb-20260930.htm",note:"Fallback estático del 10-Q oficial presentado el 09/11/2026; no equivale a consulta dinámica."}},
- ONDS:{cik:"0001646188",legalName:"Ondas Holdings Inc.",aliases:["ondas","ondas holdings"],investorRelations:"https://ir.ondas.com/financial-information/sec-filings"},
- MSFT:{cik:"0000789019",legalName:"Microsoft Corporation",aliases:["microsoft","microsoft corporation"],fiscalYearEndMonth:6,investorRelations:"https://www.microsoft.com/en-us/investor/earnings/fy-2027-q1/press-release-webcast"}
-};
+// Sin catálogo manual de empresas ni fundamentales precargados. La identidad y el CIK
+// se resuelven en cada consulta mediante Yahoo Finance Search y los directorios SEC dinámicos.
+const SEC_ISSUER_DIRECTORY={};
 function normalizeResearchLabel(value){return String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function validateResearchIdentity(symbol,name,legalName,quote){
  const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const expected=[name,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=!returned||returned===String(symbol||"").toUpperCase();return {valid:nameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor devolvió un ticker distinto.":!nameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
@@ -1116,10 +1114,6 @@ function buildResearchAudit(out){
  const price=f.price||{},priceDate=researchIso(price.regularMarketTime??price.regularMarketTimeStamp);if(priceDate&&[0,6].includes(new Date(priceDate+"T00:00:00Z").getUTCDay()))warnings.push({code:"price_timestamp_weekend",message:"El timestamp de cotización cae en fin de semana; no calificar como precio en tiempo real.",evidence:priceDate});
  const add=(type,label,source,match,verified=false,details=null)=>{if(!events.some(e=>e.type===type&&e.source===source))events.push({type,label,source,match,verifiedFromOfficialFiling:verified,details,reviewRequired:!verified});};
  for(const d of sec.filingReview?.documents||[])for(const ex of d.excerpts||[]){const s=String(ex),src=(d.form||"SEC filing")+" "+(d.date||"");if(/acquisition|merger|business combination|Iridium Transaction/i.test(s))add("acquisition","adquisición/fusión",src,"Mención de adquisición/fusión");if(/at.the.market|ATM Equity Offerings|proceeds from stock issuance/i.test(s))add("equity_financing","emisión de acciones/ATM",src,"Mención de ATM/emisión");if(/convertible senior notes|convertible debt/i.test(s))add("convertible","deuda convertible",src,"Mención de deuda convertible");if(/warrant|options outstanding/i.test(s))add("warrants","warrants/opciones",src,"Mención de warrants/opciones");if(/bridge loan|term loan|credit facility/i.test(s))add("debt_financing","financiación/deuda",src,"Mención de préstamo/línea de crédito");}
- const fb=sec.fallbackUsed?issuer?.fallbackFacts:null;if(fb){const fallbackSource="SEC 10-Q fallback "+fb.filed+" (referencia estática; documento no descargado en esta consulta)";add("acquisition","adquisición/fusión",fallbackSource,"Iridium Transaction",false,{...fb.iridiumTransaction,evidenceStatus:"static_official_filing_fallback",documentReviewedThisRequest:false,note:"Dato incorporado desde una referencia estática atribuida al 10-Q; el documento no pudo descargarse en esta consulta."});add("equity_financing","emisión de acciones/ATM",fallbackSource,"ATM Equity Offerings",false,{netProceedsNineMonthsUSD:fb.atmNetProceedsNineMonths,sharesOutstandingAt2026_11_04:fb.sharesOutstandingAt2026_11_04,evidenceStatus:"static_official_filing_fallback",documentReviewedThisRequest:false,note:"Dato incorporado desde una referencia estática atribuida al 10-Q; el documento no pudo descargarse en esta consulta."});add("convertible","mención de deuda convertible; términos pendientes de verificar",fallbackSource,"Convertible Senior Notes",false,{evidenceStatus:"static_official_filing_fallback",documentReviewedThisRequest:false,note:"La referencia estática identifica la mención, pero no aporta importe, vencimiento, cupón, precio de conversión ni saldo pendiente. No tratar como deuda cuantificada ni como dilución confirmada."});}
- const officialFallback=sec.fallbackUsed&&issuer?.fallbackFacts?issuer.fallbackFacts:null;
- const officialYoY=officialFallback&&officialFallback.revenueQ3_2026!=null&&officialFallback.revenueQ3_2025>0?{currentPeriod:"2026-09-30",priorPeriod:"2025-09-30",currentRevenue:officialFallback.revenueQ3_2026*1000,priorRevenue:officialFallback.revenueQ3_2025*1000,changePct:(officialFallback.revenueQ3_2026/officialFallback.revenueQ3_2025-1)*100,source:"SEC 10-Q fallback estático (documento no descargado en esta consulta)",verifiedFromOfficialFiling:false,evidenceStatus:"static_official_filing_fallback",documentReviewedThisRequest:false}:null;
- if(officialYoY){yoy=officialYoY;for(let i=warnings.length-1;i>=0;i--)if(warnings[i].code==="yoy_unavailable")warnings.splice(i,1);}
  const secDynamic=Boolean(sec.access?.submissions?.ok||sec.access?.companyFacts?.ok),attempted=sec.filingReview?.documentsAttempted??sec.filingReview?.documents?.length??0,reviewed=sec.filingReview?.documentsReviewed||0;if(!secDynamic)warnings.push({code:"sec_dynamic_unavailable",severity:"high",message:"SEC no ha permitido recuperar Company Facts ni submissions en esta consulta; los datos estáticos no equivalen a una revisión documental."});if(fb)warnings.push({code:"static_official_fallback_used",severity:"medium",message:"Se han utilizado datos estáticos atribuidos al último 10-Q conocido. El documento no se ha podido descargar ni revisar en esta consulta.",filed:fb.filed,asOf:fb.asOf});if(attempted>reviewed)warnings.push({code:"sec_filings_not_reviewed",severity:"high",message:"Hay documentos SEC intentados que no pudieron descargarse y revisarse.",documentsAttempted:attempted,documentsReviewed:reviewed});if(!lb||cash==null||debt==null)warnings.push({code:"balance_sheet_data_missing",severity:"medium",message:"No hay datos verificables suficientes de balance para calcular caja, deuda y deuda neta del último periodo."});if(!cashflow.length||cashflow.every(x=>x.periodType==="duration_not_verifiable"||(x.operatingCashFlow==null&&x.freeCashFlow==null)))warnings.push({code:"cash_flow_data_missing",severity:"medium",message:"No hay flujos de caja con periodo y cifras verificables suficientes para analizar generación o consumo de caja."});return{version:"research-audit-v4",generatedAt:new Date().toISOString(),symbol:out.symbol,sourceCoverage:{yahoo:Boolean(out.fundamentals),secDynamic,secStaticFallback:Boolean(fb),secFilingReviewCount:reviewed,secFilingAttemptCount:attempted},periods:{latestIncome:li?{periodEnd:li._date,revenue:num(li.totalRevenue),netIncome:num(li.netIncome)}:null,latestBalance:lb?{periodEnd:lb._date,cash,debt}:null},calculations:{revenueYoY:yoy,revenueQoQ:qoq,latestQuarterMargins:margins,balanceSheetDebtToCash:cash!=null&&debt!=null&&cash>0?{periodEnd:lb._date,cash,debt,ratio:debt/cash}:null,cashFlowPeriods:cashflowPeriods},corporateEvents:events,corporateFinanceControls:buildCorporateFinanceControls(out.symbol,officialFallback),secAccess:sec.access||null,officialFallbackMetrics:officialFallback?{asOf:officialFallback.asOf,filed:officialFallback.filed,currency:officialFallback.currency,unit:officialFallback.unit,revenueQ3_2026USD:officialFallback.revenueQ3_2026*1000,revenueQ3_2025USD:officialFallback.revenueQ3_2025*1000,netIncomeQ3_2026USD:officialFallback.netIncomeQ3_2026*1000,netIncomeQ3_2025USD:officialFallback.netIncomeQ3_2025*1000,cashAndEquivalentsUSD:officialFallback.cashAndEquivalents*1000,marketableSecuritiesCurrentUSD:officialFallback.marketableSecuritiesCurrent*1000,totalCurrentAssetsUSD:officialFallback.totalCurrentAssets*1000,operatingCashFlowNineMonthsUSD:officialFallback.operatingCashFlowNineMonths*1000,investingCashFlowNineMonthsUSD:officialFallback.investingCashFlowNineMonths*1000,financingCashFlowNineMonthsUSD:officialFallback.financingCashFlowNineMonths*1000,atmNetProceedsNineMonthsUSD:officialFallback.atmNetProceedsNineMonths*1000,sharesOutstandingAt2026_11_04:officialFallback.sharesOutstandingAt2026_11_04,iridiumTransaction:officialFallback.iridiumTransaction}:null,knownOfficialFilingFallback:fb?{asOf:fb.asOf,filed:fb.filed,sourceUrl:fb.sourceUrl,note:fb.note,selectedFacts:fb}:null,warnings};
 }
 
@@ -1743,7 +1737,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v12:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v13:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[]};
@@ -1766,7 +1760,7 @@ export default {
           out.sources.push({name:"Yahoo Finance",url:"https://finance.yahoo.com/quote/"+symbol+"/"});
         }catch(e){out.limitations.push("Yahoo: "+String(e.message||e).slice(0,180))}
         // SEC: submissions y Company Facts se consultan/procesan de forma INDEPENDIENTE.
-        // ONDS usa CIK 0001646188; el mapa de tickers puede fallar temporalmente.
+        // El CIK se resuelve dinámicamente desde el directorio oficial SEC para cada ticker.
         if(!/[.=^]/.test(symbol)) {
           const knownCiks=Object.fromEntries(Object.entries(SEC_ISSUER_DIRECTORY).map(([ticker,issuer])=>[ticker,issuer.cik]));
           const issuer=SEC_ISSUER_DIRECTORY[symbol]||null;
@@ -1853,12 +1847,6 @@ export default {
               } catch(e) { out.limitations.push("SEC submissions parse: "+String(e.message||e).slice(0,160)); }
             } else {
               out.limitations.push("SEC submissions no disponible tras varias rutas: "+requests[1].attempts.map(x=>x.status||x.error).join(", "));
-              if(issuer?.recentFilingsFallback?.length){
-                out.sec.filings=issuer.recentFilingsFallback.map(x=>({...x,source:"known_official_filing_fallback",reviewStatus:"document_fetch_pending",excerpts:[]}));
-                out.sec.fallbackUsed=true;out.sec.fallbackFacts=issuer.fallbackFacts||null;
-                out.sec.filingReview={reviewedAt:null,documentsReviewed:0,documentsWithRelevantLanguage:0,documents:[],note:"Metadatos oficiales conocidos usados como fallback porque submissions no respondió; el contenido aún no se ha recuperado."};
-                out.limitations.push("Fallback estático del último filing conocido ("+issuer.recentFilingsFallback[0].date+"); no equivale a consulta SEC dinámica.");
-              }
             }
             const secIdentity=validateResearchIdentity(symbol,name,out.sec.companyName||issuer?.legalName||null,{symbol});
             out.sec.identity={...secIdentity,matchedKnownIssuer:Boolean(issuer),investorRelationsFallback:issuer?.investorRelations||null};
@@ -1868,8 +1856,7 @@ export default {
             out.limitations.push("Ticker no localizado en SEC EDGAR y sin CIK conocido.");
           }
         }
-        const issuerForIR=SEC_ISSUER_DIRECTORY[symbol];
-        let irUrl=issuerForIR?.investorRelations||null;
+        let irUrl=null;
         let irDiscovery=null;
         if(!irUrl&&out.fundamentals?.profile?.website){
           irDiscovery=await discoverInvestorRelationsUrl(out.fundamentals.profile.website);
@@ -1882,7 +1869,7 @@ export default {
         }
         if(irUrl){
           out.investorRelations=await fetchInvestorRelationsDocuments(irUrl);
-          out.investorRelations.discovery=irDiscovery||{status:"known_issuer_directory",source:"directorio interno de emisores"};
+          out.investorRelations.discovery=irDiscovery||{status:"discovered_dynamically",source:"descubrimiento automático"};
           if(out.investorRelations.status==="available"){
             out.sources.push({name:"Relaciones con inversores · web oficial",url:out.investorRelations.url});
             for(const doc of (out.investorRelations.documents||[]).slice(0,8))out.sources.push({name:doc.title,url:doc.url});
