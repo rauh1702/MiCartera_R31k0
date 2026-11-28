@@ -1216,10 +1216,36 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
   if(provider==="groq")return await groq();
   if(provider==="openrouter")return await openrouter();
   const section=String(selection.section||"general");
-  const routes={"deep-dive":[gemini,groq,cloudflare],"portfolio":[gemini,groq,cloudflare],"monthly":[gemini,cloudflare,groq],"journal":[groq,cloudflare,gemini],"strategy":[gemini,groq,cloudflare],"warren":[groq,gemini,cloudflare]};
-  const route=routes[section]||[gemini,groq,cloudflare],failures=[];
-  for(const run of route){try{const result=await run();return {...result,...(failures.length?{fallbackFrom:failures.join(" → ")}:{})};}catch(e){failures.push(String(e?.message||e).slice(0,180));}}
-  throw new Error("No hay motores IA gratuitos disponibles: "+failures.join(" | "));
+  const routes={
+    "deep-dive":[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
+    portfolio:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
+    monthly:[{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare},{provider:"groq",run:groq}],
+    journal:[{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare},{provider:"gemini",run:gemini}],
+    strategy:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
+    warren:[{provider:"groq",run:groq},{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare}]
+  };
+  const route=routes[section]||[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],failures=[],attempts=[];
+  for(const item of route){
+    const started=Date.now();
+    try{
+      const result=await item.run();
+      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null});
+      const usedFallback=attempts.length>1;
+      const fallbackNotice=usedFallback
+        ? (section==="warren"
+          ? (item.provider==="cloudflare"
+            ? "AVISO DE CALIDAD: Groq y Gemini no han podido completar esta consulta. Esta respuesta la ha generado Cloudflare Workers AI, un modelo de respaldo de menor capacidad; conviene contrastar sus conclusiones y no tratarla como equivalente a un análisis de Groq."
+            : "AVISO: Groq no ha podido completar esta consulta. WARREN ha recurrido a Gemini como segundo motor.")
+          : undefined)
+        : undefined;
+      return {...result,...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),providerAttempts:attempts,...(fallbackNotice?{fallbackNotice}:{}),...(section==="warren"?{qualityTier:item.provider==="cloudflare"?"reduced":item.provider==="gemini"?"standard":"preferred"}:{})};
+    }catch(e){
+      const message=String(e?.message||e).slice(0,300);
+      failures.push(item.provider+": "+message);
+      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message});
+    }
+  }
+  throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
 }
 
 export default {
@@ -2156,8 +2182,9 @@ export default {
           "PERIODOS Y CRECIMIENTO: no etiquetes como Q1/Q2/Q3/Q4 salvo que el ejercicio fiscal esté verificado. Usa siempre las fechas exactas de cierre que aparecen en los datos. No llames YoY a una comparación entre trimestres consecutivos o cierres de distinto trimestre: el crecimiento interanual exige comparar el mismo periodo con el del año anterior. Si el JSON no aporta esa pareja comparable, indica expresamente que el YoY no puede calcularse y no inventes porcentaje. No infieras tendencias con dos filas ni compares fechas irregulares como trimestres consecutivos. Los campos financialData de Yahoo (totalCash, totalDebt, EBITDA, freeCashFlow, currentRatio, quickRatio) son métricas del proveedor sin periodo de balance verificable en el propio campo: no los presentes como cifras del último filing ni les atribuyas fecha/periodo no aportados. Identifica que son métricas Yahoo de periodo no especificado y evita conclusiones de solvencia si no se puede verificar el periodo y composición. No inventes timestamps Unix ni los conviertas a fechas salvo que el timestamp esté presente en el JSON; para el histórico usa únicamente las fechas ISO proporcionadas. Si una fecha o etiqueta no coincide con el histórico, indica el conflicto y no la reproduzcas como dato. Si el cierre de precio tiene timestamp incoherente con mercado/horario, marca la cotización como posiblemente retrasada o no verificada.\n"+
           "Diferencia capital invertido, valor de mercado, beneficio realizado/latente, comisiones e impuestos. Calcula pesos sobre valor de mercado disponible. No confundas seguimiento con posiciones. Puedes investigar y analizar cualquier acción, ETF, empresa, sector, índice, noticia o estrategia aunque no esté en la cartera ni en seguimiento. Si el usuario menciona un activo externo, prioriza externalResearch y marketSearch; nunca sustituyas ese activo por una posición propia. Si no se ha podido identificar con certeza el ticker, advierte la ambigüedad y no asumas. No uses resultados de búsqueda de otra empresa aunque Yahoo devuelva coincidencias aproximadas; si externalResearch está vacío, falla o no corresponde al nombre/ticker preguntado, no afirmes que has analizado la empresa ni rellenes con datos genéricos presentados como hechos. Pide el ticker o informa claramente de que la búsqueda no ha identificado el activo. Distingue «En cartera», «En seguimiento» y «Oportunidad externa»; investigar un activo no lo añade a ninguna lista ni implica que el usuario lo posea. No prometas rentabilidad ni des órdenes automáticas de compra/venta.\\n"+evidenceRules+
           "En small caps/biotech incluye FINANCIACIÓN, DILUCIÓN Y CALIDAD DEL CRECIMIENTO. Corrige conclusiones previas contradichas por datos actuales. Responde a la pregunta concreta y explica qué evidencia sostiene o cambiaría la conclusión.\\nContexto financiero (JSON):\\n"+contextJson;
-        const warrenProvider = ["gemini","groq"].includes(String(aiConfig.provider||"").toLowerCase()) ? aiConfig.provider : "auto";
-        const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", { messages:[{role:"system",content:system},...cleanMessages], max_tokens:1050 }, { ...aiConfig, provider:warrenProvider, model:"auto", section:"warren" });
+        // WARREN siempre respeta la prioridad definida: Groq → Gemini → Cloudflare.
+        // La selección manual de otro módulo no debe saltarse Groq ni bloquear los respaldos.
+        const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", { messages:[{role:"system",content:system},...cleanMessages], max_tokens:1050 }, { ...aiConfig, provider:"auto", model:"auto", section:"warren" });
         const answer = String(result?.response || result?.result?.response || "").trim().slice(0,11000);
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
         const corporateGuardrails=applyCorporateFinanceGuardrails(answer,research);
@@ -2182,7 +2209,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:corporateGuardrails.answer, analysisReview:{version:"corporate-finance-guardrails-v1",warningCount:corporateGuardrails.warnings.length,warnings:corporateGuardrails.warnings}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:corporateGuardrails.answer, analysisReview:{version:"corporate-finance-guardrails-v1",warningCount:corporateGuardrails.warnings.length,warnings:corporateGuardrails.warnings}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700) },502,origin);
       }
