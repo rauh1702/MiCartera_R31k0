@@ -657,7 +657,7 @@ function sanitizeDeepDiveAnalysis(analysis,validation,data){
  // Eliminar afirmaciones YoY si no existe comparación entre el mismo trimestre de dos años distintos.
  const yoy=validation?.checks?.find(x=>x.code==="revenue_yoy_calculated");
  if(!yoy){text=text.replace(/[^\n.!?]*(?:ingresos|ventas|facturaci[oó]n)[^\n.!?]*(?:YoY|interanual|mismo periodo del a[nñ]o anterior|mismo trimestre del a[nñ]o anterior)[^\n.!?]*[.!?]?/gi,"No se puede calcular el crecimiento interanual: faltan dos cierres trimestrales comparables del mismo periodo. ");}
- else{text=text.replace(/((?:crecimiento|variaci[oó]n)[^\\n.!?]*(?:YoY|interanual)[^\\n.!?]*?)([-+]?\\d+(?:[.,]\\d+)?)\\s*%/gi,(_,prefix)=>prefix+yoy.changePct.toFixed(2).replace(".",",")+"%");}
+ else{text=text.replace(/((?:crecimiento|variaci[oó]n)[^\n.!?]*(?:YoY|interanual)[^\n.!?]*?)([-+]?\d+(?:[.,]\d+)?)\s*%/gi,(_,prefix)=>prefix+yoy.changePct.toFixed(2).replace(".",",")+"%");}
  // Ratios de balance: prevalece siempre el cálculo determinista del mismo balance.
  const ratio=validation?.checks?.find(x=>x.code==="balance_sheet_ratios_recalculated");
  // Una comparación del tipo "deuda/caja > 1" es una desigualdad, no un ratio exacto.
