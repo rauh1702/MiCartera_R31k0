@@ -964,7 +964,7 @@ async function fetchSecFirstOk(urls, headers, timeoutMs = 9000) {
 const SEC_ISSUER_DIRECTORY={};
 function normalizeResearchLabel(value){return String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function validateResearchIdentity(symbol,name,legalName,quote){
- const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const expected=[name,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=!returned||returned===String(symbol||"").toUpperCase();return {valid:nameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor devolvió un ticker distinto.":!nameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
+ const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const requestedLabel=normalizeResearchLabel(name),symbolLabel=normalizeResearchLabel(symbol);const expected=[requestedLabel&&requestedLabel!==symbolLabel?name:null,quote?.longName,quote?.shortName,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=!returned||returned===String(symbol||"").toUpperCase();return {valid:nameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor devolvió un ticker distinto.":!nameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
 }
 
 /* Extracción conservadora de texto PDF en Cloudflare Workers.
@@ -1916,7 +1916,7 @@ export default {
             } else {
               out.limitations.push("SEC submissions no disponible tras varias rutas: "+requests[1].attempts.map(x=>x.status||x.error).join(", "));
             }
-            const secIdentity=validateResearchIdentity(symbol,name,out.sec.companyName||issuer?.legalName||null,{symbol});
+            const secIdentity=validateResearchIdentity(symbol,out.fundamentals?.profile?.longName||out.fundamentals?.profile?.name||out.quoteSearchIdentity?.name||name,out.sec.companyName||issuer?.legalName||null,{symbol});
             out.sec.identity={...secIdentity,matchedKnownIssuer:Boolean(issuer),investorRelationsFallback:issuer?.investorRelations||null};
             if(!secIdentity.valid){out.sec.identity.quarantined=true;out.sec.facts={};out.sec.filings=[];out.sec.filingReview={documentsAttempted:0,documentsReviewed:0,documents:[],note:"Se descartaron datos SEC porque el nombre legal no coincide con la identidad solicitada."};out.limitations.push("SEC: datos descartados por discrepancia de identidad del emisor.");}
             out.sources.push({name:"SEC EDGAR",url:"https://www.sec.gov/edgar/browse/?CIK="+Number(cik)});
