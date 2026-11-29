@@ -2787,24 +2787,45 @@ export default {
            !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
            !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
          const fundamentalIntent=/\b(analiza|analizar|análisis|fundamental|resultados|ingresos|ventas|balance|deuda|liquidez|flujo de caja|diluci[oó]n|valoraci[oó]n|valorar)\b/i.test(lastQuestion);
+         const hasNumericEvidence=value=>{
+           if(value===null||value===undefined||value==="")return false;
+           if(typeof value==="number")return Number.isFinite(value);
+           if(typeof value==="string")return value.trim()!==""&&Number.isFinite(Number(value));
+           if(Array.isArray(value))return value.some(hasNumericEvidence);
+           if(typeof value==="object"){
+             if(value.raw!==undefined)return hasNumericEvidence(value.raw);
+             if(value.value!==undefined)return hasNumericEvidence(value.value);
+             return Object.values(value).some(hasNumericEvidence);
+           }
+           return false;
+         };
          const evidenceStatus=research.map(x=>{
            const identity=x.identity||{};
            const identityValid=identity.validated===true||identity.valid===true;
            const f=x.fundamentals||{};
-           const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].length>0);
-           const hasMetricObject=["financialData","keyStatistics","summaryDetail"].some(k=>f[k]&&typeof f[k]==="object"&&Object.values(f[k]).some(v=>v!==null&&v!==undefined&&v!==""));
+           const rowKeys=["totalRevenue","revenue","netIncome","operatingIncome","cash","totalCash","totalDebt","totalAssets","totalCashFromOperatingActivities","operatingCashFlow","freeCashFlow","capitalExpenditures","capitalExpenditure","dilutedEPS","basicEPS"];
+           const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].some(row=>row&&rowKeys.some(key=>hasNumericEvidence(row[key]))));
+           const hasMetricObject=["financialData","keyStatistics","summaryDetail"].some(k=>f[k]&&typeof f[k]==="object"&&Object.values(f[k]).some(hasNumericEvidence));
            const hasFundamentalEvidence=hasRows||hasMetricObject;
-           const hasSecEvidence=Boolean(x.sec&&(Object.keys(x.sec.facts||{}).length||(Array.isArray(x.sec.filings)&&x.sec.filings.length)||(Number(x.sec.filingReview?.documentsReviewed)||0)>0||(Number(x.sec.alternativeFilingReview?.documentsReviewed)||0)>0));
-           const hasIrEvidence=Boolean((Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length)))||(Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.length));
+           const secFacts=x.sec?.facts||{};
+           const hasSecFacts=Object.values(secFacts).some(fact=>hasNumericEvidence(fact));
+           const hasReviewedSecFilings=(Array.isArray(x.sec?.filings)&&x.sec.filings.some(f=>["reviewed","reviewed_fallback_fetch"].includes(f?.reviewStatus)))||
+             (Number(x.sec?.filingReview?.documentsReviewed)||0)>0||
+             (Number(x.sec?.alternativeFilingReview?.documentsReviewed)||0)>0;
+           const hasSecEvidence=hasSecFacts||hasReviewedSecFilings;
+           const hasIrEvidence=(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","ixbrl_facts_extracted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d?.reviewStatus)&&((Array.isArray(d?.excerpts)&&d.excerpts.length>0)||hasNumericEvidence(d?.ixbrl?.relevantFacts))))||
+             (Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.some(hasNumericEvidence));
            const hasNewsEvidence=Array.isArray(x.news)&&x.news.length>0;
            return {identityValid,hasFundamentalEvidence,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
          });
          const unverifiedResearch=research.filter((x,i)=>!evidenceStatus[i].identityValid||!evidenceStatus[i].hasUsableEvidence||(fundamentalIntent&&!evidenceStatus[i].hasFundamentalEvidence&&!evidenceStatus[i].hasSecEvidence&&!evidenceStatus[i].hasIrEvidence));
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
            (routing.method==="market_search"&&Boolean(marketSearch));
+         const mustBlockFundamentalResearch=researchIntent&&fundamentalIntent&&research.length>0&&unverifiedResearch.length>0;
          if(researchIntent&&((noResolvedMarketTarget&&explicitlyRequestedResearch)||
+             mustBlockFundamentalResearch||
              (explicitlyRequestedResearch&&research.length>0&&unverifiedResearch.length>0))){
-           const blockedItems=research.map(x=>({
+         const blockedItems=research.map(x=>({
              symbol:x.symbol||null,name:x.name||x.companyName||null,
              identityValidated:Boolean(x.identity?.validated===true||x.identity?.valid===true),
              status:x.status||"unknown",error:x.requestAudit?.finalError||x.error||null,
