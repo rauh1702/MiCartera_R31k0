@@ -780,6 +780,26 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         </div>
     </header>
 
+    <!-- Vista previa de restauración de copias -->
+    <div id="backup-import-preview" class="fixed inset-0 z-[190] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3 sm:p-6" onclick="if(event.target===this)cancelBackupImport()">
+        <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-4">
+                <div><h2 class="text-lg font-black text-white"><i class="fa-solid fa-file-shield text-cyan-300 mr-2"></i>Revisar copia antes de importar</h2><p class="text-xs text-slate-400 mt-1">Comprueba qué contiene el archivo antes de sustituir tus datos.</p></div>
+                <button type="button" onclick="cancelBackupImport()" class="rounded-lg border border-slate-600 px-3 py-2 text-slate-300" aria-label="Cancelar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="overflow-y-auto p-4 space-y-4">
+                <div id="backup-import-file-info" class="rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white"></div>
+                <div id="backup-import-summary" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+                <div id="backup-import-sections" class="rounded-xl border border-slate-700 bg-slate-800/70 p-3 text-xs text-slate-300"></div>
+                <div class="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100"><strong>Importante:</strong> al continuar, la cartera actual será sustituida por la del archivo. Las secciones opcionales que no estén incluidas no se restaurarán desde esta copia. No se importarán credenciales ni tokens.</div>
+            </div>
+            <div class="flex justify-end gap-2 border-t border-slate-700 p-4">
+                <button type="button" onclick="cancelBackupImport()" class="rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-slate-800">Cancelar</button>
+                <button type="button" id="backup-import-confirm" onclick="confirmBackupImport()" class="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-sm font-black text-white">Importar esta copia</button>
+            </div>
+        </section>
+    </div>
+
     <!-- Revisión de calidad: se abre desde el indicador junto al logo -->
     <div id="portfolio-quality-modal" class="fixed inset-0 z-[180] hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-6" onclick="if(event.target===this)closePortfolioQualityModal()">
         <section class="w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl flex flex-col">
@@ -2584,69 +2604,95 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             return null;
         }
 
+        let pendingBackupImport = null;
+
+        function cancelBackupImport() {
+            pendingBackupImport = null;
+            const modal=document.getElementById('backup-import-preview');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+            document.body.classList.remove('overflow-hidden');
+            const input=document.getElementById('importJsonInput');
+            if(input)input.value='';
+        }
+
+        function openBackupImportPreview(importedData,file) {
+            const legacy=Array.isArray(importedData);
+            const assets=legacy?importedData:importedData.assets;
+            const operations=assets.reduce((sum,a)=>sum+(Array.isArray(a.history)?a.history.length:0),0);
+            const shares=assets.reduce((sum,a)=>sum+(Number(a.shares)||0),0);
+            const sections=legacy?[]:[
+                ['Estrategias',Array.isArray(importedData.strategies),Array.isArray(importedData.strategies)?importedData.strategies.length:0],
+                ['Seguimiento',Array.isArray(importedData.watchlist),Array.isArray(importedData.watchlist)?importedData.watchlist.length:0],
+                ['Histórico de alertas',Array.isArray(importedData.priceAlertHistory),Array.isArray(importedData.priceAlertHistory)?importedData.priceAlertHistory.length:0],
+                ['Histórico de rentabilidad',Array.isArray(importedData.performanceHistory),Array.isArray(importedData.performanceHistory)?importedData.performanceHistory.length:0],
+                ['Histórico de riesgo',Array.isArray(importedData.riskHistory),Array.isArray(importedData.riskHistory)?importedData.riskHistory.length:0],
+                ['Eventos financieros',Array.isArray(importedData.financialEvents),Array.isArray(importedData.financialEvents)?importedData.financialEvents.length:0],
+                ['Diario de inversión',Array.isArray(importedData.investmentJournal),Array.isArray(importedData.investmentJournal)?importedData.investmentJournal.length:0],
+                ['Configuración local',!!(importedData.localStorage&&typeof importedData.localStorage==='object'),importedData.localStorage&&typeof importedData.localStorage==='object'?Object.keys(importedData.localStorage).length:0]
+            ];
+            pendingBackupImport={data:importedData,fileName:file?.name||'Copia JSON'};
+            const fileInfo=document.getElementById('backup-import-file-info');
+            const summary=document.getElementById('backup-import-summary');
+            const sectionBox=document.getElementById('backup-import-sections');
+            if(fileInfo)fileInfo.innerHTML='<div class="font-bold">'+escapeHtml(file?.name||'Copia JSON')+'</div><div class="text-xs text-slate-400 mt-1">Formato '+(legacy?'antiguo · cartera':('v'+Number(importedData.formatVersion||1)+' · '+(importedData.backupType==='complete'?'copia completa':'copia de cartera')))+' · '+(importedData.exportedAt&&Number.isFinite(Date.parse(importedData.exportedAt))?new Date(importedData.exportedAt).toLocaleString('es-ES'):'fecha no indicada')+'</div>';
+            const cards=[['Activos',assets.length],['Operaciones',operations],['Acciones actuales',shares.toLocaleString('es-ES',{maximumFractionDigits:4})]];
+            if(summary)summary.innerHTML=cards.map(([label,value])=>'<div class="rounded-xl border border-slate-700 bg-slate-800 p-3 text-center"><div class="text-xl font-black text-white">'+value+'</div><div class="text-[10px] uppercase tracking-wide text-slate-400">'+label+'</div></div>').join('');
+            if(sectionBox)sectionBox.innerHTML=legacy?'<div class="font-bold text-white mb-2">Contenido de la copia</div><p>Solo contiene la cartera y sus operaciones. Es compatible con el formato antiguo.</p>':'<div class="font-bold text-white mb-2">Secciones incluidas</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">'+sections.map(([label,included,count])=>'<div class="flex items-center justify-between gap-2"><span>'+label+'</span><span class="'+(included?'text-emerald-300':'text-slate-500')+'">'+(included?'Incluida · '+count:'No incluida')+'</span></div>').join('')+'</div>';
+            const modal=document.getElementById('backup-import-preview');
+            modal?.classList.remove('hidden');modal?.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        }
+
         function importDataFromFile(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const importedData = JSON.parse(e.target.result);
-                    const envelopeError = validateBackupEnvelope(importedData);
-                    if (envelopeError) {
-                        alert('No se puede importar esta copia: ' + envelopeError);
-                        return;
-                    }
-                    // Compatibilidad: admite las copias antiguas (un array de activos)
-                    // y el formato completo de MiCartera. Primero se valida el archivo entero.
-                    const importedAssets = Array.isArray(importedData) ? importedData : importedData && importedData.assets;
-                    if (Array.isArray(importedAssets) && importedAssets.length > 0) {
-                        const validationError = validateImportedAssets(importedAssets);
-                        if (validationError) {
-                            alert('No se puede importar esta copia: ' + validationError);
-                            return;
-                        }
-                        // No modificar localStorage ni el estado de la aplicación hasta confirmar.
-                        if (!confirm('La importación sustituirá los datos actuales de la cartera. ¿Deseas continuar?')) return;
-                        // Restaura las claves locales incluidas en las copias completas
-                        // únicamente después de la confirmación del usuario.
-                        if (!Array.isArray(importedData) && importedData.localStorage && typeof importedData.localStorage === 'object') {
-                            for (const [key, value] of Object.entries(importedData.localStorage)) {
-                                if (!/auth|token|credential|password|secret|session/i.test(key)) {
-                                    localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-                                }
-                            }
-                        }
-                        assetsData = importedAssets;
-                        savePortfolioData();
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.watchlist)) { watchlistData = importedData.watchlist; persistWatchlist(); }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.priceAlertHistory)) { priceAlertHistory=importedData.priceAlertHistory; persistPriceAlertHistory(); renderPriceAlertHistory(); }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.strategies)) {
-                            strategiesData = importedData.strategies;
-                            if (typeof persistStrategies === 'function') persistStrategies();
-                        }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.performanceHistory)) {
-                            localStorage.setItem(PERFORMANCE_HISTORY_KEY, JSON.stringify(importedData.performanceHistory));
-                        }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.riskHistory)) {
-                            localStorage.setItem(RISK_HISTORY_KEY, JSON.stringify(importedData.riskHistory));
-                        }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.financialEvents)) { financialEventsData = importedData.financialEvents; persistFinancialEvents(); }
-                        if (!Array.isArray(importedData) && typeof importedData.financialEventsSync === 'string') { localStorage.setItem(FINANCIAL_EVENTS_SYNC_KEY, importedData.financialEventsSync); }
-                        if (!Array.isArray(importedData) && Array.isArray(importedData.investmentJournal)) { investmentJournalData = importedData.investmentJournal; persistInvestmentJournal(); }
-                        recalculatePortfolioCalculations();
-                        renderDashboard();
-                        if (typeof updateStrategyReviewBadge === 'function') updateStrategyReviewBadge();
-                        showToast(Array.isArray(importedData) ? "Copia antigua de cartera cargada correctamente" : "Copia cargada: cartera, estrategias y diario restaurados cuando estaban incluidos");
-                    } else {
-                        alert("El archivo JSON no contiene una copia válida de MiCartera.");
-                    }
-                } catch (err) {
-                    alert("Error al leer el archivo JSON: " + err.message);
-                } finally {
-                    event.target.value = '';
-                }
+            const file=event.target.files[0];
+            if(!file)return;
+            const reader=new FileReader();
+            reader.onload=function(e){
+                try{
+                    const importedData=JSON.parse(e.target.result);
+                    const envelopeError=validateBackupEnvelope(importedData);
+                    if(envelopeError){alert('No se puede importar esta copia: '+envelopeError);return;}
+                    const importedAssets=Array.isArray(importedData)?importedData:importedData&&importedData.assets;
+                    if(!Array.isArray(importedAssets)||importedAssets.length===0){alert('El archivo JSON no contiene una copia válida de MiCartera.');return;}
+                    const validationError=validateImportedAssets(importedAssets);
+                    if(validationError){alert('No se puede importar esta copia: '+validationError);return;}
+                    openBackupImportPreview(importedData,file);
+                }catch(err){alert('Error al leer el archivo JSON: '+err.message);}
+                finally{if(!pendingBackupImport)event.target.value='';}
             };
             reader.readAsText(file);
+        }
+
+        function confirmBackupImport() {
+            if(!pendingBackupImport)return;
+            const importedData=pendingBackupImport.data;
+            const importedAssets=Array.isArray(importedData)?importedData:importedData.assets;
+            try{
+                if(!Array.isArray(importedData)&&importedData.localStorage&&typeof importedData.localStorage==='object'){
+                    for(const [key,value] of Object.entries(importedData.localStorage)){
+                        if(!/auth|token|credential|password|secret|session/i.test(key)){
+                            localStorage.setItem(key,typeof value==='string'?value:JSON.stringify(value));
+                        }
+                    }
+                }
+                assetsData=importedAssets;
+                savePortfolioData();
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.watchlist)){watchlistData=importedData.watchlist;persistWatchlist();}
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.priceAlertHistory)){priceAlertHistory=importedData.priceAlertHistory;persistPriceAlertHistory();renderPriceAlertHistory();}
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.strategies)){strategiesData=importedData.strategies;if(typeof persistStrategies==='function')persistStrategies();}
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.performanceHistory))localStorage.setItem(PERFORMANCE_HISTORY_KEY,JSON.stringify(importedData.performanceHistory));
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.riskHistory))localStorage.setItem(RISK_HISTORY_KEY,JSON.stringify(importedData.riskHistory));
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.financialEvents)){financialEventsData=importedData.financialEvents;persistFinancialEvents();}
+                if(!Array.isArray(importedData)&&typeof importedData.financialEventsSync==='string')localStorage.setItem(FINANCIAL_EVENTS_SYNC_KEY,importedData.financialEventsSync);
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.investmentJournal)){investmentJournalData=importedData.investmentJournal;persistInvestmentJournal();}
+                recalculatePortfolioCalculations();
+                renderDashboard();
+                if(typeof updateStrategyReviewBadge==='function')updateStrategyReviewBadge();
+                cancelBackupImport();
+                showToast(Array.isArray(importedData)?'Copia antigua de cartera cargada correctamente':'Copia cargada: cartera y secciones incluidas restauradas');
+            }catch(err){
+                alert('No se pudo completar la importación: '+err.message+'. Comprueba la aplicación antes de continuar.');
+            }
         }
 
         function calculateSpanishTax(gain) {
