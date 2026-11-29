@@ -1441,7 +1441,7 @@ function validateWarrenResponseQuality(answerText, messages=[]) {
   const issues=[];
   if(!answer) issues.push("empty_response");
   if(answer.length<45 || (substantive&&answer.length<110)) issues.push("response_too_short");
-  if(/(?:\[\s*respuesta\s*truncada\s*\]|texto parcial|continuará\.\.\.|\bTODO\b)/i.test(answer)) issues.push("partial_or_placeholder_text");
+  if(/(?:^\s*\[\s*respuesta\s*truncada\s*\]\s*$|^\s*continuará\.{2,}\s*$|^\s*TODO\b.*$)/im.test(answer)) issues.push("partial_or_placeholder_text");
   const paragraphs=answer.split(/\n\s*\n/).map(x=>x.trim().toLowerCase()).filter(x=>x.length>=70);
   const repeated=paragraphs.find((p,i)=>paragraphs.indexOf(p)!==i);
   if(repeated) issues.push("repeated_paragraph");
