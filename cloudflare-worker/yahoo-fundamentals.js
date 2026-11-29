@@ -1600,7 +1600,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           if (r.status === 429 && rateLimitRetries === 0 && priorityGroqRequest) {
             const match = detail.match(/try again in\s+([0-9.]+)\s*s/i);
             const retrySeconds = match ? Number(match[1]) : 8;
-            if (Number.isFinite(retrySeconds) && retrySeconds <= 40) {
+            if (Number.isFinite(retrySeconds) && retrySeconds <= 50) {
               const waitMs = Math.max(1000, Math.ceil(retrySeconds * 1000) + 750);
               diagnostic = "Groq 429 TPM; reintento tras " + (waitMs / 1000).toFixed(1) + " s";
               await new Promise(resolve => setTimeout(resolve, waitMs));
