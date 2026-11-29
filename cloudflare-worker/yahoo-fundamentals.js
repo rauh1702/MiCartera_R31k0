@@ -2953,7 +2953,7 @@ export default {
         // Preflight de WARREN: no ejecutar un modelo con una investigación solicitada sin identidad/evidencia utilizable.
          const lastQuestion=String(cleanMessages[cleanMessages.length-1]?.content||"");
          const portfolioOnlyIntent=/\b(mi cartera|mi portafolio|mis posiciones|mis activos|mi seguimiento)\b/i.test(lastQuestion)&&!/\b(ticker|acciones de|empresa|compañ[ií]a|cotizaci[oó]n de|ETF|ISIN)\b/i.test(lastQuestion);
-         const researchIntent=!portfolioOnlyIntent&&/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n)\b/i.test(lastQuestion);
+         const researchIntent=!portfolioOnlyIntent&&/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|perspectivas|atractivo|merece la pena|qué opinas|que opinas|qué tal|que tal)\b/i.test(lastQuestion);
          const routing=context.researchRouting||{};
          const marketSearch=context.marketSearch||null;
          const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
