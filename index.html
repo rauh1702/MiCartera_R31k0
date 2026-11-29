@@ -1514,7 +1514,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 <div><p class="text-xs font-bold uppercase tracking-[.18em] text-cyan-400">Mercado · Activos vigilados</p><h2 class="text-2xl sm:text-3xl font-black text-white mt-1">Seguimiento de mercado</h2><p class="text-sm text-slate-300 mt-1">Activos que vigilas sin incorporarlos a tus posiciones ni al capital invertido.</p></div>
                 <div class="flex gap-2"><button onclick="refreshWatchlist()" class="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate mr-2"></i>Actualizar</button><button onclick="showDashboardView()" class="rounded-xl border border-slate-500 bg-slate-800 px-4 py-2.5 text-sm font-bold text-white"><i class="fa-solid fa-arrow-left mr-2"></i>Volver</button></div>
             </div>
-            <div id="watchlist-overview" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div><div id="watchlist-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div><section class="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-extrabold text-white"><i class="fa-solid fa-bell text-amber-300 mr-2"></i>Histórico de alertas de precio</h3><button onclick="clearPriceAlertHistory()" class="text-xs font-bold text-rose-300">Borrar histórico</button></div><div id="price-alert-history"><p class="text-sm text-slate-400">Todavía no se ha activado ninguna alerta.</p></div></section>
+            <div id="watchlist-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div><section class="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-extrabold text-white"><i class="fa-solid fa-bell text-amber-300 mr-2"></i>Histórico de alertas de precio</h3><button onclick="clearPriceAlertHistory()" class="text-xs font-bold text-rose-300">Borrar histórico</button></div><div id="price-alert-history"><p class="text-sm text-slate-400">Todavía no se ha activado ninguna alerta.</p></div></section>
             <div id="watchlist-empty" class="rounded-2xl border border-slate-600 bg-slate-900/90 p-8 text-center text-slate-300">Todavía no sigues ningún activo. Busca una empresa o ETF en la barra superior y pulsa «Seguir».</div>
 
         <section id="asset-news-view" class="space-y-5">
@@ -4277,19 +4277,6 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const box=document.getElementById('watchlist-list'),empty=document.getElementById('watchlist-empty');
             if(!box)return;
             empty.classList.toggle('hidden',watchlistData.length>0);
-            const overview=document.getElementById('watchlist-overview');
-            if(overview){
-                const total=watchlistData.length;
-                const priced=watchlistData.filter(a=>Number(a.priceEUR)>0).length;
-                const buyReached=watchlistData.filter(a=>Number(a.targetBuyPrice)>0&&Number(a.priceEUR)>0&&Number(a.priceEUR)<=Number(a.targetBuyPrice)).length;
-                const sellReached=watchlistData.filter(a=>Number(a.targetSellPrice)>0&&Number(a.priceEUR)>0&&Number(a.priceEUR)>=Number(a.targetSellPrice)).length;
-                const metric=(label,value,detail,tone='text-white')=>'<div class="rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-3"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">'+label+'</p><p class="mt-1 text-xl font-black '+tone+'">'+value+'</p><p class="mt-0.5 text-[10px] text-slate-500">'+detail+'</p></div>';
-                overview.innerHTML=metric('Activos vigilados',total,'En tu lista')+
-                    metric('Con cotización',priced,Math.max(0,total-priced)+' pendientes',priced===total?'text-emerald-300':'text-amber-300')+
-                    metric('Objetivos de compra',buyReached,'Precio en objetivo',buyReached?'text-emerald-300':'text-white')+
-                    metric('Objetivos de venta',sellReached,'Precio en objetivo',sellReached?'text-emerald-300':'text-white');
-                overview.classList.toggle('hidden',total===0);
-            }
             box.innerHTML=watchlistData.map((a,i)=>{
                 const ch=Number(a.changePct);
                 const change=a.changePct==null?'—':`${ch>=0?'+':''}${ch.toFixed(2)}%`;
