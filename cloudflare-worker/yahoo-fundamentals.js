@@ -1581,8 +1581,13 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     if (!env?.GROQ_API_KEY) throw new Error("Falta el Secret GROQ_API_KEY.");
     const model = selection.model && selection.model !== "auto" && provider === "groq" ? selection.model : "openai/gpt-oss-120b";
     let diagnostic = "";
-    const warrenRequest = String(selection.section||"") === "warren";
-    const outputBudgets = warrenRequest ? [2500, 4000] : [3000, 5000];
+    const sectionName = String(selection.section||"");
+    const warrenRequest = sectionName === "warren";
+    const portfolioRequest = sectionName === "portfolio";
+    const priorityGroqRequest = warrenRequest || portfolioRequest;
+    // La cartera necesita menos salida que WARREN: reservamos tokens para
+    // el contexto de posiciones y evitamos pedir respuestas innecesariamente largas.
+    const outputBudgets = warrenRequest ? [2500, 4000] : portfolioRequest ? [1800, 2600] : [3000, 5000];
     for (const outputBudget of outputBudgets) {
       let rateLimitRetries = 0;
       while (true) {
@@ -1592,10 +1597,10 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           const detail = String(d?.error?.message || "error").slice(0, 300);
           // Groq comunica cuándo termina la ventana TPM. Esperamos ese plazo una
           // sola vez en vez de abandonar inmediatamente el motor principal.
-          if (r.status === 429 && rateLimitRetries === 0 && warrenRequest) {
+          if (r.status === 429 && rateLimitRetries === 0 && priorityGroqRequest) {
             const match = detail.match(/try again in\s+([0-9.]+)\s*s/i);
             const retrySeconds = match ? Number(match[1]) : 8;
-            if (Number.isFinite(retrySeconds) && retrySeconds <= 22) {
+            if (Number.isFinite(retrySeconds) && retrySeconds <= 40) {
               const waitMs = Math.max(1000, Math.ceil(retrySeconds * 1000) + 750);
               diagnostic = "Groq 429 TPM; reintento tras " + (waitMs / 1000).toFixed(1) + " s";
               await new Promise(resolve => setTimeout(resolve, waitMs));
@@ -1678,7 +1683,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
   const section=String(selection.section||"general");
   const routes={
     "deep-dive":[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
-    portfolio:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
+    portfolio:[{provider:"groq",run:groq},{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare}],
     monthly:[{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare},{provider:"groq",run:groq}],
     journal:[{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare},{provider:"gemini",run:gemini}],
     strategy:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
