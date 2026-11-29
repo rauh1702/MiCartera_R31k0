@@ -741,6 +741,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <div id="settingsSubmenu" class="menu-submenu r31-dropdown">
                         <button type="button" onclick="runMenuAction(openTaxonomyPanel)"><i class="fa-solid fa-tags"></i>Sectores y tipos</button>
                         <button type="button" onclick="runMenuAction(openAISettings)"><i class="fa-solid fa-brain"></i>IA y modelos</button>
+                        <button type="button" class="menu-save" onclick="runMenuAction(manualSave)"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button>
                         <button type="button" onclick="toggleMenuGroup('backupSubmenu', this)" aria-expanded="false"><i class="fa-solid fa-box-archive"></i>Copias de seguridad <i class="fa-solid fa-chevron-down ml-auto text-[10px]"></i></button>
                         <div id="backupSubmenu" class="menu-submenu r31-nested-submenu">
                             <button type="button" onclick="runMenuAction(exportDataToFile)"><i class="fa-solid fa-file-arrow-down"></i>Hacer copia JSON</button>
@@ -771,7 +772,6 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     </div>
                 </div>
                 <button type="button" class="r31-nav-button" onclick="showFinancialCalendarView()"><i class="fa-solid fa-calendar-days text-violet-300"></i> Eventos <span id="financial-event-badge" hidden class="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">0</span></button>
-                <button type="button" class="r31-nav-button r31-save-button" onclick="runMenuAction(manualSave)"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
             </nav>
             <div id="headerToolbar" class="flex items-center gap-3 w-full">
                 <div class="relative flex-1 min-w-0">
