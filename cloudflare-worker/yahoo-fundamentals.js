@@ -1506,15 +1506,15 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           audit.totalMs=Date.now()-startedAt;
           fail("Gemini devolvió HTTP "+response.status+" pero el cuerpo no pudo parsearse: "+String(error?.message||error),error);
         }
-        if(response.status===503 && isWarren && audit.retryCount===0) {
-          const retryDelayMs=1500;
+        if(response.status===503 && isWarren && audit.retryCount<2) {
+          const retryDelayMs=audit.retryCount===0?2500:5000;
           audit.retryAttempts.push({attempt:audit.currentAttempt,httpStatus:503,timeToHeadersMs:headerMs,bodyReadMs:attemptAudit.bodyReadMs,retryDelayMs});
           const waitRemaining=audit.timeoutMs-(Date.now()-startedAt);
           if(waitRemaining<=retryDelayMs+500) {
             audit.totalMs=Date.now()-startedAt;
             fail("Gemini devolvió HTTP 503 y no queda tiempo suficiente para un reintento dentro del límite global de "+audit.timeoutMs+" ms.");
           }
-          audit.retryCount=1;
+          audit.retryCount++;
           audit.failureStage="waiting_before_retry";
           await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
           continue;
@@ -1616,7 +1616,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     for (const outputBudget of outputBudgets) {
       let rateLimitRetries = 0;
       while (true) {
-        const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: requestMessages, max_tokens: outputBudget, temperature: 0.2, reasoning_effort: "low", reasoning_format: "hidden", stream: false }) }, 25000);
+        const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: requestMessages, max_completion_tokens: outputBudget, temperature: 0.2, reasoning_effort: "low", reasoning_format: "hidden", stream: false }) }, 25000);
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           const detail = String(d?.error?.message || "error").slice(0, 300);
