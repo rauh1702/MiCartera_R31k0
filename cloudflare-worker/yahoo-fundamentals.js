@@ -1315,10 +1315,29 @@ function buildResearchAudit(out){
  const incomeQuarterly=rows(f.quarterlyIncome),incomeAnnual=rows(f.annualIncome),incomeBasis=incomeQuarterly.length?"quarterly":incomeAnnual.length?"annual":"unavailable",income=incomeQuarterly.length?incomeQuarterly:incomeAnnual,balanceQuarterly=rows(f.quarterlyBalance),balanceAnnual=rows(f.annualBalance),balanceBasis=balanceQuarterly.length?"quarterly":balanceAnnual.length?"annual":"unavailable",balance=balanceQuarterly.length?balanceQuarterly:balanceAnnual,cashflowQuarterly=rows(f.quarterlyCashFlow),cashflowAnnual=rows(f.annualCashFlow),cashFlowBasis=cashflowQuarterly.length?"quarterly":cashflowAnnual.length?"annual":"unavailable",cashflow=cashflowQuarterly.length?cashflowQuarterly:cashflowAnnual,latest=a=>a.at(-1)||null,li=latest(income);
  for(const [group,arr] of [["quarterlyIncome",f.quarterlyIncome],["quarterlyBalance",f.quarterlyBalance],["quarterlyCashFlow",f.quarterlyCashFlow]])for(const row of Array.isArray(arr)?arr:[]){const raw=researchIso(row.endDate??row.date),fmt=researchIso(row.endDate?.fmt??row.endDate?.date??row.date?.fmt);if(raw&&fmt&&raw!==fmt)warnings.push({code:"raw_fmt_date_conflict",group,rawDate:raw,formattedDate:fmt,message:"El timestamp Unix y la fecha formateada del proveedor no coinciden; no usar la fecha formateada sin resolver la discrepancia."});}
  let yoy=null,qoq=null,margins=null;
- if(li){const d=new Date(li._date+"T00:00:00Z"),q=Math.floor(d.getUTCMonth()/3)+1,prior=income.filter(r=>{const x=new Date(r._date+"T00:00:00Z");return Math.floor(x.getUTCMonth()/3)+1===q&&x.getUTCFullYear()===d.getUTCFullYear()-1;}).at(-1);
-  if(prior&&num(prior.totalRevenue)!==0)yoy={periodType:incomeBasis,currentPeriod:li._date,priorPeriod:prior._date,currentRevenue:num(li.totalRevenue),priorRevenue:num(prior.totalRevenue),changePct:(num(li.totalRevenue)/num(prior.totalRevenue)-1)*100};else warnings.push({code:"yoy_unavailable",message:incomeBasis==="annual"?"No hay dos ejercicios anuales comparables para calcular el crecimiento interanual.":"No existe pareja de ingresos del mismo trimestre natural del año anterior."});
-  const prev=income.at(-2);if(incomeBasis==="quarterly"&&prev&&num(prev.totalRevenue)!==0)qoq={from:prev._date,to:li._date,changePct:(num(li.totalRevenue)/num(prev.totalRevenue)-1)*100};
-  if(num(li.totalRevenue)>0)margins={periodType:incomeBasis,periodEnd:li._date,revenue:num(li.totalRevenue),grossMarginPct:num(li.grossProfit)==null||num(li.grossProfit)===0?null:num(li.grossProfit)/num(li.totalRevenue)*100,operatingMarginPct:num(li.operatingIncome)==null?null:num(li.operatingIncome)/num(li.totalRevenue)*100,netMarginPct:num(li.netIncome)==null?null:num(li.netIncome)/num(li.totalRevenue)*100};
+ if(li){
+  const periodInfo=dateValue=>{
+   const d=new Date(String(dateValue||"")+"T00:00:00Z");
+   if(!Number.isFinite(d.getTime()))return null;
+   const year=d.getUTCFullYear(),quarter=Math.floor(d.getUTCMonth()/3)+1;
+   return {year,quarter,index:year*4+(quarter-1),label:"Q"+quarter+" "+year};
+  };
+  const current=periodInfo(li._date);
+  const comparableRevenue=(row)=>num(row?.totalRevenue);
+  const roundedPct=value=>Math.round((value+Number.EPSILON)*100)/100;
+  const priorYear=current&&incomeBasis==="quarterly"?income.find(r=>{const p=periodInfo(r._date);return p&&p.year===current.year-1&&p.quarter===current.quarter;}):null;
+  if(priorYear&&comparableRevenue(priorYear)!=null&&comparableRevenue(priorYear)!==0&&comparableRevenue(li)!=null){
+   const change=(comparableRevenue(li)/comparableRevenue(priorYear)-1)*100;
+   yoy={periodType:incomeBasis,currentPeriod:li._date,priorPeriod:priorYear._date,fromLabel:periodInfo(priorYear._date)?.label||null,toLabel:current?.label||null,currentRevenue:comparableRevenue(li),priorRevenue:comparableRevenue(priorYear),changePct:roundedPct(change)};
+  }else warnings.push({code:"yoy_unavailable",message:incomeBasis==="annual"?"No hay dos ejercicios anuales comparables para calcular el crecimiento interanual.":"No existe pareja de ingresos del mismo trimestre natural del año anterior."});
+  if(incomeBasis==="quarterly"&&current){
+   const previousQuarter=income.filter(r=>{const p=periodInfo(r._date);return p&&p.index===current.index-1;}).sort((a,b)=>String(a._date).localeCompare(String(b._date))).at(-1);
+   if(previousQuarter&&comparableRevenue(previousQuarter)!=null&&comparableRevenue(previousQuarter)!==0&&comparableRevenue(li)!=null){
+    const previous=periodInfo(previousQuarter._date),change=(comparableRevenue(li)/comparableRevenue(previousQuarter)-1)*100;
+    qoq={from:previousQuarter._date,to:li._date,fromLabel:previous?.label||null,toLabel:current.label,previousRevenue:comparableRevenue(previousQuarter),currentRevenue:comparableRevenue(li),changePct:roundedPct(change)};
+   }else warnings.push({code:"qoq_unavailable_nonconsecutive_periods",message:"No se calcula el crecimiento trimestral: no hay datos de ingresos de dos trimestres naturales consecutivos y comparables."});
+  }
+  if(num(li.totalRevenue)>0)margins={periodType:incomeBasis,periodEnd:li._date,revenue:num(li.totalRevenue),grossMarginPct:num(li.grossProfit)==null||num(li.grossProfit)===0?null:roundedPct(num(li.grossProfit)/num(li.totalRevenue)*100),operatingMarginPct:num(li.operatingIncome)==null?null:roundedPct(num(li.operatingIncome)/num(li.totalRevenue)*100),netMarginPct:num(li.netIncome)==null?null:roundedPct(num(li.netIncome)/num(li.totalRevenue)*100)};
  }
  const lb=latest(balance),cash=lb?num(lb.cash??lb.cashAndCashEquivalents):null,debt=lb?num(lb.totalDebt):null;
  const cashflowPeriods=cashflow.map(r=>{const s=researchEpoch(r.startDate),e=researchEpoch(r.endDate),days=s!=null&&e!=null?(e-s)/86400:null;return{periodStart:r._start,periodEnd:r._date,durationDays:days,operatingCashFlow:num(r.totalCashFromOperatingActivities),freeCashFlow:num(r.freeCashFlow),periodType:days!=null&&days>=330&&days<=400?"annual":days!=null&&days>150&&days<330?"cumulative_or_long_period":days>=70&&days<=110?"quarter_like":days==null?"duration_not_verifiable":"non_standard_duration"};});
