@@ -7495,22 +7495,31 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             }).filter(x => x.qty > 0);
             const measured = mode === 'daily' ? positions.filter(x=>x.hasDaily) : positions.filter(x=>x.pmp>0);
             const totalGain = measured.reduce((sum,x)=>sum+(mode==='daily'?x.dailyGain:x.gain),0);
-            const base = measured.reduce((sum,x)=>sum+(mode==='daily'?x.asset.previousCloseEUR*x.qty:x.pmp*x.qty),0);
-            const totalPct = base > 0 ? totalGain / base * 100 : 0;
-            const paint = value => value > 0 ? 'text-emerald-600' : value < 0 ? 'text-rose-600' : 'text-slate-600';
-            const signed = value => (value > 0 ? '+' : '') + fmt(value);
-            document.getElementById('daily-total-label').textContent = mode==='daily' ? 'Variación total del día' : 'Ganancia / pérdida total desde la compra';
-            document.getElementById('daily-total-eur').textContent = measured.length ? signed(totalGain) : '—';
+            const base = measured.reduce((sum,x)=>sum+(mode==='daily'?Number(x.asset.previousCloseEUR)*x.qty:x.pmp*x.qty),0);
+            const totalPct = base > 0 ? totalGain / base * 100 : null;
             const totalTone = totalGain > 0 ? 'daily-kpi-positive' : totalGain < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral';
+            const signed = value => (value > 0 ? '+' : '') + fmt(value);
+            const coverage = positions.length ? Math.round(measured.length / positions.length * 100) : 0;
+            const totalLabel = mode==='daily'
+                ? (measured.length < positions.length ? `Variación del día · datos parciales (${measured.length}/${positions.length})` : 'Variación total del día')
+                : 'Ganancia / pérdida total desde la compra';
+            document.getElementById('daily-total-label').textContent = totalLabel;
+            document.getElementById('daily-total-eur').textContent = measured.length ? signed(totalGain) : '—';
             document.getElementById('daily-total-eur').className = `text-2xl font-black mt-1 ${totalTone}`;
-            document.getElementById('daily-total-pct').textContent = measured.length ? `${totalPct > 0 ? '+' : ''}${totalPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} %` : 'Sin datos de cierre anterior';
-            const pctTone = totalPct > 0 ? 'daily-kpi-positive' : totalPct < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral';
-            document.getElementById('daily-total-pct').className = `text-sm font-bold mt-1 ${pctTone}`;
-            document.getElementById('daily-assets-count').textContent = `${positions.length} posiciones`;
+            document.getElementById('daily-total-pct').textContent = measured.length
+                ? (totalPct === null ? 'Porcentaje no calculable' : `${totalPct > 0 ? '+' : ''}${totalPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} %`)
+                : (mode==='daily' ? 'Sin cierres anteriores disponibles' : 'Sin PMP disponible');
+            document.getElementById('daily-total-pct').className = `text-sm font-bold mt-1 ${totalPct === null ? 'daily-kpi-neutral' : totalPct > 0 ? 'daily-kpi-positive' : totalPct < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral'}`;
+            document.getElementById('daily-assets-count').textContent = mode==='daily'
+                ? `${measured.length}/${positions.length} con dato diario`
+                : `${positions.length} posiciones`;
             const updates = positions.map(x=>x.asset.lastPriceUpdate).filter(Boolean).sort();
-            document.getElementById('daily-last-update').textContent = updates.length ? `Última actualización: ${new Date(updates[updates.length-1]).toLocaleString('es-ES')}` : 'Sin registro de actualización de cotizaciones';
+            const updateText = updates.length ? `Última actualización de cotizaciones: ${new Date(updates[updates.length-1]).toLocaleString('es-ES')}` : 'Sin registro de actualización de cotizaciones';
+            document.getElementById('daily-last-update').textContent = mode==='daily'
+                ? `${updateText}. Cobertura de cierres anteriores: ${measured.length}/${positions.length} posiciones (${coverage}%). Los activos sin cierre no se incluyen en el total.`
+                : updateText;
             document.getElementById('daily-table-description').textContent = mode==='daily'
-                ? 'Cambio frente al cierre anterior disponible. Si no hay cierre anterior, se indica «Sin dato».'
+                ? 'Variación frente al cierre anterior guardado y convertido a euros. Los activos sin referencia aparecen como «Sin dato» y no se incluyen en el total.'
                 : 'Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.';
             const selector=document.getElementById('daily-summary-mode'); if(selector) selector.value=mode;
             const rows = document.getElementById('daily-summary-rows');
