@@ -1311,11 +1311,11 @@ function buildResearchAudit(out){
 
 /* Controles de coherencia contable y revisión determinista transversales. */
 function hasUnsupportedYoyClaim(answerText) {
- const sentences=String(answerText||"").match(/[^.!?\\n]+[.!?]?/g)||[];
- return sentences.some(sentence=>/\\b(?:yoy|interanual|interanuales)\\b/i.test(sentence)&&!/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos))/i.test(sentence));
+ const sentences=String(answerText||"").match(/[^.!?\n]+[.!?]?/g)||[];
+ return sentences.some(sentence=>/\b(?:yoy|interanual|interanuales)\b/i.test(sentence)&&!/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos))/i.test(sentence));
 }
 function removeUnsupportedYoyClaims(answerText) {
- const sentences=String(answerText||"").match(/[^.!?\\n]+[.!?]?/g)||[];
+ const sentences=String(answerText||"").match(/[^.!?\n]+[.!?]?/g)||[];
  let removed=false;
  const kept=sentences.filter(sentence=>{
   if(!/\\b(?:yoy|interanual|interanuales)\\b/i.test(sentence))return true;
@@ -1324,7 +1324,7 @@ function removeUnsupportedYoyClaims(answerText) {
   removed=true;return false;
  });
  let result=kept.join("").trim();
- if(removed){const note="No se puede calcular el crecimiento interanual de los ingresos: faltan dos periodos comparables del mismo trimestre.";result+=(result?"\\n\\n":"")+note;}
+ if(removed){const note="No se puede calcular el crecimiento interanual de los ingresos: faltan dos periodos comparables del mismo trimestre.";result+=(result?"\n\n":"")+note;}
  return {answer:result,removed};
 }
 
