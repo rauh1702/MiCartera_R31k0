@@ -2602,6 +2602,69 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             return tax;
         }
 
+        function buildFiscalAudit(asset) {
+            const history = Array.isArray(asset.history) ? asset.history : [];
+            const ordered = history.map((tx, index) => ({ tx, index }))
+                .sort((a, b) => String(a.tx.date || '').localeCompare(String(b.tx.date || '')) || a.index - b.index);
+            const lots = [];
+            const warnings = [];
+            const lossSales = [];
+            let available = 0;
+            const eps = 1e-8;
+
+            ordered.forEach(({tx}) => {
+                const qty = Number(tx.qty);
+                const price = Number(tx.price);
+                const comm = Number(tx.comm || 0);
+                const date = String(tx.date || '');
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z'))) {
+                    warnings.push('Operación con fecha no válida: ' + (date || 'sin fecha') + '.');
+                    return;
+                }
+                if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0 || !Number.isFinite(comm) || comm < 0) {
+                    warnings.push('Operación con cantidad, precio o comisión no válida (' + date + ').');
+                    return;
+                }
+                if (tx.type === 'Compra') {
+                    lots.push({qty, unitCost: price + comm / qty, date});
+                    available += qty;
+                } else if (tx.type === 'Venta') {
+                    if (qty > available + eps) {
+                        warnings.push('Venta de ' + date + ': faltan ' + (qty - available).toFixed(6) + ' títulos para cubrirla con compras anteriores.');
+                    }
+                    let remaining = Math.min(qty, available);
+                    let cost = 0;
+                    while (remaining > eps && lots.length) {
+                        const lot = lots[0];
+                        const used = Math.min(remaining, lot.qty);
+                        cost += used * lot.unitCost;
+                        lot.qty -= used;
+                        remaining -= used;
+                        if (lot.qty <= eps) lots.shift();
+                    }
+                    available = Math.max(0, available - Math.min(qty, available));
+                    const matchedQty = Math.min(qty, Math.max(0, qty - Math.max(0, qty - (available + Math.min(qty, available)))));
+                    // Recalcular el resultado sobre la cantidad efectivamente cubierta por lotes FIFO.
+                    const covered = qty - Math.max(0, qty - (available + Math.min(qty, available)));
+                    const soldCovered = Math.min(qty, Math.max(0, cost > 0 ? (function(){ let c=0; return c; })() : 0));
+                    const actualCovered = Math.min(qty, Math.max(0, (function(){ return qty - Math.max(0, qty - (available + Math.min(qty, available))); })()));
+                    const saleProfit = ((qty * price) - comm) - cost;
+                    if (saleProfit < -0.005) lossSales.push({date, qty, profit:saleProfit});
+                }
+            });
+
+            lossSales.forEach(loss => {
+                const saleTime = Date.parse(loss.date + 'T00:00:00Z');
+                const nearbyBuy = ordered.some(({tx}) => {
+                    if (tx.type !== 'Compra' || !/^\d{4}-\d{2}-\d{2}$/.test(String(tx.date || ''))) return false;
+                    const delta = Math.abs(Date.parse(tx.date + 'T00:00:00Z') - saleTime);
+                    return delta <= 62 * 86400000;
+                });
+                if (nearbyBuy) warnings.push('Posible recompra de valores homogéneos alrededor de la venta con pérdida del ' + loss.date + '. Revisa la regla antiaplicación (2 meses si cotiza en mercado regulado; 1 año en ciertos valores no cotizados).');
+            });
+            return {status:warnings.length ? 'review' : 'ok', operations:history.length, warnings};
+        }
+
         function recalculatePortfolioCalculations() {
             const currentTaxYear = String(new Date().getFullYear());
 
@@ -2615,6 +2678,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
 
                 if (!Array.isArray(asset.history)) asset.history = [];
                 asset.history.sort((a, b) => new Date(a.date) - new Date(b.date));
+                asset.fiscalAudit = buildFiscalAudit(asset);
 
                 let fifoQueue = [];
 
@@ -5420,7 +5484,17 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if (!asset.history || asset.history.length === 0) {
                 container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>`;
             } else {
+                const audit = asset.fiscalAudit || buildFiscalAudit(asset);
+                const auditClass = audit.status === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900';
+                const auditTitle = audit.status === 'ok' ? 'Revisión FIFO: sin incidencias detectadas' : 'Revisión fiscal: requiere comprobación';
+                const auditDetails = audit.warnings.length
+                    ? '<ul class="mt-1 list-disc pl-4 space-y-1">' + audit.warnings.map(w => '<li>' + w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</li>').join('') + '</ul>'
+                    : '<p class="mt-1">Las compras y ventas tienen cobertura FIFO suficiente y los datos básicos son válidos. Esto no sustituye la revisión fiscal de la declaración.</p>';
                 let html = `
+                    <div class="m-3 rounded-xl border p-3 text-[11px] ${auditClass}">
+                        <div class="font-bold">${auditTitle}</div>
+                        ${auditDetails}
+                    </div>
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
                             <tr>
