@@ -7578,6 +7578,22 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const x = strategiesData.find(s => s.id === id); if (!x || !confirm(`¿Eliminar la estrategia «${x.name}»?`)) return;
             strategiesData = strategiesData.filter(s => s.id !== id); persistStrategies(); renderStrategies(); showToast('Estrategia eliminada');
         }
+        function getStrategyLiveReference(assetName){
+            const name=String(assetName||'').trim().toLowerCase();
+            if(!name)return null;
+            const portfolio=(Array.isArray(assetsData)?assetsData:[]).find(a=>String(a.name||'').trim().toLowerCase()===name);
+            if(portfolio){
+                const price=Number(portfolio.currentPrice);
+                if(Number.isFinite(price)&&price>0)return {price,source:'Cartera',updatedAt:portfolio.lastQuoteUpdate||portfolio.quoteUpdatedAt||portfolio.lastUpdate||''};
+            }
+            const watched=(Array.isArray(watchlistData)?watchlistData:[]).find(a=>String(a.name||'').trim().toLowerCase()===name||String(a.symbol||'').trim().toLowerCase()===name);
+            if(watched){
+                const price=Number(watched.priceEUR);
+                if(Number.isFinite(price)&&price>0)return {price,source:'Seguimiento',updatedAt:watched.lastUpdate||''};
+            }
+            return null;
+        }
+
         function renderStrategies() {
             const active = strategiesData.filter(x => ['Activa','Planificada'].includes(x.status)).length;
             document.getElementById('strategy-active-count').textContent=active;
@@ -7606,6 +7622,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const due=isStrategyReviewDue(x);
                 const projectedReturnPct = Number(x.entry)>0 && Number(x.exit)>0 ? ((Number(x.exit)-Number(x.entry))/Number(x.entry))*100 : null;
                 const projectedCapitalResult = projectedReturnPct!==null && Number(x.capital)>0 ? Number(x.capital)*projectedReturnPct/100 : null;
+                const liveReference=getStrategyLiveReference(x.asset);
+                const liveGapPct=liveReference&&Number(x.entry)>0?((liveReference.price-Number(x.entry))/Number(x.entry))*100:null;
+                const liveGapLabel=liveGapPct===null?'':(liveGapPct>0?'+':'')+liveGapPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
                 return `<article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm ${due?'strategy-review-due':''}">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0 flex flex-wrap items-center gap-2">
@@ -7621,6 +7640,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                         <div class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] uppercase font-bold text-slate-500">Capital</p><p class="text-sm font-extrabold text-slate-800 mt-1">${fmt(x.capital)}</p></div>
                     </div>
                     ${projectedReturnPct!==null?`<div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl ${projectedReturnPct>=0?'bg-emerald-50':'bg-rose-50'} px-3 py-2"><span class="text-[10px] font-bold uppercase text-slate-600">Resultado teórico entrada → salida</span><strong class="text-sm font-black ${projectedReturnPct>=0?'text-emerald-700':'text-rose-700'}">${projectedReturnPct>0?'+':''}${projectedReturnPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})}%${projectedCapitalResult!==null?` · ${projectedCapitalResult>0?'+':''}${projectedCapitalResult.toLocaleString('es-ES',{style:'currency',currency:'EUR'})}`:''}</strong><span class="w-full text-[10px] text-slate-500">Estimación bruta sobre los valores definidos; no incluye comisiones, impuestos ni garantiza ejecución.</span></div>`:''}
+                    ${liveReference?`<div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2"><div><p class="text-[10px] font-bold uppercase text-cyan-800">Cotización de referencia · ${liveReference.source}</p><p class="text-sm font-black text-slate-900 mt-0.5">${liveReference.price.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:4})} €</p></div>${liveGapPct!==null?`<div class="text-right"><p class="text-[10px] font-bold uppercase text-slate-500">Distancia a entrada</p><strong class="text-sm font-black ${liveGapPct<=0?'text-emerald-700':'text-amber-700'}">${liveGapLabel}</strong></div>`:''}<p class="w-full text-[10px] text-slate-500">Referencia informativa con la última cotización guardada; no actualiza ni altera el precio del plan.</p></div>`:''}
                     <div class="strategy-detail-panel mt-4 ${expanded?'':'hidden'}" ${expanded?'':'hidden'}>
                         <p class="text-xs text-slate-500 mb-3">${escapeStrategyHtml(x.asset || 'Estrategia general')} · ${escapeStrategyHtml(x.horizon || '')}</p>
                         <div class="rounded-xl ${due?'bg-rose-50':'bg-cyan-50'} p-3 mb-3"><p class="text-[10px] font-bold uppercase ${due?'text-rose-700':'text-cyan-800'}">Fecha de revisión</p><p class="text-sm font-bold ${due?'text-rose-800':'text-cyan-950'} mt-1">${prettyDate(x.reviewDate)}${due?' · Revisión pendiente':''}</p></div>
