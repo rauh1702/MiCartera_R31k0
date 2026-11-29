@@ -1894,7 +1894,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-PREFLIGHT-EVIDENCE-FIX-2026-11-29-2" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-PREFLIGHT-TRANSFER-DIAGNOSTIC-2026-11-29-3" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -2808,7 +2808,7 @@ export default {
              x.audit?.identityResolution
            ].filter(Boolean);
            const identityValid=identityCandidates.some(identity=>
-             identity.validated===true||identity.valid===true
+             identity.validated===true||identity.valid===true||identity.isValid===true
            );
            const f=x.fundamentals||{};
            const rowKeys=["totalRevenue","revenue","netIncome","operatingIncome","cash","totalCash","totalDebt","totalAssets","totalCashFromOperatingActivities","operatingCashFlow","freeCashFlow","capitalExpenditures","capitalExpenditure","dilutedEPS","basicEPS"];
@@ -2816,9 +2816,12 @@ export default {
              Array.isArray(f[k])&&f[k].some(row=>row&&rowKeys.some(key=>hasNumericEvidence(row[key])))
            );
            // No basta con una cotización, beta u objetivo de analistas: exigimos al menos una métrica financiera.
-           const financialMetricKeys=["totalRevenue","totalCash","totalDebt","freeCashflow","operatingCashflow","ebitda","grossProfits","netIncomeToCommon","profitMargins","revenueGrowth","earningsGrowth","grossMargins","operatingMargins"];
+           const financialMetricKeys=["totalRevenue","revenue","totalCash","cash","totalDebt","ebitda","grossProfits","netIncomeToCommon","netIncome","freeCashflow","freeCashFlow","operatingCashflow","operatingCashFlow","profitMargins","revenueGrowth","earningsGrowth","grossMargins","operatingMargins","totalAssets","totalCurrentAssets","totalCurrentLiabilities"];
+           const metricKeyPattern=/(totalRevenue|^revenue$|totalCash|^cash$|totalDebt|ebitda|grossProfits|netIncome|freeCashFlow|operatingCashFlow|profitMargins|revenueGrowth|earningsGrowth|grossMargins|operatingMargins|totalAssets|totalCurrentAssets|totalCurrentLiabilities)/i;
            const hasFinancialMetrics=["financialData","keyStatistics","summaryDetail"].some(k=>
-             f[k]&&typeof f[k]==="object"&&financialMetricKeys.some(key=>hasNumericEvidence(f[k][key]))
+             f[k]&&typeof f[k]==="object"&&Object.entries(f[k]).some(([key,value])=>
+               (financialMetricKeys.includes(key)||metricKeyPattern.test(key))&&hasNumericEvidence(value)
+             )
            );
            const hasFundamentalEvidence=hasRows||hasFinancialMetrics;
            const secFacts=x.sec?.facts||{};
@@ -2830,7 +2833,9 @@ export default {
            const hasIrEvidence=(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","ixbrl_facts_extracted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d?.reviewStatus)&&((Array.isArray(d?.excerpts)&&d.excerpts.length>0)||hasNumericEvidence(d?.ixbrl?.relevantFacts))))||
              (Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.some(hasNumericEvidence));
            const hasNewsEvidence=Array.isArray(x.news)&&x.news.length>0;
-           return {identityValid,hasFundamentalEvidence,hasFinancialMetrics,hasRows,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
+           const identityDiagnostic=identityCandidates.map(identity=>({keys:Object.keys(identity).slice(0,12),validated:identity.validated===true,valid:identity.valid===true,isValid:identity.isValid===true}));
+           const financialDiagnostic=Object.fromEntries(["financialData","keyStatistics","summaryDetail"].map(k=>[k,{present:Boolean(f[k]&&typeof f[k]==="object"),keys:f[k]&&typeof f[k]==="object"?Object.keys(f[k]).slice(0,24):[],numericMetricKeys:f[k]&&typeof f[k]==="object"?Object.entries(f[k]).filter(([key,value])=>metricKeyPattern.test(key)&&hasNumericEvidence(value)).map(([key])=>key).slice(0,16):[]} ]));
+           return {symbol:x.symbol||null,identityValid,identityCandidates:identityDiagnostic,hasFundamentalEvidence,hasFinancialMetrics,hasRows,financialDiagnostic,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
          });
          const unverifiedResearch=research.filter((x,i)=>!evidenceStatus[i].identityValid||!evidenceStatus[i].hasUsableEvidence||(fundamentalIntent&&!evidenceStatus[i].hasFundamentalEvidence&&!evidenceStatus[i].hasSecEvidence&&!evidenceStatus[i].hasIrEvidence));
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
