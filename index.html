@@ -1888,13 +1888,27 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         <input type="number" step="any" min="0.0001" id="tx-qty" required placeholder="Ej: 10" class="w-full text-sm p-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
                     </div>
                     <div>
-                        <label class="text-xs font-semibold text-slate-700 block mb-1">Precio Unit (€)</label>
+                        <label id="tx-price-label" class="text-xs font-semibold text-slate-700 block mb-1">Precio Unit (EUR)</label>
                         <input type="number" step="any" min="0.0001" id="tx-price" required placeholder="Ej: 4.50" class="w-full text-sm p-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
                     </div>
                     <div>
                         <label class="text-xs font-semibold text-slate-700 block mb-1">Comisión (€)</label>
                         <input type="number" step="any" min="0" id="tx-comm" value="1.00" class="w-full text-sm p-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
                     </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3">
+                    <div>
+                        <label class="text-xs font-semibold text-slate-700 block mb-1">Divisa del precio</label>
+                        <select id="tx-currency" onchange="updateTransactionCurrencyUI()" class="w-full text-sm p-2.5 rounded-xl border border-slate-300 bg-white">
+                            <option value="EUR">EUR (€)</option><option value="USD">USD ($)</option><option value="GBP">GBP (£)</option><option value="SEK">SEK (kr)</option><option value="CHF">CHF</option><option value="CAD">CAD</option><option value="JPY">JPY (¥)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold text-slate-700 block mb-1">Cambio a EUR</label>
+                        <input type="number" step="any" min="0.00000001" id="tx-fx" value="1" required class="w-full text-sm p-2.5 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <p id="tx-fx-help" class="col-span-2 text-[10px] text-slate-500">EUR por cada unidad de la divisa. En EUR, el cambio es 1. La comisión se sigue registrando en euros.</p>
                 </div>
 
                 <div class="pt-3 border-t border-slate-200 flex gap-3 sticky bottom-0 bg-white pb-1">
@@ -4936,6 +4950,21 @@ function showWatchlistView(){ document.getElementById('portfolio-health-view')?.
         let editingTransactionIndex = null;
         let editingTransactionAssetName = null;
 
+        function updateTransactionCurrencyUI() {
+            const currency = document.getElementById('tx-currency')?.value || 'EUR';
+            const priceLabel = document.getElementById('tx-price-label');
+            const fxInput = document.getElementById('tx-fx');
+            const fxHelp = document.getElementById('tx-fx-help');
+            if (priceLabel) priceLabel.textContent = 'Precio Unit (' + currency + ')';
+            if (currency === 'EUR') {
+                if (fxInput) { fxInput.value = '1'; fxInput.readOnly = true; }
+                if (fxHelp) fxHelp.textContent = 'Divisa EUR: el precio ya está expresado en euros. La comisión se registra en euros.';
+            } else {
+                if (fxInput) fxInput.readOnly = false;
+                if (fxHelp) fxHelp.textContent = 'Introduce EUR por cada unidad de ' + currency + ' según el cambio aplicado en la operación. No se consulta ni inventa un cambio histórico. La comisión se registra en euros.';
+            }
+        }
+
         function openTransactionModal(preselectedAssetName = '') {
             editingTransactionIndex = null;
             editingTransactionAssetName = null;
@@ -4953,6 +4982,9 @@ function showWatchlistView(){ document.getElementById('portfolio-health-view')?.
                 if (asset.name === preselectedAssetName) opt.selected = true;
                 select.appendChild(opt);
             });
+            document.getElementById('tx-currency').value = 'EUR';
+            document.getElementById('tx-fx').value = '1';
+            updateTransactionCurrencyUI();
             document.querySelector('#transactionModal h3').innerHTML = '<i class="fa-solid fa-cart-plus text-emerald-400"></i> Registrar Operación';
             document.querySelector('#transactionModal button[type="submit"]').textContent = 'Guardar Operación';
             document.getElementById('transactionModal').classList.remove('hidden');
@@ -4975,8 +5007,11 @@ function showWatchlistView(){ document.getElementById('portfolio-health-view')?.
             document.getElementById('tx-type').value = tx.type;
             document.getElementById('tx-date').value = tx.date;
             document.getElementById('tx-qty').value = tx.qty;
-            document.getElementById('tx-price').value = tx.price;
+            document.getElementById('tx-price').value = tx.rawPrice ?? tx.price;
             document.getElementById('tx-comm').value = tx.comm ?? 0;
+            document.getElementById('tx-currency').value = tx.currency || 'EUR';
+            document.getElementById('tx-fx').value = tx.fxToEUR ?? 1;
+            updateTransactionCurrencyUI();
             document.querySelector('#transactionModal h3').innerHTML = '<i class="fa-solid fa-pen-to-square text-cyan-300"></i> Modificar Operación';
             document.querySelector('#transactionModal button[type="submit"]').textContent = 'Guardar cambios';
             document.getElementById('transactionModal').classList.remove('hidden');
@@ -4997,20 +5032,21 @@ function showWatchlistView(){ document.getElementById('portfolio-health-view')?.
             const type = document.getElementById('tx-type').value;
             const date = document.getElementById('tx-date').value;
             const qty = parseFloat(document.getElementById('tx-qty').value);
-            const price = parseFloat(document.getElementById('tx-price').value);
+            const rawPrice = parseFloat(document.getElementById('tx-price').value);
             const comm = parseFloat(document.getElementById('tx-comm').value) || 0;
+            const currency = document.getElementById('tx-currency').value || 'EUR';
+            const fxToEUR = currency === 'EUR' ? 1 : parseFloat(document.getElementById('tx-fx').value);
             const asset = assetsData.find(a => a.name === assetName);
             if (!asset) return;
-            if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0 || !Number.isFinite(comm) || comm < 0 || !['Compra','Venta'].includes(type)) {
-                alert('Revisa la fecha, tipo de operación, cantidad, precio y comisión.');
+            const price = rawPrice * fxToEUR;
+            if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(rawPrice) || rawPrice <= 0 || !Number.isFinite(fxToEUR) || fxToEUR <= 0 || !Number.isFinite(price) || price <= 0 || !Number.isFinite(comm) || comm < 0 || !['Compra','Venta'].includes(type)) {
+                alert('Revisa la fecha, tipo, cantidad, precio, cambio a EUR y comisión.');
                 return;
             }
-            // Validamos todo el historial en orden cronológico antes de guardar.
-            // Evita que una venta antigua consuma acciones compradas posteriormente.
-            const candidate = { date, type, qty, price, comm };
+            // FIFO y fiscalidad siguen trabajando en EUR; se conserva el importe original.
+            const candidate = { date, type, qty, price, comm, rawPrice, currency, fxToEUR, fxRateDate: date, fxRateSource: currency === 'EUR' ? 'EUR (sin conversión)' : 'Introducido manualmente según operación' };
             const history = asset.history || [];
-            const revisedHistory = history.map((tx, i) => ({ tx: i === editingTransactionIndex ? candidate : tx, i }))
-                .filter(entry => editingTransactionIndex === null || entry.i !== editingTransactionIndex);
+            const revisedHistory = history.map((tx, i) => ({ tx: i === editingTransactionIndex ? candidate : tx, i })).filter(entry => editingTransactionIndex === null || entry.i !== editingTransactionIndex);
             if (editingTransactionIndex === null) revisedHistory.push({ tx: candidate, i: history.length });
             revisedHistory.sort((a,b) => String(a.tx.date || '').localeCompare(String(b.tx.date || '')) || a.i - b.i);
             let runningShares = 0;
@@ -5032,26 +5068,19 @@ function showWatchlistView(){ document.getElementById('portfolio-health-view')?.
             }
             if (editingTransactionIndex !== null) {
                 asset.history[editingTransactionIndex] = candidate;
-                savePortfolioData();
-                recalculatePortfolioCalculations();
-                savePerformanceSnapshot(false);
+                savePortfolioData(); recalculatePortfolioCalculations(); savePerformanceSnapshot(false);
                 const assetNameForToast = asset.name;
-                closeTransactionModal();
-                renderDashboard();
+                closeTransactionModal(); renderDashboard();
                 if (currentActiveAsset && currentActiveAsset.name === assetNameForToast) openModal(assetNameForToast);
                 showToast(`Operación de ${assetNameForToast} modificada correctamente`);
                 return;
             }
             asset.history.push(candidate);
-            savePortfolioData();
-            recalculatePortfolioCalculations();
-            savePerformanceSnapshot(false);
-            closeTransactionModal();
-            renderDashboard();
+            savePortfolioData(); recalculatePortfolioCalculations(); savePerformanceSnapshot(false);
+            closeTransactionModal(); renderDashboard();
             if (currentActiveAsset && currentActiveAsset.name === assetName) openModal(assetName);
             showToast(`Operación de ${type} registrada en ${assetName}`);
         }
-
         function openNewAssetModal() {
             renderTaxonomySelects();
             document.getElementById('na-search').value = '';
