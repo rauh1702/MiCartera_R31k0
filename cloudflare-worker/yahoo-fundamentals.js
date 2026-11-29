@@ -3327,4 +3327,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-DETERMINISTIC-FINANCIAL-FACTS-2026-11-29-v1
+// MiCartera R31k0 Worker build: WARREN-NULL-FINANCIAL-VALUES-FIX-2026-11-29-v1
