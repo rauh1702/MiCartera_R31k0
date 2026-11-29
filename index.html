@@ -4238,8 +4238,24 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 item.changePct=changePct;
                 item.lastUpdate=new Date().toISOString();if(previous>0){checkPercentageMovementAlert(item,previous,price,'seguimiento');const buy=Number(item.targetBuyPrice)||0,sell=Number(item.targetSellPrice)||0;if(buy>0){if(price>buy)item.targetBuyAlerted=false;else if(previous>buy&&price<=buy&&!item.targetBuyAlerted){item.targetBuyAlerted=true;sendWatchTargetAlert(item,'buy',buy,price);}}if(sell>0){if(price<sell)item.targetSellAlerted=false;else if(previous<sell&&price>=sell&&!item.targetSellAlerted){item.targetSellAlerted=true;sendWatchTargetAlert(item,'sell',sell,price);}}}}catch(e){item.error=e.message||'Cotización no disponible';}}
         function sendWatchTargetAlert(item,kind,target,price){const msg=item.name+(kind==='buy'?' ha bajado hasta ':' ha subido hasta ')+price.toLocaleString('es-ES',{maximumFractionDigits:4})+' €. Objetivo: '+target.toLocaleString('es-ES',{maximumFractionDigits:4})+' €.';recordPriceAlert(item,kind,target,price,'seguimiento');showToast(msg);if('Notification'in window&&Notification.permission==='granted'){try{new Notification('MiCartera R31k0 · Objetivo alcanzado',{body:msg,tag:'watch-target-'+kind+'-'+item.symbol});}catch(e){console.warn(e);}}}
-        function targetDistanceText(price,target){if(!(Number(price)>0)||!(Number(target)>0))return '—';const d=Number(target)-Number(price),p=d/Number(price)*100;return `${d>=0?'+':''}${d.toLocaleString('es-ES',{maximumFractionDigits:4})} € (${p>=0?'+':''}${p.toFixed(2)}%)`;}
-        function renderWatchTargetStatus(item){const box=document.getElementById('watch-target-status');if(!box||!item)return;const p=Number(item.priceEUR)||0;box.innerHTML=[['Compra',item.targetBuyPrice],['Venta',item.targetSellPrice]].map(([n,t])=>`<p>${n}: ${Number(t)>0?Number(t).toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'sin objetivo'} · Actual: ${p>0?p.toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—'} · Distancia: ${targetDistanceText(p,t)}</p>`).join('');}
+        function targetDistanceText(price,target){if(!(Number(price)>0)||!(Number(target)>0))return '—';const d=Number(target)-Number(price),p=d/Number(price)*100;return (d>=0?'+':'')+d.toLocaleString('es-ES',{maximumFractionDigits:4})+' € ('+(p>=0?'+':'')+p.toFixed(2)+'%)';}
+        function buildPercentageAlertStatus(item,price){
+            const reference=Number(item.targetPctReferencePrice)||0,up=Number(item.targetUpPct)||0,down=Number(item.targetDownPct)||0;
+            if(!(up>0)&&!(down>0))return '';
+            if(!(reference>0))return '<p class="mt-1 text-[11px] text-amber-700">Alertas porcentuales pendientes de referencia: se fijará con la primera cotización válida.</p>';
+            const change=Number(price)>0?((Number(price)/reference)-1)*100:null;
+            const fmt=n=>(n>0?'+':'')+n.toFixed(2)+' %';
+            const lines=[];
+            if(up>0){const remaining=change===null?null:up-change;lines.push('<p>Subida +'+up.toFixed(2)+' % · '+(change===null?'Referencia '+reference.toFixed(4)+' €':remaining<=0?'Umbral alcanzado':'Faltan '+remaining.toFixed(2)+' puntos')+(item.targetUpPctAlerted?' · aviso enviado':'')+'</p>');}
+            if(down>0){const remaining=change===null?null:change+down;lines.push('<p>Bajada −'+down.toFixed(2)+' % · '+(change===null?'Referencia '+reference.toFixed(4)+' €':remaining<=0?'Umbral alcanzado':'Faltan '+remaining.toFixed(2)+' puntos')+(item.targetDownPctAlerted?' · aviso enviado':'')+'</p>');}
+            return '<div class="mt-2 border-t border-current/10 pt-2 text-[11px]"><p>Variación desde referencia ('+reference.toFixed(4)+' €): '+(change===null?'sin cotización':fmt(change))+'</p>'+lines.join('')+'</div>';
+        }
+        function renderWatchTargetStatus(item){
+            const box=document.getElementById('watch-target-status');if(!box||!item)return;
+            const p=Number(item.priceEUR)||0;
+            box.innerHTML=[['Compra',item.targetBuyPrice],['Venta',item.targetSellPrice]].map(([n,t])=>'<p>'+n+': '+(Number(t)>0?Number(t).toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'sin objetivo')+' · Actual: '+(p>0?p.toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—')+' · Distancia: '+targetDistanceText(p,t)+'</p>').join('')+buildPercentageAlertStatus(item,p);
+        }
+
         function saveWatchTargets(){const item=watchlistData[watchDetailIndex];if(!item)return;const read=id=>{const s=document.getElementById(id).value.trim();if(!s)return null;const n=Number(s);return Number.isFinite(n)&&n>0?n:NaN;};const buy=read('watch-target-buy'),sell=read('watch-target-sell'),up=read('watch-target-up-pct'),down=read('watch-target-down-pct');if(Number.isNaN(buy)||Number.isNaN(sell)||Number.isNaN(up)||Number.isNaN(down)||(down!==null&&down>=100)){showToast('Revisa los objetivos y porcentajes: subida hasta 500 % y bajada inferior al 100 %.');return;}if(buy!==item.targetBuyPrice)item.targetBuyAlerted=false;if(sell!==item.targetSellPrice)item.targetSellAlerted=false;if(up!==item.targetUpPct||down!==item.targetDownPct){item.targetPctReferencePrice=Number(item.priceEUR)||null;item.targetUpPctAlerted=false;item.targetDownPctAlerted=false;}item.targetBuyPrice=buy;item.targetSellPrice=sell;item.targetUpPct=up;item.targetDownPct=down;persistWatchlist();renderWatchTargetStatus(item);renderWatchlist();showToast('Objetivos de '+item.name+' guardados');}
         async function refreshWatchlist(){
             if(!watchlistData.length){renderWatchlist();return;}
@@ -5534,7 +5550,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const buy = Number(asset.targetBuyPrice) > 0 ? Number(asset.targetBuyPrice).toLocaleString('es-ES', { maximumFractionDigits: 4 }) + ' €' : 'desactivado';
             const sell = Number(asset.targetSellPrice) > 0 ? Number(asset.targetSellPrice).toLocaleString('es-ES', { maximumFractionDigits: 4 }) + ' €' : 'desactivado';
             status.textContent = 'Compra: ' + buy + ' · Venta: ' + sell + '. El aviso se registra al cruzar el objetivo.';
-            const box=document.getElementById('asset-target-distance'),p=Number(asset.currentPrice)||0;if(box)box.innerHTML=[['Compra',asset.targetBuyPrice],['Venta',asset.targetSellPrice]].map(([n,t])=>`<div class="rounded-lg border border-amber-200 bg-white/80 p-2"><p class="text-[10px] font-bold uppercase text-slate-500">${n}</p><p class="text-xs font-bold text-slate-800">Actual ${p>0?p.toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—'} · Objetivo ${Number(t)>0?Number(t).toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—'}</p><p class="text-xs font-extrabold text-amber-800">Distancia ${targetDistanceText(p,t)}</p></div>`).join('');
+            const box=document.getElementById('asset-target-distance'),p=Number(asset.currentPrice)||0;
+            if(box){
+                box.innerHTML=[['Compra',asset.targetBuyPrice],['Venta',asset.targetSellPrice]].map(([n,t])=>'<div class="rounded-lg border border-amber-200 bg-white/80 p-2"><p class="text-[10px] font-bold uppercase text-slate-500">'+n+'</p><p class="text-xs font-bold text-slate-800">Actual '+(p>0?p.toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—')+' · Objetivo '+(Number(t)>0?Number(t).toLocaleString('es-ES',{maximumFractionDigits:4})+' €':'—')+'</p><p class="text-xs font-extrabold text-amber-800">Distancia '+targetDistanceText(p,t)+'</p></div>').join('')+buildPercentageAlertStatus(asset,p);
+            }
         }
 
         function saveAssetTargets() {
@@ -5619,11 +5638,14 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
 
         function checkPercentageMovementAlert(item,previous,price,source){
-            const reference=Number(item.targetPctReferencePrice)||previous;if(!(reference>0)||!(price>0))return;
+            let reference=Number(item.targetPctReferencePrice)||0;
+            if(!(reference>0)&&Number(previous)>0){reference=Number(previous);item.targetPctReferencePrice=reference;}
+            if(!(reference>0)||!(price>0))return;
             const up=Number(item.targetUpPct)||0,down=Number(item.targetDownPct)||0,change=(price/reference-1)*100;
             if(up>0){if(change<up)item.targetUpPctAlerted=false;else if(!item.targetUpPctAlerted){item.targetUpPctAlerted=true;sendPercentageMovementAlert(item,'up_pct',up,change,price,source);}}
             if(down>0){if(change>-down)item.targetDownPctAlerted=false;else if(!item.targetDownPctAlerted){item.targetDownPctAlerted=true;sendPercentageMovementAlert(item,'down_pct',down,change,price,source);}}
         }
+
         function sendPercentageMovementAlert(item,kind,threshold,change,price,source){
             const label=kind==='up_pct'?'subida':'caída',reference=Number(item.targetPctReferencePrice)||0;
             const msg=(item.name||item.symbol)+' · '+label+' del '+Math.abs(change).toFixed(2)+' % desde '+reference.toLocaleString('es-ES',{maximumFractionDigits:4})+' €. Precio: '+price.toLocaleString('es-ES',{maximumFractionDigits:4})+' €. Umbral: '+threshold+' %.';
