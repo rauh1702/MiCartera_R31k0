@@ -5486,66 +5486,57 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             showToast(`Color de ${currentActiveAsset.name} actualizado`);
         }
 
-        function renderModalHistoryTable(asset) {
-            const container = document.getElementById('historyTableContainer');
+        function buildOperationsIntegrityAudit(asset) {
             const history = Array.isArray(asset.history) ? asset.history : [];
-            const audit = asset.fiscalAudit || buildFiscalAudit(asset);
-            const hasHistory = history.length > 0;
-            const auditClass = !hasHistory
-                ? 'border-slate-200 bg-slate-50 text-slate-700'
-                : audit.status === 'ok'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-amber-200 bg-amber-50 text-amber-900';
-            const auditTitle = !hasHistory
-                ? 'Revisión FIFO: pendiente de operaciones'
-                : audit.status === 'ok'
-                    ? 'Revisión FIFO: sin incidencias detectadas'
-                    : 'Revisión fiscal: requiere comprobación';
-            const auditDetails = !hasHistory
-                ? '<p class="mt-1">Cuando registres compras o ventas, MiCartera comprobará la cobertura FIFO y señalará posibles incidencias.</p>'
-                : audit.warnings.length
-                    ? '<ul class="mt-1 list-disc pl-4 space-y-1">' + audit.warnings.map(w => '<li>' + w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</li>').join('') + '</ul>'
-                    : '<p class="mt-1">Las compras y ventas tienen cobertura FIFO suficiente y los datos básicos son válidos. Esto no sustituye la revisión fiscal de la declaración.</p>';
-            let html = `
-                <div class="m-3 rounded-xl border p-3 text-[11px] ${auditClass}">
-                    <div class="font-bold">${auditTitle}</div>
-                    ${auditDetails}
-                </div>`;
-            if (!hasHistory) {
-                html += '<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>';
-            } else {
-                html += `
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
-                            <tr>
-                                <th class="p-2.5">Fecha</th>
-                                <th class="p-2.5">Tipo</th>
-                                <th class="p-2.5 text-right">Cantidad</th>
-                                <th class="p-2.5 text-right">Precio Unit. (€)</th>
-                                <th class="p-2.5 text-right">Comisión (€)</th>
-                                <th class="p-2.5 text-center">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">`;
-                history.forEach((h, index) => {
-                    html += `
-                        <tr>
-                            <td class="p-2.5 text-slate-500 font-medium">${h.date}</td>
-                            <td class="p-2.5">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${h.type === 'Compra' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${h.type}</span>
-                            </td>
-                            <td class="p-2.5 text-right font-medium">${h.qty}</td>
-                            <td class="p-2.5 text-right font-medium">${parseFloat(h.price).toFixed(2)} €</td>
-                            <td class="p-2.5 text-right text-slate-400">${parseFloat(h.comm).toFixed(2)} €</td>
-                            <td class="p-2.5 text-center">
-                                <button onclick="openEditTransaction(${index})" class="text-cyan-500 hover:text-cyan-700 p-1" title="Modificar Operación"><i class="fa-solid fa-pen-to-square"></i></button>
-                                <button onclick="deleteTransaction(${index})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar Operación"><i class="fa-solid fa-trash-can"></i></button>
-                            </td>
-                        </tr>`;
-                });
-                html += '</tbody></table>';
+            const warnings = [], seen = new Map();
+            const ordered = history.map((tx,index)=>({tx,index})).sort((a,b)=>String(a.tx?.date||'').localeCompare(String(b.tx?.date||''))||a.index-b.index);
+            let runningShares=0, invalidCount=0, duplicateCount=0, oversellCount=0;
+            const eps=1e-8;
+            ordered.forEach(({tx,index})=>{
+                if(!tx||typeof tx!=='object'){invalidCount++;warnings.push('Registro #'+(index+1)+': operación vacía o con formato incorrecto.');return;}
+                const date=String(tx.date||''), qty=Number(tx.qty), price=Number(tx.price);
+                const comm=tx.comm===undefined||tx.comm===null||tx.comm===''?0:Number(tx.comm);
+                const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'));
+                const validType=tx.type==='Compra'||tx.type==='Venta', validQty=Number.isFinite(qty)&&qty>0;
+                const validPrice=Number.isFinite(price)&&price>0, validComm=Number.isFinite(comm)&&comm>=0;
+                if(!validDate||!validType||!validQty||!validPrice||!validComm){
+                    invalidCount++;const problems=[];
+                    if(!validDate)problems.push('fecha');if(!validType)problems.push('tipo');if(!validQty)problems.push('cantidad');if(!validPrice)problems.push('precio');if(!validComm)problems.push('comisión');
+                    warnings.push('Operación #'+(index+1)+' ('+(date||'sin fecha')+'): revisa '+problems.join(', ')+'.');return;
+                }
+                const signature=[date,tx.type,qty,price,comm].join('|');
+                if(seen.has(signature)){duplicateCount++;warnings.push('Posible operación duplicada: '+tx.type.toLowerCase()+' de '+qty+' títulos el '+date+' al precio de '+price+' €. Comprueba si son dos órdenes reales.');}
+                else seen.set(signature,index);
+                if(tx.type==='Compra')runningShares+=qty;
+                else if(qty>runningShares+eps){oversellCount++;warnings.push('Venta del '+date+': '+qty+' títulos, pero solo había '+runningShares.toFixed(6)+' disponibles según las compras anteriores.');runningShares=Math.max(0,runningShares-qty);}
+                else runningShares-=qty;
+            });
+            const storedShares=Number(asset.shares);
+            const sharesMismatch=history.length>0&&Number.isFinite(storedShares)&&Math.abs(storedShares-runningShares)>1e-5;
+            if(sharesMismatch)warnings.push('Diferencia entre el saldo guardado ('+storedShares.toFixed(6)+') y el saldo reconstruido desde el historial ('+runningShares.toFixed(6)+').');
+            return {status:warnings.length?'review':'ok',operations:history.length,invalidCount,duplicateCount,oversellCount,reconstructedShares:runningShares,storedShares:Number.isFinite(storedShares)?storedShares:null,sharesMismatch,warnings};
+        }
+
+        function renderModalHistoryTable(asset) {
+            const container=document.getElementById('historyTableContainer');
+            const history=Array.isArray(asset.history)?asset.history:[];
+            const audit=asset.fiscalAudit||buildFiscalAudit(asset);
+            const integrity=buildOperationsIntegrityAudit(asset);
+            const hasHistory=history.length>0;
+            const auditClass=!hasHistory?'border-slate-200 bg-slate-50 text-slate-700':audit.status==='ok'?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
+            const auditTitle=!hasHistory?'Revisión FIFO: pendiente de operaciones':audit.status==='ok'?'Revisión FIFO: sin incidencias detectadas':'Revisión fiscal: requiere comprobación';
+            const auditDetails=!hasHistory?'<p class="mt-1">Cuando registres compras o ventas, MiCartera comprobará la cobertura FIFO y señalará posibles incidencias.</p>':audit.warnings.length?'<ul class="mt-1 list-disc pl-4 space-y-1">'+audit.warnings.map(w=>'<li>'+w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</li>').join('')+'</ul>':'<p class="mt-1">Las compras y ventas tienen cobertura FIFO suficiente y los datos básicos son válidos. Esto no sustituye la revisión fiscal de la declaración.</p>';
+            const integrityClass=integrity.status==='ok'?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
+            const integrityTitle=integrity.status==='ok'?'Integridad de operaciones: correcta':'Integridad de operaciones: revisar avisos';
+            const integrityDetails=!hasHistory?'<p class="mt-1">Todavía no hay operaciones que comprobar.</p>':'<p class="mt-1">Operaciones: '+integrity.operations+' · Saldo reconstruido: '+integrity.reconstructedShares.toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos · Posibles duplicados: '+integrity.duplicateCount+' · Datos inválidos: '+integrity.invalidCount+'</p>'+(integrity.warnings.length?'<ul class="mt-1 list-disc pl-4 space-y-1">'+integrity.warnings.map(w=>'<li>'+w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</li>').join('')+'</ul>':'<p class="mt-1">No se han detectado duplicados exactos, datos incompletos ni ventas superiores al saldo reconstruido.</p>');
+            let html='<div class="m-3 rounded-xl border p-3 text-[11px] '+auditClass+'"><div class="font-bold">'+auditTitle+'</div>'+auditDetails+'</div><div class="mx-3 mb-3 rounded-xl border p-3 text-[11px] '+integrityClass+'"><div class="font-bold">'+integrityTitle+'</div>'+integrityDetails+'</div>';
+            if(!hasHistory)html+='<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>';
+            else{
+                html+='<table class="w-full text-left text-xs"><thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="p-2.5">Fecha</th><th class="p-2.5">Tipo</th><th class="p-2.5 text-right">Cantidad</th><th class="p-2.5 text-right">Precio Unit. (€)</th><th class="p-2.5 text-right">Comisión (€)</th><th class="p-2.5 text-center">Acción</th></tr></thead><tbody class="divide-y divide-slate-100">';
+                history.forEach((h,index)=>{html+='<tr><td class="p-2.5 text-slate-500 font-medium">'+h.date+'</td><td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold '+(h.type==='Compra'?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700')+'">'+h.type+'</span></td><td class="p-2.5 text-right font-medium">'+h.qty+'</td><td class="p-2.5 text-right font-medium">'+parseFloat(h.price).toFixed(2)+' €</td><td class="p-2.5 text-right text-slate-400">'+parseFloat(h.comm).toFixed(2)+' €</td><td class="p-2.5 text-center"><button onclick="openEditTransaction('+index+')" class="text-cyan-500 hover:text-cyan-700 p-1" title="Modificar Operación"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="deleteTransaction('+index+')" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar Operación"><i class="fa-solid fa-trash-can"></i></button></td></tr>';});
+                html+='</tbody></table>';
             }
-            container.innerHTML = html;
+            container.innerHTML=html;
         }
 
         function deleteTransaction(index) {
