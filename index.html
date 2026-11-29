@@ -1751,6 +1751,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     </div>
                 </div>
 
+                <div id="operationsIntegrityContainer"></div>
+
                 <!-- Objetivos y alertas de precio -->
                 <div class="bg-amber-50/70 border border-amber-200 p-4 rounded-xl space-y-3">
                     <div class="flex items-center justify-between gap-2">
@@ -5342,6 +5344,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('sim-qty').value = '';
             document.getElementById('sim-price').value = '';
 
+            renderOperationsIntegrityPanel(asset);
             renderModalHistoryTable(asset);
 
             document.getElementById('detailModal').classList.remove('hidden');
@@ -5517,19 +5520,31 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             return {status:warnings.length?'review':'ok',operations:history.length,invalidCount,duplicateCount,oversellCount,reconstructedShares:runningShares,storedShares:Number.isFinite(storedShares)?storedShares:null,sharesMismatch,warnings};
         }
 
+        function renderOperationsIntegrityPanel(asset) {
+            const container = document.getElementById('operationsIntegrityContainer');
+            if (!container) return;
+            const result = buildOperationsIntegrityAudit(asset);
+            const ok = result.status === 'ok';
+            const boxClass = ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900';
+            const title = ok ? 'Integridad de operaciones: correcta' : 'Integridad de operaciones: revisar avisos';
+            const details = !result.operations
+                ? 'Todavía no hay operaciones que comprobar.'
+                : 'Operaciones: ' + result.operations + ' · Saldo reconstruido: ' + result.reconstructedShares.toLocaleString('es-ES',{maximumFractionDigits:6}) + ' títulos · Posibles duplicados: ' + result.duplicateCount + ' · Datos inválidos: ' + result.invalidCount;
+            const warnings = result.warnings.length
+                ? '<ul class="mt-2 list-disc pl-4 space-y-1">' + result.warnings.map(w => '<li>' + w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</li>').join('') + '</ul>'
+                : '<p class="mt-1">No se han detectado duplicados exactos, datos incompletos ni ventas superiores al saldo reconstruido.</p>';
+            container.innerHTML = '<div class="rounded-xl border p-3 text-[11px] ' + boxClass + '"><div class="font-bold text-xs">' + title + '</div><p class="mt-1">' + details + '</p>' + warnings + '</div>';
+        }
+
         function renderModalHistoryTable(asset) {
             const container=document.getElementById('historyTableContainer');
             const history=Array.isArray(asset.history)?asset.history:[];
             const audit=asset.fiscalAudit||buildFiscalAudit(asset);
-            const integrity=buildOperationsIntegrityAudit(asset);
             const hasHistory=history.length>0;
             const auditClass=!hasHistory?'border-slate-200 bg-slate-50 text-slate-700':audit.status==='ok'?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
             const auditTitle=!hasHistory?'Revisión FIFO: pendiente de operaciones':audit.status==='ok'?'Revisión FIFO: sin incidencias detectadas':'Revisión fiscal: requiere comprobación';
             const auditDetails=!hasHistory?'<p class="mt-1">Cuando registres compras o ventas, MiCartera comprobará la cobertura FIFO y señalará posibles incidencias.</p>':audit.warnings.length?'<ul class="mt-1 list-disc pl-4 space-y-1">'+audit.warnings.map(w=>'<li>'+w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</li>').join('')+'</ul>':'<p class="mt-1">Las compras y ventas tienen cobertura FIFO suficiente y los datos básicos son válidos. Esto no sustituye la revisión fiscal de la declaración.</p>';
-            const integrityClass=integrity.status==='ok'?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
-            const integrityTitle=integrity.status==='ok'?'Integridad de operaciones: correcta':'Integridad de operaciones: revisar avisos';
-            const integrityDetails=!hasHistory?'<p class="mt-1">Todavía no hay operaciones que comprobar.</p>':'<p class="mt-1">Operaciones: '+integrity.operations+' · Saldo reconstruido: '+integrity.reconstructedShares.toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos · Posibles duplicados: '+integrity.duplicateCount+' · Datos inválidos: '+integrity.invalidCount+'</p>'+(integrity.warnings.length?'<ul class="mt-1 list-disc pl-4 space-y-1">'+integrity.warnings.map(w=>'<li>'+w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</li>').join('')+'</ul>':'<p class="mt-1">No se han detectado duplicados exactos, datos incompletos ni ventas superiores al saldo reconstruido.</p>');
-            let html='<div class="m-3 rounded-xl border p-3 text-[11px] '+auditClass+'"><div class="font-bold">'+auditTitle+'</div>'+auditDetails+'</div><div class="mx-3 mb-3 rounded-xl border p-3 text-[11px] '+integrityClass+'"><div class="font-bold">'+integrityTitle+'</div>'+integrityDetails+'</div>';
+            let html='<div class="m-3 rounded-xl border p-3 text-[11px] '+auditClass+'"><div class="font-bold">'+auditTitle+'</div>'+auditDetails+'</div>';
             if(!hasHistory)html+='<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>';
             else{
                 html+='<table class="w-full text-left text-xs"><thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="p-2.5">Fecha</th><th class="p-2.5">Tipo</th><th class="p-2.5 text-right">Cantidad</th><th class="p-2.5 text-right">Precio Unit. (€)</th><th class="p-2.5 text-right">Comisión (€)</th><th class="p-2.5 text-center">Acción</th></tr></thead><tbody class="divide-y divide-slate-100">';
