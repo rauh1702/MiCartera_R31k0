@@ -1514,7 +1514,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 <div><p class="text-xs font-bold uppercase tracking-[.18em] text-cyan-400">Mercado · Activos vigilados</p><h2 class="text-2xl sm:text-3xl font-black text-white mt-1">Seguimiento de mercado</h2><p class="text-sm text-slate-300 mt-1">Activos que vigilas sin incorporarlos a tus posiciones ni al capital invertido.</p></div>
                 <div class="flex gap-2"><button onclick="refreshWatchlist()" class="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate mr-2"></i>Actualizar</button><button onclick="showDashboardView()" class="rounded-xl border border-slate-500 bg-slate-800 px-4 py-2.5 text-sm font-bold text-white"><i class="fa-solid fa-arrow-left mr-2"></i>Volver</button></div>
             </div>
-            <div id="watchlist-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div><section class="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-extrabold text-white"><i class="fa-solid fa-bell text-amber-300 mr-2"></i>Histórico de alertas de precio</h3><button onclick="clearPriceAlertHistory()" class="text-xs font-bold text-rose-300">Borrar histórico</button></div><div id="price-alert-history"><p class="text-sm text-slate-400">Todavía no se ha activado ninguna alerta.</p></div></section>
+            <div class="flex flex-col sm:flex-row gap-2"><input id="watchlist-search" type="search" oninput="renderWatchlist()" placeholder="Buscar activo por nombre o símbolo…" aria-label="Buscar activo en seguimiento" class="min-w-0 flex-1 rounded-xl border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white placeholder:text-slate-400"><select id="watchlist-filter" onchange="renderWatchlist()" aria-label="Filtrar activos en seguimiento" class="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white"><option value="all">Todos los activos</option><option value="reached">Objetivo alcanzado</option><option value="alerts">Con alertas configuradas</option><option value="noquote">Sin cotización</option></select></div><div id="watchlist-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div><p id="watchlist-filter-empty" class="hidden rounded-xl border border-dashed border-slate-700 p-5 text-center text-sm text-slate-400">No hay activos que coincidan con la búsqueda o el filtro.</p><section class="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-extrabold text-white"><i class="fa-solid fa-bell text-amber-300 mr-2"></i>Histórico de alertas de precio</h3><button onclick="clearPriceAlertHistory()" class="text-xs font-bold text-rose-300">Borrar histórico</button></div><div id="price-alert-history"><p class="text-sm text-slate-400">Todavía no se ha activado ninguna alerta.</p></div></section>
             <div id="watchlist-empty" class="rounded-2xl border border-slate-600 bg-slate-900/90 p-8 text-center text-slate-300">Todavía no sigues ningún activo. Busca una empresa o ETF en la barra superior y pulsa «Seguir».</div>
 
         <section id="asset-news-view" class="space-y-5">
@@ -4277,7 +4277,19 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const box=document.getElementById('watchlist-list'),empty=document.getElementById('watchlist-empty');
             if(!box)return;
             empty.classList.toggle('hidden',watchlistData.length>0);
-            box.innerHTML=watchlistData.map((a,i)=>{
+            const query=(document.getElementById('watchlist-search')?.value||'').trim().toLowerCase();
+            const filter=document.getElementById('watchlist-filter')?.value||'all';
+            const filtered=watchlistData.map((a,index)=>({a,index})).filter(({a})=>{
+                const matchesQuery=!query||[a.name,a.symbol,a.exchange].some(v=>String(v||'').toLowerCase().includes(query));
+                const price=Number(a.priceEUR)||0;
+                const reached=(Number(a.targetBuyPrice)>0&&price>0&&price<=Number(a.targetBuyPrice))||(Number(a.targetSellPrice)>0&&price>0&&price>=Number(a.targetSellPrice));
+                const hasAlerts=Number(a.targetBuyPrice)>0||Number(a.targetSellPrice)>0||Number(a.targetUpPct)>0||Number(a.targetDownPct)>0;
+                const matchesFilter=filter==='all'||(filter==='reached'&&reached)||(filter==='alerts'&&hasAlerts)||(filter==='noquote'&&!(price>0));
+                return matchesQuery&&matchesFilter;
+            });
+            const filterEmpty=document.getElementById('watchlist-filter-empty');
+            if(filterEmpty)filterEmpty.classList.toggle('hidden',watchlistData.length===0||filtered.length>0);
+            box.innerHTML=filtered.map(({a,i:index})=>{
                 const ch=Number(a.changePct);
                 const change=a.changePct==null?'—':`${ch>=0?'+':''}${ch.toFixed(2)}%`;
                 const price=Number(a.priceEUR)||0;
