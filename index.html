@@ -1077,9 +1077,9 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                    <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Rentabilidad acumulada</div>
+                    <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Rentabilidad acumulada (TWR)</div>
                     <div id="performance-total-pct" class="text-2xl font-black mt-1 text-slate-800">—</div>
-                    <div class="text-xs text-slate-500 mt-1">Sobre el total histórico de compras</div>
+                    <div class="text-xs text-slate-500 mt-1">Desde el primer punto guardado; requiere registrar aportaciones y retiradas externas</div>
                 </div>
                 <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
                     <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Resultado total</div>
@@ -1087,9 +1087,9 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <div class="text-xs text-slate-500 mt-1">Realizado + latente</div>
                 </div>
                 <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                    <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Capital histórico aportado</div>
+                    <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Compras acumuladas</div>
                     <div id="performance-invested" class="text-2xl font-black mt-1 text-slate-800">—</div>
-                    <div class="text-xs text-slate-500 mt-1">Suma de compras y comisiones</div>
+                    <div class="text-xs text-slate-500 mt-1">Suma histórica de compras y comisiones; no equivale al capital neto aportado</div>
                 </div>
             </div>
             <div class="flex flex-wrap justify-between items-center gap-2">
@@ -2824,14 +2824,23 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 marketValue += Number(asset.marketValue) || 0;
             });
             const totalProfit = realized + latent;
-            const returnPct = totalPurchases > 0 ? totalProfit / totalPurchases * 100 : null;
-            return { totalPurchases, realized, latent, totalProfit, marketValue, returnPct };
+            // No presentar beneficio / compras acumuladas como rentabilidad de cartera:
+            // las compras y ventas internas no son aportaciones externas.
+            const twr = calculatePortfolioTwr(readPerformanceHistory());
+            const returnPct = twr && twr.length >= 2 ? Number((twr[twr.length - 1].index - 100).toFixed(4)) : null;
+            return { totalPurchases, realized, latent, totalProfit, marketValue, returnPct, returnMethod: 'TWR' };
         }
 
         function readPerformanceHistory() {
             try {
                 const data = JSON.parse(localStorage.getItem(PERFORMANCE_HISTORY_KEY) || '[]');
-                return Array.isArray(data) ? data.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isFinite(Number(x.returnPct))) : [];
+                // Los snapshots antiguos pueden conservar una rentabilidad calculada
+                // sobre compras brutas; para el TWR solo necesitamos fecha y valor de mercado.
+                return Array.isArray(data) ? data.filter(x =>
+                    x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
+                    x.marketValue !== null && x.marketValue !== undefined &&
+                    Number.isFinite(Number(x.marketValue)) && Number(x.marketValue) >= 0
+                ).sort((a,b) => a.date.localeCompare(b.date)) : [];
             } catch (_) { return []; }
         }
 
@@ -2839,15 +2848,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             recalculatePortfolioCalculations();
             saveRiskSnapshot(false);
             const metrics = getPortfolioPerformanceMetrics();
-            if (metrics.returnPct === null) {
-                if (showMessage) showToast('Aún no hay compras registradas para calcular la rentabilidad.');
-                return;
-            }
             const history = readPerformanceHistory();
             const today = typeof localDateISO === 'function' ? localDateISO() : new Date().toISOString().slice(0,10);
             const point = {
                 date: today,
-                returnPct: Number(metrics.returnPct.toFixed(4)),
+                returnPct: null,
                 totalProfit: Number(metrics.totalProfit.toFixed(2)),
                 totalPurchases: Number(metrics.totalPurchases.toFixed(2)),
                 marketValue: Number(metrics.marketValue.toFixed(2)),
@@ -2862,12 +2867,14 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             if (existing >= 0) history[existing] = point;
             else history.push(point);
             history.sort((a,b) => a.date.localeCompare(b.date));
+            const twr = calculatePortfolioTwr(history);
+            if (twr && twr.length) point.returnPct = Number((twr[twr.length - 1].index - 100).toFixed(4));
             try {
                 localStorage.setItem(PERFORMANCE_HISTORY_KEY, JSON.stringify(history.slice(-3650)));
                 renderPerformanceSummary();
                 renderPerformanceHistoryChart();
                 renderMonthlyReport();
-                if (showMessage) showToast('Punto de evolución de hoy guardado');
+                if (showMessage) showToast(twr && twr.length >= 2 ? 'Punto diario guardado y TWR actualizado' : 'Primer punto guardado; la rentabilidad TWR estará disponible con otro día de histórico');
             } catch (error) {
                 console.error('No se pudo guardar el histórico de rentabilidad:', error);
                 if (showMessage) showToast('No se pudo guardar el histórico. Comprueba el espacio disponible.');
@@ -3549,49 +3556,52 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const eurEl = document.getElementById('performance-total-eur');
             const investedEl = document.getElementById('performance-invested');
             if (!pctEl || !eurEl || !investedEl) return;
-            if (metrics.returnPct === null) {
-                pctEl.textContent = eurEl.textContent = investedEl.textContent = '—';
-                return;
-            }
             const signed = value => (value > 0 ? '+' : '') + value.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
-            pctEl.textContent = (metrics.returnPct > 0 ? '+' : '') + metrics.returnPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %';
-            pctEl.className = 'text-2xl font-black mt-1 ' + (metrics.returnPct > 0 ? 'text-emerald-600' : metrics.returnPct < 0 ? 'text-rose-600' : 'text-slate-800');
+            if (metrics.returnPct === null) {
+                pctEl.textContent = 'Pendiente';
+                pctEl.className = 'text-sm font-bold mt-2 text-slate-500';
+            } else {
+                pctEl.textContent = (metrics.returnPct > 0 ? '+' : '') + metrics.returnPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %';
+                pctEl.className = 'text-2xl font-black mt-1 ' + (metrics.returnPct > 0 ? 'text-emerald-600' : metrics.returnPct < 0 ? 'text-rose-600' : 'text-slate-800');
+            }
             eurEl.textContent = signed(metrics.totalProfit) + ' €';
             eurEl.className = 'text-2xl font-black mt-1 ' + (metrics.totalProfit > 0 ? 'text-emerald-600' : metrics.totalProfit < 0 ? 'text-rose-600' : 'text-slate-800');
             investedEl.textContent = metrics.totalPurchases.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
             const history = readPerformanceHistory();
             const status = document.getElementById('performance-history-status');
             if (status) status.textContent = history.length
-                ? 'Histórico desde ' + new Date(history[0].date + 'T12:00:00').toLocaleDateString('es-ES') + ' · ' + history.length + ' puntos guardados (máximo 1 por día).'
+                ? 'Histórico desde ' + new Date(history[0].date + 'T12:00:00').toLocaleDateString('es-ES') + ' · ' + history.length + ' puntos. La rentabilidad TWR requiere al menos dos fechas y registrar los flujos externos.'
                 : 'El histórico comenzará a registrarse desde ahora; no se inventan cotizaciones pasadas.';
         }
 
         function renderPerformanceHistoryChart() {
             const history = readPerformanceHistory();
+            const series = calculatePortfolioTwr(history);
             const empty = document.getElementById('performance-history-empty');
             const wrap = document.getElementById('performance-history-wrap');
             const canvas = document.getElementById('performanceHistoryChart');
             if (!empty || !wrap || !canvas) return;
             if (performanceHistoryChartInstance) { performanceHistoryChartInstance.destroy(); performanceHistoryChartInstance = null; }
-            if (!history.length) {
+            if (!series || series.length < 2) {
                 empty.classList.remove('hidden');
                 wrap.classList.add('hidden');
                 return;
             }
             empty.classList.add('hidden');
             wrap.classList.remove('hidden');
+            const returns = series.map(x => Number((x.index - 100).toFixed(4)));
             performanceHistoryChartInstance = new Chart(canvas.getContext('2d'), {
                 type: 'line',
                 data: {
-                    labels: history.map(x => new Date(x.date + 'T12:00:00').toLocaleDateString('es-ES')),
+                    labels: series.map(x => new Date(x.date + 'T12:00:00').toLocaleDateString('es-ES')),
                     datasets: [{
-                        label: 'Rentabilidad acumulada (%)',
-                        data: history.map(x => x.returnPct),
+                        label: 'Rentabilidad TWR acumulada (%)',
+                        data: returns,
                         borderColor: '#059669',
                         backgroundColor: 'rgba(16,185,129,.14)',
                         fill: true,
                         tension: .25,
-                        pointRadius: history.length > 90 ? 0 : 3,
+                        pointRadius: series.length > 90 ? 0 : 3,
                         pointHoverRadius: 5
                     }]
                 },
@@ -3601,7 +3611,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: true, labels: { color: '#475569' } },
-                        tooltip: { callbacks: { label: c => ' Rentabilidad: ' + (c.raw > 0 ? '+' : '') + c.raw.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %' } }
+                        tooltip: { callbacks: { label: c => ' TWR: ' + (c.raw > 0 ? '+' : '') + c.raw.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %' } }
                     },
                     scales: {
                         x: { ticks: { color: '#64748b', maxTicksLimit: 8 }, grid: { color: 'rgba(148,163,184,.14)' } },
