@@ -2920,7 +2920,7 @@ export default {
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
         return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v3",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
-        return json({ error:String(error?.message||error).slice(0,700) },502,origin);
+        return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
     }
 
