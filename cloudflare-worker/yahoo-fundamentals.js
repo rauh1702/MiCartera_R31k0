@@ -1531,6 +1531,22 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_net_income_trend_claim_removed",severity:"high",message:"Se retiró una comparación de beneficio neto sin dos periodos comparables validados."});
  }
+ // Evitar que tendencias sectoriales o demanda general se presenten como catalizadores propios de la empresa.
+ const hasVerifiedDemandEvidence=items.some(item=>
+   Array.isArray(item?.audit?.demandEvidence)&&item.audit.demandEvidence.length>0 ||
+   Array.isArray(item?.audit?.catalystEvidence)&&item.audit.catalystEvidence.length>0 ||
+   Array.isArray(item?.audit?.verifiedCatalysts)&&item.audit.verifiedCatalysts.length>0
+ );
+ if(!hasVerifiedDemandEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     const claim=/(?:creciente|fuerte|elevada|alta) demanda (?:por|de|para) (?:los? )?(?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|demanda (?:creciente|fuerte|elevada|alta) (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|aumento de la demanda (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable)/i.test(sentence);
+     if(claim){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_company_demand_claim_removed",severity:"medium",message:"Se retiró una afirmación de demanda atribuida a la empresa sin datos de pedidos, entregas o mercado que la respalden."});
+ }
  // No convertir descripciones promocionales o de mercado en hechos de la empresa sin evidencia específica.
  const hasExplicitLeadershipEvidence=items.some(item=>Boolean(item?.audit?.leadershipEvidence)||Boolean(item?.fundamentals?.industryPositionEvidence));
  if(!hasExplicitLeadershipEvidence){
@@ -1567,6 +1583,33 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_market_strength_claim_removed",severity:"medium",message:"Se retiró una afirmación de liderazgo, posición competitiva o capacidad diferencial sin evidencia comparativa."});
+ }
+ // Los riesgos sectoriales genéricos no deben presentarse como riesgos específicos de la compañía.
+ const hasCompanyRiskEvidence=items.some(item=>
+   Array.isArray(item?.audit?.riskEvidence)&&item.audit.riskEvidence.length>0 ||
+   Array.isArray(item?.audit?.companyRiskEvidence)&&item.audit.companyRiskEvidence.length>0
+ );
+ if(!hasCompanyRiskEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     const genericRisk=/(?:la competencia (?:en la industria|del sector|en el mercado) es intensa|intensa competencia en (?:la industria|el sector)|desaf[ií]os para mantener su liderazgo|retos para mantener su liderazgo|mercado en constante evoluci[oó]n)/i.test(sentence);
+     if(genericRisk){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"generic_sector_risk_removed",severity:"low",message:"Se retiró un riesgo sectorial genérico que no estaba vinculado a evidencia específica de la empresa."});
+ }
+ // No afirmar que se han revisado comunicados o informes oficiales si no constan documentos revisados.
+ const hasReviewedOfficialDocuments=items.some(item=>
+   Number(item?.sec?.filingReview?.documentsReviewed||0)>0 ||
+   Number(item?.investorRelations?.documentsReviewed||0)>0 ||
+   [...(item?.sec?.filingReview?.documents||[]),...(item?.investorRelations?.documents||[])].some(doc=>doc?.reviewStatus==="reviewed"||(Array.isArray(doc?.excerpts)&&doc.excerpts.length>0))
+ );
+ if(!hasReviewedOfficialDocuments){
+   const before=output;
+   output=output.replace(/(?:^|\n)\s*(?:[-*•]\s*)?(?:Comunicados? oficiales? de la empresa|Informes? financieros? de la SEC|Informes? de la SEC|Documentación oficial de la SEC)\s*(?:\n|$)/g,"\n").trim();
+   output=output.replace(/(?:fuente|fuentes)\s*[:：][^\n]*(?:comunicado oficial|SEC|informe oficial)[^\n]*(?:\n|$)/gi,"").trim();
+   if(output!==before)warnings.push({code:"unreviewed_official_source_claim_removed",severity:"high",message:"Se retiró una referencia a documentación oficial que no consta como revisada en esta consulta."});
  }
  // No afirmar potencial de crecimiento significativo sin previsiones o catalizadores validados.
  const hasVerifiedGrowthOutlook=items.some(item=>
@@ -3235,7 +3278,7 @@ export default {
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
         const finalAnswer=appendDeterministicFinancialFacts(generalGuardrails.answer,research);
-        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v8",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v9",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3348,4 +3391,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-DUPLICATE-PARAGRAPH-RECOVERY-2026-11-29-v1
+// MiCartera R31k0 Worker build: WARREN-SECTOR-CLAIMS-GUARDRAILS-2026-11-30-v1
