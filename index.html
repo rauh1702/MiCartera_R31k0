@@ -5488,20 +5488,33 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
 
         function renderModalHistoryTable(asset) {
             const container = document.getElementById('historyTableContainer');
-            if (!asset.history || asset.history.length === 0) {
-                container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>`;
-            } else {
-                const audit = asset.fiscalAudit || buildFiscalAudit(asset);
-                const auditClass = audit.status === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900';
-                const auditTitle = audit.status === 'ok' ? 'Revisión FIFO: sin incidencias detectadas' : 'Revisión fiscal: requiere comprobación';
-                const auditDetails = audit.warnings.length
+            const history = Array.isArray(asset.history) ? asset.history : [];
+            const audit = asset.fiscalAudit || buildFiscalAudit(asset);
+            const hasHistory = history.length > 0;
+            const auditClass = !hasHistory
+                ? 'border-slate-200 bg-slate-50 text-slate-700'
+                : audit.status === 'ok'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-200 bg-amber-50 text-amber-900';
+            const auditTitle = !hasHistory
+                ? 'Revisión FIFO: pendiente de operaciones'
+                : audit.status === 'ok'
+                    ? 'Revisión FIFO: sin incidencias detectadas'
+                    : 'Revisión fiscal: requiere comprobación';
+            const auditDetails = !hasHistory
+                ? '<p class="mt-1">Cuando registres compras o ventas, MiCartera comprobará la cobertura FIFO y señalará posibles incidencias.</p>'
+                : audit.warnings.length
                     ? '<ul class="mt-1 list-disc pl-4 space-y-1">' + audit.warnings.map(w => '<li>' + w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</li>').join('') + '</ul>'
                     : '<p class="mt-1">Las compras y ventas tienen cobertura FIFO suficiente y los datos básicos son válidos. Esto no sustituye la revisión fiscal de la declaración.</p>';
-                let html = `
-                    <div class="m-3 rounded-xl border p-3 text-[11px] ${auditClass}">
-                        <div class="font-bold">${auditTitle}</div>
-                        ${auditDetails}
-                    </div>
+            let html = `
+                <div class="m-3 rounded-xl border p-3 text-[11px] ${auditClass}">
+                    <div class="font-bold">${auditTitle}</div>
+                    ${auditDetails}
+                </div>`;
+            if (!hasHistory) {
+                html += '<div class="p-6 text-center text-xs text-slate-400">Sin historial de operaciones aún. ¡Utiliza el botón de registrar operación para añadir la primera!</div>';
+            } else {
+                html += `
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
                             <tr>
@@ -5513,34 +5526,26 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                                 <th class="p-2.5 text-center">Acción</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
-                `;
-                asset.history.forEach((h, index) => {
+                        <tbody class="divide-y divide-slate-100">`;
+                history.forEach((h, index) => {
                     html += `
                         <tr>
                             <td class="p-2.5 text-slate-500 font-medium">${h.date}</td>
                             <td class="p-2.5">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${h.type === 'Compra' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
-                                    ${h.type}
-                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${h.type === 'Compra' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${h.type}</span>
                             </td>
                             <td class="p-2.5 text-right font-medium">${h.qty}</td>
                             <td class="p-2.5 text-right font-medium">${parseFloat(h.price).toFixed(2)} €</td>
                             <td class="p-2.5 text-right text-slate-400">${parseFloat(h.comm).toFixed(2)} €</td>
                             <td class="p-2.5 text-center">
-                                <button onclick="openEditTransaction(${index})" class="text-cyan-500 hover:text-cyan-700 p-1" title="Modificar Operación">
-                                    <i class="fa-solid fa-pen-to-square"></i>
-                                </button>
-                                <button onclick="deleteTransaction(${index})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar Operación">
-                                    <i class="fa-solid fa-trash-can"></i>
-                                </button>
+                                <button onclick="openEditTransaction(${index})" class="text-cyan-500 hover:text-cyan-700 p-1" title="Modificar Operación"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="deleteTransaction(${index})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar Operación"><i class="fa-solid fa-trash-can"></i></button>
                             </td>
-                        </tr>
-                    `;
+                        </tr>`;
                 });
-                html += `</tbody></table>`;
-                container.innerHTML = html;
+                html += '</tbody></table>';
             }
+            container.innerHTML = html;
         }
 
         function deleteTransaction(index) {
