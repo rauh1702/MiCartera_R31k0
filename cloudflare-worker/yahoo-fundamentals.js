@@ -1310,6 +1310,24 @@ function buildResearchAudit(out){
 
 
 /* Controles de coherencia contable y revisión determinista transversales. */
+function hasUnsupportedYoyClaim(answerText) {
+ const sentences=String(answerText||"").match(/[^.!?\\n]+[.!?]?/g)||[];
+ return sentences.some(sentence=>/\\b(?:yoy|interanual|interanuales)\\b/i.test(sentence)&&!/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos))/i.test(sentence));
+}
+function removeUnsupportedYoyClaims(answerText) {
+ const sentences=String(answerText||"").match(/[^.!?\\n]+[.!?]?/g)||[];
+ let removed=false;
+ const kept=sentences.filter(sentence=>{
+  if(!/\\b(?:yoy|interanual|interanuales)\\b/i.test(sentence))return true;
+  const disclaimer=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos))/i.test(sentence);
+  if(disclaimer)return true;
+  removed=true;return false;
+ });
+ let result=kept.join("").trim();
+ if(removed){const note="No se puede calcular el crecimiento interanual de los ingresos: faltan dos periodos comparables del mismo trimestre.";result+=(result?"\\n\\n":"")+note;}
+ return {answer:result,removed};
+}
+
 function buildWarrenDeterministicReview(researchItems,answerText="") {
  const checks=[],warnings=[],items=Array.isArray(researchItems)?researchItems:[];
  const warn=(code,message,severity="medium",symbol=null)=>{if(!warnings.some(w=>w.code===code&&w.symbol===symbol))warnings.push({code,message,severity,symbol});};
@@ -1336,13 +1354,16 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
   for(const w of (Array.isArray(a.warnings)?a.warnings:[]).slice(0,10))if(w?.severity==="high"||["cashflow_cumulative_period","sec_filings_not_reviewed"].includes(w?.code))warn("research_"+String(w.code),String(w.message||"Advertencia de auditoría de investigación."),w.severity||"high",symbol);
  }
  const low=String(answerText||"").toLowerCase();
- if(checks.some(x=>x.code==="revenue_yoy"&&x.status==="not_calculable")&&/\b(?:yoy|interanual|interanuales)\b/.test(low))warn("answer_mentions_unavailable_yoy","La respuesta menciona crecimiento YoY/interanual sin pareja comparable validada.","high");
+ if(checks.some(x=>x.code==="revenue_yoy"&&x.status==="not_calculable")&&hasUnsupportedYoyClaim(answerText))warn("answer_mentions_unavailable_yoy","La respuesta contiene una afirmación de crecimiento YoY/interanual sin pareja comparable validada.","high");
  if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||Number(p.durationDays)>150))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
  return {version:"warren-deterministic-review-v1",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
 }
 function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
- const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean),low=output.toLowerCase();
+ const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
+ const yoyUnavailable=audits.some(a=>!a?.calculations?.revenueYoY);
+ if(yoyUnavailable)output=removeUnsupportedYoyClaims(output).answer;
+ const low=output.toLowerCase();
  const hasCashFlow=audits.some(a=>a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0);
  if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))warnings.push({code:"cash_flow_not_operating_loss",severity:"medium",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
  const undrawn=audits.some(a=>{const b=a.corporateFinanceControls?.bridgeLoan||{};return b.status==="terminated"&&Number(b.drawnAmountUSD||0)===0;});
