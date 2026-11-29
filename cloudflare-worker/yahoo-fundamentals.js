@@ -1894,7 +1894,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-PREFLIGHT-TRANSFER-DIAGNOSTIC-2026-11-29-3" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-PREFLIGHT-CACHE-RETRY-FIX-2026-11-29-4" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -2248,7 +2248,7 @@ export default {
       const name=String(url.searchParams.get("name")||"").trim().slice(0,100);
       const suppliedCik=String(url.searchParams.get("cik")||"").replace(/\D/g,"");
       if(!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol))return json({error:"Símbolo no válido."},400,origin);
-      const key="research:v15:"+symbol+":"+normalizeResearchLabel(name||"");
+      const key="research:v16:"+symbol+":"+normalizeResearchLabel(name||"");
       try{
         if(env?.NEWS_KV){const c=await env.NEWS_KV.get(key);if(c){try{return json({...JSON.parse(c),cached:true},200,origin)}catch{}}}
         const out={symbol,name,generatedAt:new Date().toISOString(),fundamentals:null,sec:null,news:[],sources:[],limitations:[],sourceAudit:[]};
@@ -2462,7 +2462,11 @@ export default {
         const resolvedIdentity=out.sec?.identity?.valid?out.sec.identity:(out.fundamentals?.identity?.valid?out.fundamentals.identity:(out.quoteSearchIdentity?.identity?.valid?out.quoteSearchIdentity.identity:null));
         out.identity={symbol,requestedName:name||null,secCompanyName:out.sec?.companyName||null,secIdentity:out.sec?.identity||null,quoteIdentity:out.fundamentals?.identity||null,quoteSearchIdentity:out.quoteSearchIdentity?.identity||null,validated:Boolean(resolvedIdentity?.valid),validationSource:out.sec?.identity?.valid?"SEC Company Facts":out.fundamentals?.identity?.valid?"Yahoo Finance quoteSummary":out.quoteSearchIdentity?.identity?.valid?"Yahoo Finance Search":null,knownIssuer:Boolean(SEC_ISSUER_DIRECTORY[symbol])};
         out.audit={...(out.audit||{}),sourceAudit:out.sourceAudit,identityResolution:{requestedSymbol:symbol,requestedName:name||null,secCik:out.sec?.cik||null,secCompanyName:out.sec?.companyName||null,secResolution:out.secResolution||null,validated:out.identity.validated,validationSource:out.identity.validationSource},generatedAt:new Date().toISOString()};
-        if(env?.NEWS_KV)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
+        // No guardar expedientes vacíos o incompletos: un fallo transitorio de Yahoo/SEC
+        // no debe bloquear nuevos intentos durante los 15 minutos de caché.
+        const hasCacheableEvidence=Boolean(out.fundamentals||out.sec?.companyName||Object.keys(out.sec?.facts||{}).length||(out.news||[]).length||(out.investorRelations?.documents||[]).length);
+        out.cacheDiagnostics={cacheKeyVersion:"v16",cacheable:hasCacheableEvidence,cached:false};
+        if(env?.NEWS_KV&&hasCacheableEvidence)await env.NEWS_KV.put(key,JSON.stringify(out),{expirationTtl:900});
         return json(out,200,origin);
       }catch(e){return json({error:String(e.message||e).slice(0,400)},502,origin)}
     }
@@ -2834,8 +2838,9 @@ export default {
              (Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.some(hasNumericEvidence));
            const hasNewsEvidence=Array.isArray(x.news)&&x.news.length>0;
            const identityDiagnostic=identityCandidates.map(identity=>({keys:Object.keys(identity).slice(0,12),validated:identity.validated===true,valid:identity.valid===true,isValid:identity.isValid===true}));
+           const researchDiagnostic={topLevelKeys:Object.keys(x||{}).slice(0,40),status:x.status||null,cached:Boolean(x.cached),error:x.error||null,fundamentalsObjectPresent:Boolean(x.fundamentals&&typeof x.fundamentals==="object"),fundamentalsIsNull:x.fundamentals===null,sourceAudit:(x.sourceAudit||x.audit?.sourceAudit||[]).slice(0,8),limitations:(x.limitations||[]).slice(0,8),requestAudit:x.requestAudit?{httpStatus:x.requestAudit.httpStatus,httpOk:x.requestAudit.httpOk,attemptCount:x.requestAudit.attemptCount,finalError:x.requestAudit.finalError,attempts:x.requestAudit.attempts}:null,cacheDiagnostics:x.cacheDiagnostics||null};
            const financialDiagnostic=Object.fromEntries(["financialData","keyStatistics","summaryDetail"].map(k=>[k,{present:Boolean(f[k]&&typeof f[k]==="object"),keys:f[k]&&typeof f[k]==="object"?Object.keys(f[k]).slice(0,24):[],numericMetricKeys:f[k]&&typeof f[k]==="object"?Object.entries(f[k]).filter(([key,value])=>metricKeyPattern.test(key)&&hasNumericEvidence(value)).map(([key])=>key).slice(0,16):[]} ]));
-           return {symbol:x.symbol||null,identityValid,identityCandidates:identityDiagnostic,hasFundamentalEvidence,hasFinancialMetrics,hasRows,financialDiagnostic,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
+           return {symbol:x.symbol||null,identityValid,identityCandidates:identityDiagnostic,researchDiagnostic,hasFundamentalEvidence,hasFinancialMetrics,hasRows,financialDiagnostic,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
          });
          const unverifiedResearch=research.filter((x,i)=>!evidenceStatus[i].identityValid||!evidenceStatus[i].hasUsableEvidence||(fundamentalIntent&&!evidenceStatus[i].hasFundamentalEvidence&&!evidenceStatus[i].hasSecEvidence&&!evidenceStatus[i].hasIrEvidence));
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
