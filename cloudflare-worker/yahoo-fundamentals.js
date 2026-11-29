@@ -2605,9 +2605,7 @@ export default {
            const identityValid=identity.validated===true||identity.valid===true;
            const hasSecEvidence=Boolean(x.sec&&(Object.keys(x.sec.facts||{}).length||(Array.isArray(x.sec.filings)&&x.sec.filings.length)||(Number(x.sec.filingReview?.documentsReviewed)||0)>0||(Number(x.sec.alternativeFilingReview?.documentsReviewed)||0)>0));
            const hasIrEvidence=Boolean(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length)));
-           const hasEvidence=Boolean(x.fundamentals||hasSecEvidence||hasIrEvidence||
-             (Array.isArray(x.news)&&x.news.length)||
-             (Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.length));
+           const hasEvidence=Boolean(x.fundamentals||hasSecEvidence||hasIrEvidence||(Array.isArray(x.news)&&x.news.length));
            return !identityValid||!hasEvidence;
          });
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
