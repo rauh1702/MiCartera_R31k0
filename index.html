@@ -3584,6 +3584,13 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const allAssets=[...(context.positions||[]),...(context.watchlist||[])],q=question.toLowerCase();
                 const matched=allAssets.filter(a=>{const ticker=String(a.ticker||a.symbol||'').toLowerCase(),name=String(a.name||'').toLowerCase();return (ticker&&q.includes(ticker))||(name.length>3&&q.includes(name));});
                 const asksResearch=Boolean(explicitTicker)||matched.length>0||/(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|estrategia)/i.test(question);
+                // Recupera el emisor de los turnos anteriores cuando la consulta actual es una continuación
+                // ("¿y sus perspectivas?", "¿es buena inversión?", etc.). Solo usa mensajes previos del usuario.
+                const priorUserTurns=(warrenMessages||[]).slice(0,-1).filter(m=>m.role==='user').slice(-6);
+                const followUpIntent=/(\b(y|sus|su|esa|ese|esta|este|también|además|entonces|respecto|sobre ella|sobre él|sobre esa|sobre ese)\b|perspectivas|atractivo|como inversión|como inversi[oó]n|qué opinas|que opinas|qué tal|que tal|merece la pena|riesgos|valoración)/i.test(question);
+                const priorResearchTurn=followUpIntent?[...priorUserTurns].reverse().find(m=>/(analiza|analizar|investiga|investigar|compara|comparar|acciones|acción|empresa|compañ[ií]a|ticker|fundamental|resultados|ingresos|ventas|deuda|liquidez|inversi[oó]n|mercado)/i.test(String(m.content||''))):null;
+                const priorResearchText=priorResearchTurn?String(priorResearchTurn.content||'').trim().slice(0,500):'';
+                const marketSearchQuery=priorResearchText?question+'\\nEmpresa/activo del turno anterior: '+priorResearchText:question;
                 context.externalResearch=[];context.marketSearch=null;
                 let researchTargets=explicitTicker
                     ? [{symbol:explicitTicker,name:explicitName,cik:explicitCik}]
@@ -3594,10 +3601,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     const searchController=new AbortController();let searchTimer;
                     try{
                         searchTimer=setTimeout(()=>searchController.abort(),9000);
-                        const sr=await fetch(ASSET_NEWS_WORKER+'/research/search?q='+encodeURIComponent(question),{signal:searchController.signal});
+                        const sr=await fetch(ASSET_NEWS_WORKER+'/research/search?q='+encodeURIComponent(marketSearchQuery),{signal:searchController.signal});
                         const sd=await sr.json().catch(()=>({}));
                         if(sr.ok){
-                            context.marketSearch={query:sd.query||question,quotes:(sd.quotes||[]).slice(0,5),news:(sd.news||[]).slice(0,5),sources:sd.sources||[],limitations:sd.limitations||[],generatedAt:sd.generatedAt||null};
+                            context.marketSearch={query:sd.query||marketSearchQuery,usedConversationContext:Boolean(priorResearchText),priorResearchTurn:priorResearchText||null,quotes:(sd.quotes||[]).slice(0,5),news:(sd.news||[]).slice(0,5),sources:sd.sources||[],limitations:sd.limitations||[],generatedAt:sd.generatedAt||null};
                             researchTargets=(sd.quotes||[]).filter(x=>x.symbol).slice(0,2).map(x=>({symbol:String(x.symbol),name:String(x.name||''),cik:x.cik?String(x.cik):null}));
                         }else context.marketSearch={query:question,quotes:[],news:[],limitations:[sd.error||'Búsqueda de mercado no disponible.']};
                     }catch(e){context.marketSearch={query:question,quotes:[],news:[],limitations:[e.name==='AbortError'?'La búsqueda de mercado agotó el tiempo disponible.':String(e.message||e)]};}
