@@ -3710,9 +3710,9 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 // Último recurso para que conversación + contexto nunca excedan el límite del Worker.
                 if(contextJson.length>26000){
                     context.externalResearch=(context.externalResearch||[]).map(x=>({
-                        symbol:x.symbol,name:x.name,companyName:x.companyName,identity:x.identity||null,audit:x.audit||null,
+                        symbol:x.symbol,name:x.name,companyName:x.companyName,identity:x.identity||null,quoteSearchIdentity:x.quoteSearchIdentity||null,requestAudit:x.requestAudit||null,audit:x.audit||null,
                         investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,documents:(x.investorRelations.documents||[]).slice(0,3),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,
-                        fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData}:null,
+                        fundamentals:x.fundamentals?{identity:x.fundamentals.identity||null,price:x.fundamentals.price,summaryDetail:x.fundamentals.summaryDetail,keyStatistics:x.fundamentals.keyStatistics,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization}:null,
                         sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,identity:x.sec.identity||null,filings:(x.sec.filings||[]).slice(0,3),shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure}:null
                     }));
                     contextJson=JSON.stringify(context);
