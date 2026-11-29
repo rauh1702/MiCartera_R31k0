@@ -2786,7 +2786,7 @@ export default {
          const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
            !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
            !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
-         const fundamentalIntent=/\\b(analiza|analizar|análisis|fundamental|resultados|ingresos|ventas|balance|deuda|liquidez|flujo de caja|diluci[oó]n|valoraci[oó]n|valorar)\\b/i.test(lastQuestion);
+         const fundamentalIntent=/\b(analiza|analizar|análisis|fundamental|resultados|ingresos|ventas|balance|deuda|liquidez|flujo de caja|diluci[oó]n|valoraci[oó]n|valorar)\b/i.test(lastQuestion);
          const evidenceStatus=research.map(x=>{
            const identity=x.identity||{};
            const identityValid=identity.validated===true||identity.valid===true;
