@@ -31,6 +31,14 @@
         }
         .brand-mark { width: 46px; height: 46px; padding: 3px; background: linear-gradient(145deg,#2563eb,#0f172a); flex: 0 0 auto; }
         .brand-mark svg { width: 100%; height: 100%; display: block; }
+        .brand-mark { border:0; cursor:pointer; }
+        .brand-mark:hover { filter:brightness(1.15); transform:translateY(-1px); }
+        .portfolio-quality-indicator { width:28px; height:38px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:rgba(15,35,62,.85); border:1px solid rgba(148,163,184,.35); flex:0 0 auto; }
+        .portfolio-quality-indicator:hover { background:rgba(30,58,95,.95); }
+        .portfolio-quality-dot { width:13px; height:13px; border-radius:50%; display:block; background:#94a3b8; box-shadow:0 0 0 3px rgba(148,163,184,.15); }
+        .portfolio-quality-dot.ok { background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18),0 0 12px rgba(34,197,94,.55); }
+        .portfolio-quality-dot.warning { background:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.18),0 0 12px rgba(245,158,11,.45); }
+        .portfolio-quality-dot.pending { background:#94a3b8; }
         #mainMenu { min-width: 250px; }
         .menu-group { border-bottom: 1px solid rgba(148,163,184,.16); }
         .menu-heading, .menu-item { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 13px; border-radius:10px; font-size:13px; font-weight:700; text-align:left; }
@@ -696,7 +704,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col gap-3">
             <div class="flex items-center justify-between gap-3 w-full">
                 <div class="flex items-center space-x-3 min-w-0">
-                    <div class="brand-mark rounded-xl text-white shadow-lg shadow-cyan-500/20" aria-hidden="true">
+                    <button type="button" class="brand-mark rounded-xl text-white shadow-lg shadow-cyan-500/20" onclick="showDashboardView()" aria-label="Volver a la pantalla principal" title="Ir a la pantalla principal">
                         <svg viewBox="0 0 48 48" role="img" xmlns="http://www.w3.org/2000/svg">
                             <defs><linearGradient id="brandGradient" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#22c55e"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
                             <rect x="3" y="3" width="42" height="42" rx="12" fill="#0f2745" stroke="#2563eb" stroke-width="1.5"/>
@@ -704,7 +712,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                             <rect x="12" y="25" width="5" height="9" rx="1.5" fill="#38bdf8"/><rect x="21" y="19" width="5" height="15" rx="1.5" fill="#38bdf8"/><rect x="30" y="13" width="5" height="21" rx="1.5" fill="#22c55e"/>
                             <path d="m10 21 9-6 7 2 11-9m-7 0h7v7" fill="none" stroke="url(#brandGradient)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
-                    </div>
+                    </button>
+                    <button type="button" id="portfolio-quality-indicator" class="portfolio-quality-indicator" onclick="openPortfolioQualityModal()" aria-label="Abrir revisión de calidad de cartera" title="Revisión de calidad de cartera"><span id="portfolio-quality-dot" class="portfolio-quality-dot pending"></span></button>
                     <div class="min-w-0">
                         <h1 class="text-xl font-bold tracking-tight truncate">MiCartera <span class="text-cyan-400">R31k0</span></h1>
                         <p class="text-xs text-slate-400">Dashboard de inversiones · Mercado en tiempo real · Fiscalidad FIFO</p>
@@ -771,20 +780,30 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         </div>
     </header>
 
+    <!-- Revisión de calidad: se abre desde el indicador junto al logo -->
+    <div id="portfolio-quality-modal" class="fixed inset-0 z-[180] hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-6" onclick="if(event.target===this)closePortfolioQualityModal()">
+        <section class="w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-4 sm:px-5">
+                <div class="min-w-0">
+                    <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-cyan-300"></i> Estado y calidad de la cartera</h2>
+                    <p class="text-xs text-slate-400 mt-1">Controles automáticos de operaciones e incidencias fiscales.</p>
+                </div>
+                <button type="button" onclick="closePortfolioQualityModal()" class="shrink-0 rounded-lg border border-slate-600 px-3 py-2 text-slate-300 hover:bg-slate-800" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="overflow-y-auto p-4 sm:p-5 space-y-4">
+                <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-800/80 p-3">
+                    <div><div class="text-xs text-slate-400">Resultado de la revisión</div><div id="portfolio-quality-status" class="mt-1 text-sm font-bold text-white">Pendiente</div></div>
+                    <span id="portfolio-quality-modal-dot" class="portfolio-quality-dot pending"></span>
+                </div>
+                <div id="portfolio-quality-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
+                <div id="portfolio-quality-details" class="text-xs text-slate-300 space-y-2"></div>
+                <p class="text-[10px] leading-relaxed text-slate-500">Diagnóstico local y orientativo. No modifica tus operaciones ni sustituye una revisión fiscal profesional. Los avisos deben comprobarse en la ficha del activo correspondiente.</p>
+            </div>
+        </section>
+    </div>
+
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <div id="dashboard-view" class="space-y-8">
-
-        <!-- Diagnóstico global de calidad de cartera -->
-        <section id="portfolioQualityPanel" class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-            <div class="flex items-center justify-between gap-3 flex-wrap">
-                <h3 class="font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-shield-halved text-indigo-600"></i> REVISIÓN GLOBAL · CALIDAD E INTEGRIDAD DE CARTERA</h3>
-                <span id="portfolio-quality-status" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">Pendiente</span>
-            </div>
-            <div id="portfolio-quality-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center"></div>
-            <div id="portfolio-quality-details" class="text-xs text-slate-600 space-y-1"></div>
-            <p class="text-[10px] text-slate-500">Diagnóstico local y orientativo. No modifica operaciones ni sustituye una revisión fiscal.</p>
-        </section>
-
 
         <!-- Category Filters -->
         <section class="space-y-3">
@@ -2890,8 +2909,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const statusEl=document.getElementById('portfolio-quality-status');
             const summaryEl=document.getElementById('portfolio-quality-summary');
             const detailsEl=document.getElementById('portfolio-quality-details');
+            const dot=document.getElementById('portfolio-quality-dot');
+            const modalDot=document.getElementById('portfolio-quality-modal-dot');
             if(!statusEl||!summaryEl||!detailsEl)return;
-            let assetsWithWarnings=0, operationWarnings=0, fiscalWarnings=0, checkedOperations=0;
+            let operationWarnings=0, fiscalWarnings=0, checkedOperations=0;
             const details=[];
             assetsData.forEach(asset=>{
                 const integrity=buildOperationsIntegrityAudit(asset);
@@ -2900,14 +2921,32 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const warnings=[...(integrity.warnings||[]).map(x=>'Operaciones · '+asset.name+': '+x),...(fiscal.warnings||[]).map(x=>'Fiscal · '+asset.name+': '+x)];
                 operationWarnings+=Number(integrity.warnings?.length)||0;
                 fiscalWarnings+=Number(fiscal.warnings?.length)||0;
-                if(warnings.length){assetsWithWarnings++;warnings.forEach(w=>{if(details.length<8)details.push(w);});}
+                warnings.forEach(w=>{if(details.length<8)details.push(w);});
             });
             const total=operationWarnings+fiscalWarnings;
-            statusEl.textContent=total?'Requiere revisión':'Sin incidencias detectadas';
-            statusEl.className='text-xs font-bold px-3 py-1 rounded-full '+(total?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800');
+            const hasWarnings=total>0;
+            statusEl.textContent=hasWarnings?'Requiere revisión':'Sin incidencias detectadas';
+            statusEl.className='text-sm font-bold '+(hasWarnings?'text-amber-300':'text-emerald-300');
+            [dot,modalDot].forEach(el=>{if(el)el.className='portfolio-quality-dot '+(hasWarnings?'warning':'ok');});
             const cards=[['Activos revisados',assetsData.length],['Operaciones revisadas',checkedOperations],['Avisos de operaciones',operationWarnings],['Avisos fiscales',fiscalWarnings]];
-            summaryEl.innerHTML=cards.map(([label,value])=>'<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-xl font-bold text-slate-800">'+value+'</div><div class="text-[10px] uppercase tracking-wide text-slate-500">'+label+'</div></div>').join('');
-            detailsEl.innerHTML=details.length?'<div class="font-semibold text-slate-700 mb-1">Incidencias que conviene revisar:</div>'+details.map(x=>'<div class="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-amber-900">'+escapeHtml(x)+'</div>').join('')+(total>details.length?'<div class="text-slate-500">Y '+(total-details.length)+' aviso(s) más. Consulta la ficha de cada activo para ver el detalle.</div>':''):'<div class="rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-emerald-800">No se han detectado incidencias en los controles disponibles.</div>';
+            summaryEl.innerHTML=cards.map(([label,value])=>'<div class="rounded-xl bg-slate-800 border border-slate-700 p-3"><div class="text-xl font-bold text-white">'+value+'</div><div class="text-[10px] uppercase tracking-wide text-slate-400">'+label+'</div></div>').join('');
+            detailsEl.innerHTML=details.length?'<div class="font-semibold text-slate-200 mb-1">Incidencias que conviene revisar:</div>'+details.map(x=>'<div class="rounded-lg bg-amber-950/40 border border-amber-800/50 px-3 py-2 text-amber-100">'+escapeHtml(x)+'</div>').join('')+(total>details.length?'<div class="text-slate-400">Y '+(total-details.length)+' aviso(s) más. Consulta la ficha de cada activo para ver el detalle.</div>':''):'<div class="rounded-lg bg-emerald-950/40 border border-emerald-800/50 px-3 py-2 text-emerald-200">No se han detectado incidencias en los controles disponibles.</div>';
+        }
+
+        function openPortfolioQualityModal() {
+            renderPortfolioQualityPanel();
+            const modal=document.getElementById('portfolio-quality-modal');
+            if(!modal)return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        }
+        function closePortfolioQualityModal() {
+            const modal=document.getElementById('portfolio-quality-modal');
+            if(!modal)return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.body.classList.remove('overflow-hidden');
         }
 
         function renderDashboard() {
@@ -7355,19 +7394,15 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.querySelectorAll('#mainMenu .menu-submenu').forEach(el => el.classList.remove('open'));
             renderDailySummary(); window.scrollTo({top:0,behavior:'smooth'});
         }
-        function showDashboardView() { document.body.classList.remove('warren-mobile-mode');document.getElementById('warren-chat-view')?.classList.remove('warren-mobile-fullscreen');document.getElementById('portfolio-health-view')?.classList.add('hidden');
-            document.getElementById('scenario-simulator-view')?.classList.add('hidden');
-            document.getElementById('strategies-view').classList.add('hidden');
-            document.getElementById('watchlist-view').classList.add('hidden');
-            document.getElementById('daily-summary-view').classList.add('hidden');
-            document.getElementById('performance-view').classList.add('hidden');
-            document.getElementById('risk-analysis-view').classList.add('hidden');
-            document.getElementById('financial-calendar-view').classList.add('hidden');
-            document.getElementById('benchmark-view')?.classList.add('hidden');
-            document.getElementById('warren-chat-view')?.classList.add('hidden');
-            document.getElementById('dashboard-view').classList.remove('hidden');
-            document.getElementById('investment-journal-view')?.classList.add('hidden');
-            document.getElementById('headerToolbar').classList.remove('hidden');
+        function showDashboardView() {
+            document.body.classList.remove('warren-mobile-mode');
+            document.getElementById('warren-chat-view')?.classList.remove('warren-mobile-fullscreen');
+            const allViews=['dashboard-view','performance-view','monthly-report-view','portfolio-analyst-view','warren-chat-view','company-deep-dive-view','investment-journal-view','benchmark-view','portfolio-health-view','risk-analysis-view','scenario-simulator-view','watchlist-view','asset-news-view','watch-detail-view','company-comparator-view','daily-summary-view','financial-calendar-view','strategies-view'];
+            allViews.forEach(id=>document.getElementById(id)?.classList.add('hidden'));
+            document.getElementById('dashboard-view')?.classList.remove('hidden');
+            document.getElementById('headerToolbar')?.classList.remove('hidden');
+            document.querySelectorAll('#mainMenu .menu-submenu').forEach(el=>el.classList.remove('open'));
+            closePortfolioQualityModal();
             window.scrollTo({top:0,behavior:'smooth'});
         }
         let dailySummaryMode = 'purchase';
