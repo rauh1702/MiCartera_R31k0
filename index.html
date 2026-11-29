@@ -885,6 +885,17 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             </div>
         </section>
 
+        <!-- Diagnóstico global de calidad de cartera -->
+        <section id="portfolioQualityPanel" class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+                <h3 class="font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-shield-halved text-indigo-600"></i> Calidad e integridad de cartera</h3>
+                <span id="portfolio-quality-status" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">Pendiente</span>
+            </div>
+            <div id="portfolio-quality-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center"></div>
+            <div id="portfolio-quality-details" class="text-xs text-slate-600 space-y-1"></div>
+            <p class="text-[10px] text-slate-500">Diagnóstico local y orientativo. No modifica operaciones ni sustituye una revisión fiscal.</p>
+        </section>
+
         <!-- Charts Section: each dimension has its own independent chart -->
         <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="glass-card p-6 rounded-2xl shadow-sm border border-slate-200">
@@ -2874,12 +2885,37 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             renderDashboard();
         }
 
+        function renderPortfolioQualityPanel() {
+            const statusEl=document.getElementById('portfolio-quality-status');
+            const summaryEl=document.getElementById('portfolio-quality-summary');
+            const detailsEl=document.getElementById('portfolio-quality-details');
+            if(!statusEl||!summaryEl||!detailsEl)return;
+            let assetsWithWarnings=0, operationWarnings=0, fiscalWarnings=0, checkedOperations=0;
+            const details=[];
+            assetsData.forEach(asset=>{
+                const integrity=buildOperationsIntegrityAudit(asset);
+                const fiscal=asset.fiscalAudit||buildFiscalAudit(asset);
+                checkedOperations+=Number(integrity.operations)||0;
+                const warnings=[...(integrity.warnings||[]).map(x=>'Operaciones · '+asset.name+': '+x),...(fiscal.warnings||[]).map(x=>'Fiscal · '+asset.name+': '+x)];
+                operationWarnings+=Number(integrity.warnings?.length)||0;
+                fiscalWarnings+=Number(fiscal.warnings?.length)||0;
+                if(warnings.length){assetsWithWarnings++;warnings.forEach(w=>{if(details.length<8)details.push(w);});}
+            });
+            const total=operationWarnings+fiscalWarnings;
+            statusEl.textContent=total?'Requiere revisión':'Sin incidencias detectadas';
+            statusEl.className='text-xs font-bold px-3 py-1 rounded-full '+(total?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800');
+            const cards=[['Activos revisados',assetsData.length],['Operaciones revisadas',checkedOperations],['Avisos de operaciones',operationWarnings],['Avisos fiscales',fiscalWarnings]];
+            summaryEl.innerHTML=cards.map(([label,value])=>'<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-xl font-bold text-slate-800">'+value+'</div><div class="text-[10px] uppercase tracking-wide text-slate-500">'+label+'</div></div>').join('');
+            detailsEl.innerHTML=details.length?'<div class="font-semibold text-slate-700 mb-1">Incidencias que conviene revisar:</div>'+details.map(x=>'<div class="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-amber-900">'+escapeHtml(x)+'</div>').join('')+(total>details.length?'<div class="text-slate-500">Y '+(total-details.length)+' aviso(s) más. Consulta la ficha de cada activo para ver el detalle.</div>':''):'<div class="rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-emerald-800">No se han detectado incidencias en los controles disponibles.</div>';
+        }
+
         function renderDashboard() {
             recalculatePortfolioCalculations();
             const data = getFilteredData();
             renderCategoryFilterButtons();
             renderAssetTypeFilterButtons();
             renderKPIs(data);
+            renderPortfolioQualityPanel();
             renderPerformanceSummary();
             renderPerformanceHistoryChart();
             renderTable(data);
