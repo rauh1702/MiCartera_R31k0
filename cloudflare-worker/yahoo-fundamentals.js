@@ -2776,7 +2776,7 @@ export default {
           }
           return String(value);
         };
-        const research=(context.externalResearch||[]).slice(0,2).map(x=>({symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status||null,identity:x.identity||null,requestAudit:x.requestAudit||null,audit:compactWarrenEvidence(x.audit||null),investorRelations:x.investorRelations?{...compactWarrenEvidence(x.investorRelations),ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,100)}:null,researchGeneratedAt:x.generatedAt||x.updatedAt||null,fundamentals:x.fundamentals?{price:x.fundamentals.price,summaryDetail:x.fundamentals.summaryDetail,keyStatistics:x.fundamentals.keyStatistics,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,3),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,2),annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,2),annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization,dataCoverage:x.fundamentals.dataCoverage}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity||null,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/SharesOutstanding|SharesIssued|Warrants|Convertible|WeightedAverageNumberOfDiluted|StockIssuedDuringPeriod|OptionsOutstanding|NonvestedNumber|ProceedsFromStockIssued/i.test(k)).slice(0,12)),filings:(x.sec.filings||[]).slice(0,6),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,4).map(d=>({form:d.form,date:d.date,reportDate:d.reportDate,filed:d.filed,url:d.url,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,320))}))}}:null,news:(x.news||[]).slice(0,2),sources:(x.sources||[]).slice(0,4),limitations:(x.limitations||[]).slice(0,6)}));
+        const research=(context.externalResearch||[]).slice(0,2).map(x=>({symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status||null,identity:x.identity||null,quoteSearchIdentity:x.quoteSearchIdentity||null,requestAudit:x.requestAudit||null,audit:compactWarrenEvidence(x.audit||null),investorRelations:x.investorRelations?{...compactWarrenEvidence(x.investorRelations),ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,100)}:null,researchGeneratedAt:x.generatedAt||x.updatedAt||null,fundamentals:x.fundamentals?{price:x.fundamentals.price,summaryDetail:x.fundamentals.summaryDetail,keyStatistics:x.fundamentals.keyStatistics,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,3),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,2),annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,2),annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization,dataCoverage:x.fundamentals.dataCoverage}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity||null,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/SharesOutstanding|SharesIssued|Warrants|Convertible|WeightedAverageNumberOfDiluted|StockIssuedDuringPeriod|OptionsOutstanding|NonvestedNumber|ProceedsFromStockIssued/i.test(k)).slice(0,12)),filings:(x.sec.filings||[]).slice(0,6),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,4).map(d=>({form:d.form,date:d.date,reportDate:d.reportDate,filed:d.filed,url:d.url,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,320))}))}}:null,news:(x.news||[]).slice(0,2),sources:(x.sources||[]).slice(0,4),limitations:(x.limitations||[]).slice(0,6)}));
         // Preflight de WARREN: no ejecutar un modelo con una investigación solicitada sin identidad/evidencia utilizable.
          const lastQuestion=String(cleanMessages[cleanMessages.length-1]?.content||"");
          const portfolioOnlyIntent=/\b(mi cartera|mi portafolio|mis posiciones|mis activos|mi seguimiento)\b/i.test(lastQuestion)&&!/\b(ticker|acciones de|empresa|compañ[ií]a|cotizaci[oó]n de|ETF|ISIN)\b/i.test(lastQuestion);
@@ -2800,13 +2800,27 @@ export default {
            return false;
          };
          const evidenceStatus=research.map(x=>{
-           const identity=x.identity||{};
-           const identityValid=identity.validated===true||identity.valid===true;
+           // La identidad puede llegar validada por el endpoint principal, Yahoo Search o la auditoría.
+           const identityCandidates=[
+             x.identity,
+             x.fundamentals?.identity,
+             x.quoteSearchIdentity?.identity,
+             x.audit?.identityResolution
+           ].filter(Boolean);
+           const identityValid=identityCandidates.some(identity=>
+             identity.validated===true||identity.valid===true
+           );
            const f=x.fundamentals||{};
            const rowKeys=["totalRevenue","revenue","netIncome","operatingIncome","cash","totalCash","totalDebt","totalAssets","totalCashFromOperatingActivities","operatingCashFlow","freeCashFlow","capitalExpenditures","capitalExpenditure","dilutedEPS","basicEPS"];
-           const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].some(row=>row&&rowKeys.some(key=>hasNumericEvidence(row[key]))));
-           const hasMetricObject=["financialData","keyStatistics","summaryDetail"].some(k=>f[k]&&typeof f[k]==="object"&&Object.values(f[k]).some(hasNumericEvidence));
-           const hasFundamentalEvidence=hasRows||hasMetricObject;
+           const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>
+             Array.isArray(f[k])&&f[k].some(row=>row&&rowKeys.some(key=>hasNumericEvidence(row[key])))
+           );
+           // No basta con una cotización, beta u objetivo de analistas: exigimos al menos una métrica financiera.
+           const financialMetricKeys=["totalRevenue","totalCash","totalDebt","freeCashflow","operatingCashflow","ebitda","grossProfits","netIncomeToCommon","profitMargins","revenueGrowth","earningsGrowth","grossMargins","operatingMargins"];
+           const hasFinancialMetrics=["financialData","keyStatistics","summaryDetail"].some(k=>
+             f[k]&&typeof f[k]==="object"&&financialMetricKeys.some(key=>hasNumericEvidence(f[k][key]))
+           );
+           const hasFundamentalEvidence=hasRows||hasFinancialMetrics;
            const secFacts=x.sec?.facts||{};
            const hasSecFacts=Object.values(secFacts).some(fact=>hasNumericEvidence(fact));
            const hasReviewedSecFilings=(Array.isArray(x.sec?.filings)&&x.sec.filings.some(f=>["reviewed","reviewed_fallback_fetch"].includes(f?.reviewStatus)))||
@@ -2816,7 +2830,7 @@ export default {
            const hasIrEvidence=(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>["html_downloaded_excerpted","structured_html_or_xbrl_excerpted","ixbrl_facts_extracted","PDF_TEXT_EXTRACTED_PARTIAL"].includes(d?.reviewStatus)&&((Array.isArray(d?.excerpts)&&d.excerpts.length>0)||hasNumericEvidence(d?.ixbrl?.relevantFacts))))||
              (Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.some(hasNumericEvidence));
            const hasNewsEvidence=Array.isArray(x.news)&&x.news.length>0;
-           return {identityValid,hasFundamentalEvidence,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
+           return {identityValid,hasFundamentalEvidence,hasFinancialMetrics,hasRows,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
          });
          const unverifiedResearch=research.filter((x,i)=>!evidenceStatus[i].identityValid||!evidenceStatus[i].hasUsableEvidence||(fundamentalIntent&&!evidenceStatus[i].hasFundamentalEvidence&&!evidenceStatus[i].hasSecEvidence&&!evidenceStatus[i].hasIrEvidence));
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
@@ -2847,10 +2861,10 @@ export default {
              answer,generatedAt:new Date().toISOString(),model:"not_run",provider:"none",
              qualityTier:"blocked",providerAttempts:[],sourcesUsed:[],researchLimitations:limitations,
              researchStatus:{state:"blocked",reason:noResolvedMarketTarget?"issuer_not_resolved":"identity_or_evidence_not_verified",routingMethod:routing.method||null,items:blockedItems},
-             analysisReview:{version:"warren-preflight-v1",warningCount:1,warnings:[{
+             analysisReview:{version:"warren-preflight-v2",warningCount:1,warnings:[{
                code:noResolvedMarketTarget?"issuer_not_resolved":"research_evidence_not_verified",
                severity:"high",message:answer
-             }],deterministicReview:{version:"warren-preflight-v1",assetsChecked:research.length,checks:[],warnings:[]}}
+             }],deterministicReview:{version:"warren-preflight-v2",assetsChecked:research.length,checks:evidenceStatus,warnings:[]}}
            },200,origin);
          }
          const contextLite={generatedAt:context.generatedAt||context.updatedAt,researchRouting:context.researchRouting||null,portfolioSummary:context.portfolioSummary||context.summary||null,totals:context.totals||null,positions,health:context.health||context.healthSummary||null,recentPerformanceSnapshots:(context.recentPerformanceSnapshots||[]).slice(-3),recentNews:(context.recentNews||[]).slice(-3),strategies:(context.strategies||[]).slice(-4),journal:(context.journal||[]).slice(-3),externalResearch:research,marketSearch:context.marketSearch||null};
