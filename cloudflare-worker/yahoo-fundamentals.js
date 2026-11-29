@@ -1419,6 +1419,20 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
  }
  return {version:"warren-deterministic-review-v2",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
 }
+/* Elimina párrafos duplicados exactos sin descartar el análisis completo. */
+function removeRepeatedWarrenParagraphs(answerText) {
+ const raw=String(answerText||"").replace(/\r/g,"").trim();
+ const seen=new Set(),kept=[];
+ let removed=0;
+ for(const paragraph of raw.split(/\n\s*\n+/)){
+  const key=paragraph.toLowerCase().replace(/\s+/g," ").replace(/[\u200B-\u200D\uFEFF]/g,"").trim();
+  if(!key)continue;
+  if(seen.has(key)){removed++;continue;}
+  seen.add(key);kept.push(paragraph.trim());
+ }
+ return {answer:kept.join("\n\n"),removed};
+}
+
 /* Control determinista común de integridad de respuesta WARREN. No intenta juzgar opiniones ni sustituir la verificación de fuentes. */
 function validateWarrenResponseQuality(answerText, messages=[]) {
   const answer=String(answerText||"").replace(/\r/g,"").trim();
@@ -2065,7 +2079,14 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const started=Date.now();
     try{
       const result=await item.run();
+      let duplicateParagraphsRemoved=0;
+      if(section==="warren"&&result?.response){
+        const deduped=removeRepeatedWarrenParagraphs(result.response);
+        result.response=deduped.answer;
+        duplicateParagraphsRemoved=deduped.removed;
+      }
       const qualityAudit=section==="warren"?validateWarrenResponseQuality(result?.response,options.messages):null;
+      if(qualityAudit&&duplicateParagraphsRemoved)qualityAudit.duplicateParagraphsRemoved=duplicateParagraphsRemoved;
       if(qualityAudit&&qualityAudit.status!=="passed"){
         const qualityError=new Error("La respuesta de "+item.provider+" no superó el control común de calidad: "+qualityAudit.issues.join(", "));
         qualityError.qualityAudit=qualityAudit;
@@ -3327,4 +3348,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-NULL-FINANCIAL-VALUES-FIX-2026-11-29-v1
+// MiCartera R31k0 Worker build: WARREN-DUPLICATE-PARAGRAPH-RECOVERY-2026-11-29-v1
