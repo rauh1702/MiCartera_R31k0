@@ -1356,7 +1356,24 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
  const low=String(answerText||"").toLowerCase();
  if(checks.some(x=>x.code==="revenue_yoy"&&x.status==="not_calculable")&&hasUnsupportedYoyClaim(answerText))warn("answer_mentions_unavailable_yoy","La respuesta contiene una afirmación de crecimiento YoY/interanual sin pareja comparable validada.","high");
  if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||Number(p.durationDays)>150))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
- return {version:"warren-deterministic-review-v1",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
+ for(const item of items){
+  const symbol=String(item?.symbol||"").toUpperCase()||null;
+  const identity=item?.identity?.validated??item?.identity?.valid??item?.sec?.identity?.valid;
+  const text=String(answerText||"").toLowerCase();
+  if(identity===true&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(text))
+   warn("answer_contradicts_validated_identity","La identidad del emisor sí figura como validada. Un fallo de acceso a SEC no invalida esa validación.","high",symbol);
+  const f=item?.fundamentals||{};
+  const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].length>0);
+  const docs=[...(item?.sec?.filingReview?.documents||[]),...(item?.investorRelations?.documents||[])];
+  const reviewed=Number(item?.sec?.filingReview?.documentsReviewed||item?.investorRelations?.documentsReviewed||0)>0||docs.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length>0));
+  const hasEvidence=hasRows||reviewed||Boolean(item?.audit?.officialFallbackMetrics);
+  if(hasEvidence&&/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(text))
+   warn("answer_ignores_available_financial_evidence","La investigación contiene estados financieros, métricas o documentos revisados. La respuesta debe identificar los datos disponibles y cuáles faltan.","high",symbol);
+  const secError=String(item?.sec?.error||item?.sec?.requestAudit?.error||item?.requestAudit?.secError||"");
+  if(/(?:403|401|429|timeout|timed out|forbidden|rate limit)/i.test(secError)&&/(?:no existen|no hay|no se han presentado|no se presentaron).{0,45}(?:filings|informes|documentos|presentaciones)/i.test(text))
+   warn("answer_confuses_sec_access_with_absence","El acceso a SEC falló; ese fallo no demuestra que no existan presentaciones regulatorias.","high",symbol);
+ }
+ return {version:"warren-deterministic-review-v2",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
 }
 /* Control determinista común de integridad de respuesta WARREN. No intenta juzgar opiniones ni sustituir la verificación de fuentes. */
 function validateWarrenResponseQuality(answerText, messages=[]) {
@@ -1380,6 +1397,23 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
  const yoyUnavailable=audits.some(a=>!a?.calculations?.revenueYoY);
  if(yoyUnavailable)output=removeUnsupportedYoyClaims(output).answer;
+ const identityContradiction=(Array.isArray(researchItems)?researchItems:[]).some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
+ if(identityContradiction){
+  const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
+  output=sentences.filter(s=>!/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(s)).join("").trim();
+  output+=(output?"\\n\\n":"")+"Corrección de coherencia: la investigación sí valida la identidad del emisor. La incidencia de acceso a SEC afecta a esa fuente documental, no a la identificación de la empresa.";
+ }
+ const hasFinancialEvidence=(Array.isArray(researchItems)?researchItems:[]).some(item=>{
+  const f=item?.fundamentals||{};
+  const rows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].length>0);
+  const docs=[...(item?.sec?.filingReview?.documents||[]),...(item?.investorRelations?.documents||[])];
+  return rows||Number(item?.sec?.filingReview?.documentsReviewed||item?.investorRelations?.documentsReviewed||0)>0||docs.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length>0))||Boolean(item?.audit?.officialFallbackMetrics);
+ });
+ if(hasFinancialEvidence&&/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(output)){
+  const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
+  output=sentences.filter(s=>!/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(s)).join("").trim();
+  output+=(output?"\\n\\n":"")+"Corrección de coherencia: la investigación sí contiene evidencia financiera (estados, métricas o documentos revisados). Deben exponerse los datos respaldados por esa evidencia y limitar la conclusión a las partidas o periodos que falten.";
+ }
  const low=output.toLowerCase();
  const hasCashFlow=audits.some(a=>a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0);
  if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))warnings.push({code:"cash_flow_not_operating_loss",severity:"medium",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
