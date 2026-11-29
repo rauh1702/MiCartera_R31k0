@@ -2520,6 +2520,39 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             return null;
         }
 
+        function validateBackupEnvelope(importedData) {
+            // Las copias antiguas en formato array siguen siendo compatibles.
+            if (Array.isArray(importedData)) return null;
+            if (!importedData || typeof importedData !== 'object') return 'El archivo no contiene un objeto de copia válido.';
+            if (importedData.app && importedData.app !== 'MiCartera R31k0') return 'El archivo pertenece a otra aplicación.';
+            if (importedData.formatVersion !== undefined &&
+                (!Number.isInteger(Number(importedData.formatVersion)) || Number(importedData.formatVersion) < 1)) {
+                return 'La versión del formato de copia no es válida.';
+            }
+            if (importedData.exportedAt !== undefined && !Number.isFinite(Date.parse(importedData.exportedAt))) {
+                return 'La fecha de creación de la copia no es válida.';
+            }
+            const arraySections = [
+                'assets', 'strategies', 'watchlist', 'priceAlertHistory',
+                'performanceHistory', 'riskHistory', 'financialEvents', 'investmentJournal'
+            ];
+            for (const key of arraySections) {
+                if (importedData[key] !== undefined && !Array.isArray(importedData[key])) {
+                    return 'La sección "' + key + '" está dañada o tiene un formato incorrecto. No se ha importado nada.';
+                }
+            }
+            if (importedData.localStorage !== undefined &&
+                (!importedData.localStorage || typeof importedData.localStorage !== 'object' ||
+                 Array.isArray(importedData.localStorage))) {
+                return 'La sección de configuración local está dañada. No se ha importado nada.';
+            }
+            if (importedData.financialEventsSync !== undefined &&
+                typeof importedData.financialEventsSync !== 'string') {
+                return 'La sección de sincronización de eventos financieros no es válida.';
+            }
+            return null;
+        }
+
         function importDataFromFile(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -2527,8 +2560,13 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             reader.onload = function(e) {
                 try {
                     const importedData = JSON.parse(e.target.result);
+                    const envelopeError = validateBackupEnvelope(importedData);
+                    if (envelopeError) {
+                        alert('No se puede importar esta copia: ' + envelopeError);
+                        return;
+                    }
                     // Compatibilidad: admite las copias antiguas (un array de activos)
-                    // y el nuevo formato que incluye cartera + estrategias.
+                    // y el formato completo de MiCartera. Primero se valida el archivo entero.
                     const importedAssets = Array.isArray(importedData) ? importedData : importedData && importedData.assets;
                     if (Array.isArray(importedAssets) && importedAssets.length > 0) {
                         const validationError = validateImportedAssets(importedAssets);
