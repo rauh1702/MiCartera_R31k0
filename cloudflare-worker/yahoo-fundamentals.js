@@ -2593,7 +2593,8 @@ export default {
         const research=(context.externalResearch||[]).slice(0,2).map(x=>({symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status||null,identity:x.identity||null,requestAudit:x.requestAudit||null,audit:compactWarrenEvidence(x.audit||null),investorRelations:x.investorRelations?{...compactWarrenEvidence(x.investorRelations),ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,100)}:null,researchGeneratedAt:x.generatedAt||x.updatedAt||null,fundamentals:x.fundamentals?{price:x.fundamentals.price,summaryDetail:x.fundamentals.summaryDetail,keyStatistics:x.fundamentals.keyStatistics,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,3),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,2),annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,2),annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization,dataCoverage:x.fundamentals.dataCoverage}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity||null,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/SharesOutstanding|SharesIssued|Warrants|Convertible|WeightedAverageNumberOfDiluted|StockIssuedDuringPeriod|OptionsOutstanding|NonvestedNumber|ProceedsFromStockIssued/i.test(k)).slice(0,12)),filings:(x.sec.filings||[]).slice(0,6),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,4).map(d=>({form:d.form,date:d.date,reportDate:d.reportDate,filed:d.filed,url:d.url,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,320))}))}}:null,news:(x.news||[]).slice(0,2),sources:(x.sources||[]).slice(0,4),limitations:(x.limitations||[]).slice(0,6)}));
         // Preflight de WARREN: no ejecutar un modelo con una investigación solicitada sin identidad/evidencia utilizable.
          const lastQuestion=String(cleanMessages[cleanMessages.length-1]?.content||"");
-         const researchIntent=/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n)\b/i.test(lastQuestion);
+         const portfolioOnlyIntent=/\b(mi cartera|mi portafolio|mis posiciones|mis activos|mi seguimiento)\b/i.test(lastQuestion)&&!/\b(ticker|acciones de|empresa|compañ[ií]a|cotizaci[oó]n de|ETF|ISIN)\b/i.test(lastQuestion);
+         const researchIntent=!portfolioOnlyIntent&&/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n)\b/i.test(lastQuestion);
          const routing=context.researchRouting||{};
          const marketSearch=context.marketSearch||null;
          const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
@@ -2602,7 +2603,9 @@ export default {
          const unverifiedResearch=research.filter(x=>{
            const identity=x.identity||{};
            const identityValid=identity.validated===true||identity.valid===true;
-           const hasEvidence=Boolean(x.fundamentals||x.sec||
+           const hasSecEvidence=Boolean(x.sec&&(Object.keys(x.sec.facts||{}).length||(Array.isArray(x.sec.filings)&&x.sec.filings.length)||(Number(x.sec.filingReview?.documentsReviewed)||0)>0||(Number(x.sec.alternativeFilingReview?.documentsReviewed)||0)>0));
+           const hasIrEvidence=Boolean(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length)));
+           const hasEvidence=Boolean(x.fundamentals||hasSecEvidence||hasIrEvidence||
              (Array.isArray(x.news)&&x.news.length)||
              (Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.length));
            return !identityValid||!hasEvidence;
@@ -2610,7 +2613,7 @@ export default {
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
            (routing.method==="market_search"&&Boolean(marketSearch));
          if(researchIntent&&((noResolvedMarketTarget&&explicitlyRequestedResearch)||
-             (explicitlyRequestedResearch&&research.length>0&&unverifiedResearch.length===research.length))){
+             (explicitlyRequestedResearch&&research.length>0&&unverifiedResearch.length>0))){
            const blockedItems=research.map(x=>({
              symbol:x.symbol||null,name:x.name||x.companyName||null,
              identityValidated:Boolean(x.identity?.validated===true||x.identity?.valid===true),
