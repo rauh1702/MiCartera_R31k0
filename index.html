@@ -3742,7 +3742,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 }
                 const conversation=warrenMessages.slice(-4).map(m=>({role:m.role,content:m.content.slice(- (m.role==='user'?900:450))}));
                 if(conversation[0]?.role==='assistant')conversation.shift();
-                const aiController=new AbortController(),aiTimer=setTimeout(()=>aiController.abort(),85000);
+                const aiController=new AbortController(),aiTimer=setTimeout(()=>aiController.abort(),200000);
                 let response;
                 try{response=await fetch(ASSET_NEWS_WORKER+'/ai/warren-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context:JSON.parse(contextJson),messages:conversation,_ai:getAIRequestConfig('warren')}),signal:aiController.signal});}
                 finally{clearTimeout(aiTimer);}
