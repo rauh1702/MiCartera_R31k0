@@ -3149,4 +3149,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-UNIVERSAL-ISSUER-RESEARCH-2026-11-28-v1
+// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v1
