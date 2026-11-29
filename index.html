@@ -3571,7 +3571,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             warrenBusy=true;renderWarrenMessages();if(button){button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';}if(status)status.textContent='WARREN está investigando empresas, fundamentales, noticias y cartera…';
             const contextStatus=document.getElementById('warren-context-status');if(contextStatus)contextStatus.textContent='Consultando fundamentales, SEC EDGAR, noticias y datos de cartera…';
             try{
-                const context=buildPortfolioAnalystPayload();
+                let context=buildPortfolioAnalystPayload();
                 // Prioridad 1: respetar un ticker escrito explícitamente por el usuario.
                 // No obligar a que el activo exista en cartera/seguimiento ni a resolverlo primero con market search.
                 const explicitTickerMatch=question.match(/\b(?:ticker|símbolo|simbolo)\s*[:=]\s*([A-Z0-9.^=_-]{1,15})/i);
