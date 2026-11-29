@@ -766,11 +766,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         <button type="button" onclick="showPortfolioAnalystView()"><i class="fa-solid fa-brain"></i>Analista IA</button>
                         <button type="button" onclick="showScenarioSimulatorView()"><i class="fa-solid fa-flask"></i>Simulador de escenarios</button>
                         <button type="button" onclick="showPerformanceView()"><i class="fa-solid fa-chart-line"></i>Rentabilidad</button>
+                        <button type="button" id="strategies-menu-button" onclick="showStrategiesView()"><i class="fa-solid fa-chess-knight text-emerald-300"></i>Estrategias <span id="strategy-review-badge" hidden aria-label="Revisiones pendientes">0</span></button>
                         <button type="button" onclick="showInvestmentJournalView()"><i class="fa-solid fa-book-open"></i>Diario de inversión <span id="journal-review-badge" hidden class="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">0</span></button>
                     </div>
                 </div>
                 <button type="button" class="r31-nav-button" onclick="showFinancialCalendarView()"><i class="fa-solid fa-calendar-days text-violet-300"></i> Eventos <span id="financial-event-badge" hidden class="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">0</span></button>
-                <button type="button" id="strategies-menu-button" class="r31-nav-button" onclick="showStrategiesView()"><i class="fa-solid fa-chess-knight text-emerald-300"></i> Estrategias <span id="strategy-review-badge" hidden aria-label="Revisiones pendientes">0</span></button>
                 <button type="button" class="r31-nav-button r31-save-button" onclick="runMenuAction(manualSave)"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
             </nav>
             <div id="headerToolbar" class="flex items-center gap-3 w-full">
