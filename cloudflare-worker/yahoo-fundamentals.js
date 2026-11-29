@@ -1354,7 +1354,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
 }
 
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
-  const provider = ["cloudflare","openrouter","auto","gemini","groq"].includes(String(selection.provider||"").toLowerCase()) ? String(selection.provider).toLowerCase() : "auto";
+  const provider = ["cloudflare","openrouter","auto","gemini","groq","sambanova"].includes(String(selection.provider||"").toLowerCase()) ? String(selection.provider).toLowerCase() : "auto";
   const model = String(selection.model||"openrouter/free").trim().slice(0,180) || "openrouter/free";
   const cloudflare = async () => {
     const startedAt=Date.now(),isWarren=String(selection.section||"")==="warren";
@@ -1595,6 +1595,47 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     audit.failureStage="completed";
     return {response:textOut,model,provider:"gemini",geminiAudit:audit};
   };
+  const sambanova = async () => {
+    if (!env?.SAMBANOVA_API_KEY) throw new Error("Falta el Secret SAMBANOVA_API_KEY.");
+    const model = "gpt-oss-120b";
+    const isWarren = String(selection.section||"") === "warren";
+    let messages = Array.isArray(options.messages) ? options.messages.map(m => ({...m})) : [];
+    if (isWarren) {
+      const si = messages.findIndex(m => m.role === "system");
+      if (si >= 0) {
+        const original = String(messages[si].content || "");
+        const marker = "Contexto financiero (JSON):";
+        const mi = original.lastIndexOf(marker);
+        const payload = mi >= 0 ? original.slice(mi + marker.length).trim() : "";
+        const compact = [
+          "Eres WARREN, analista financiero independiente. Responde en español de España, claro, directo y crítico.",
+          "Usa solo evidencia recibida. No inventes cifras, precios, noticias, causas, fechas, periodos ni fuentes. Null/ausente significa No disponible, nunca cero.",
+          "Valida identidad, ticker, nombre legal, mercado y divisa. Prioriza SEC y fuentes oficiales; Yahoo es secundario. Distingue documentos descubiertos de documentos realmente revisados.",
+          "Compara periodos equivalentes. YoY requiere mismo periodo del año anterior; QoQ el periodo inmediatamente anterior. Separa flujo trimestral, acumulado y anual. No confundas caja con flujo de caja, deuda con pasivo, backlog con ingresos ni pipeline con contratos.",
+          "Separa hechos, cálculos, interpretación y lagunas. Si faltan datos, dilo. No inventes múltiplos, precio objetivo ni recomendación personalizada.",
+          "SALIDA: responde la pregunta concreta en un informe conciso, con conclusión, fortalezas, riesgos, catalizadores verificables y datos pendientes. Evita repetir fichas completas."
+        ].join("\n");
+        messages[si].content = compact + (payload ? "\n\n" + marker + "\n" + payload : "");
+      }
+    }
+    const response = await fetchWithTimeout("https://api.sambanova.ai/v1/chat/completions", {
+      method: "POST",
+      headers: {"Authorization":"Bearer " + env.SAMBANOVA_API_KEY,"Content-Type":"application/json"},
+      body: JSON.stringify({model,messages,max_tokens:isWarren?2200:1800,temperature:0.2,stream:false})
+    }, 52000);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = String(data?.error?.message || data?.message || "error").slice(0,500);
+      throw new Error("SambaNova HTTP " + response.status + ": " + detail);
+    }
+    const choice = data?.choices?.[0] || {};
+    const answer = String(choice?.message?.content || "").trim();
+    const finish = String(choice?.finish_reason || "no indicado");
+    if (!answer || finish === "length") {
+      throw new Error("SambaNova no completó la respuesta: finish_reason=" + finish + ", texto=" + answer.length + " caracteres.");
+    }
+    return {response:answer,model:String(data?.model || model),provider:"sambanova"};
+  };
   const groq = async () => {
     if (!env?.GROQ_API_KEY) throw new Error("Falta el Secret GROQ_API_KEY.");
     const model = selection.model && selection.model !== "auto" && provider === "groq" ? selection.model : "openai/gpt-oss-120b";
@@ -1722,6 +1763,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
   if(provider==="cloudflare")return await cloudflare();
   if(provider==="gemini")return await gemini();
   if(provider==="groq")return await groq();
+  if(provider==="sambanova")return await sambanova();
   if(provider==="openrouter")return await openrouter();
   const section=String(selection.section||"general");
   const routes={
@@ -1730,7 +1772,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     monthly:[{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare},{provider:"groq",run:groq}],
     journal:[{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare},{provider:"gemini",run:gemini}],
     strategy:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
-    warren:[{provider:"groq",run:groq},{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare}]
+    warren:[{provider:"groq",run:groq},...(env?.SAMBANOVA_API_KEY?[{provider:"sambanova",run:sambanova}]:[]),{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare}]
   };
   const route=routes[section]||[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],failures=[],attempts=[];
   for(const item of route){
