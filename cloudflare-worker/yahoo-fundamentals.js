@@ -1318,7 +1318,7 @@ function removeUnsupportedYoyClaims(answerText) {
  const sentences=String(answerText||"").match(/[^.!?\n]+[.!?]?/g)||[];
  let removed=false;
  const kept=sentences.filter(sentence=>{
-  if(!/\\b(?:yoy|interanual|interanuales)\\b/i.test(sentence))return true;
+  if(!/\b(?:yoy|interanual|interanuales)\b/i.test(sentence))return true;
   const disclaimer=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos))/i.test(sentence);
   if(disclaimer)return true;
   removed=true;return false;
