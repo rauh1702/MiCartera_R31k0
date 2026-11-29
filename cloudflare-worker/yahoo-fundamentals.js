@@ -1646,6 +1646,32 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_valuation_claim_removed",severity:"high",message:"Se retiró un juicio de valoración relativa sin múltiplos y referencias comparables verificadas."});
  }
+ // Sustituir apartados completos cuando no existe evidencia específica; no dejar frases promocionales residuales.
+ const replaceNamedSection=(text,name,replacement)=>{
+   const re=new RegExp("(^|\\n)(\\s*\\*\\*"+name+"\\s*:?\\*\\*[^\\n]*)([\\s\\S]*?)(?=\\n\\s*(?:\\*\\*[A-ZÁÉÍÓÚÜÑ][^*\\n]{1,90}\\*\\*|#{1,4}\\s)|$)","i");
+   return text.replace(re,(_,lead,heading)=>lead+heading+" "+replacement);
+ };
+ if(!hasExplicitLeadershipEvidence){
+   const before=output;
+   output=replaceNamedSection(output,"Fortalezas","No se han validado fortalezas competitivas específicas con la evidencia disponible en esta consulta.");
+   if(output!==before)warnings.push({code:"unverified_strengths_section_replaced",severity:"medium",message:"Se sustituyó el apartado de fortalezas porque no había evidencia específica verificable."});
+ }
+ if(!hasCompanyRiskEvidence){
+   const before=output;
+   output=replaceNamedSection(output,"Riesgos","No se han validado riesgos específicos de la empresa en las fuentes revisadas. Esto no significa que no existan; requiere revisar documentación y datos operativos.");
+   if(output!==before)warnings.push({code:"unverified_company_risks_section_replaced",severity:"medium",message:"Se sustituyeron riesgos genéricos que no estaban vinculados a evidencia específica."});
+ }
+ if(!hasVerifiedCatalystEvidence){
+   const before=output;
+   output=replaceNamedSection(output,"Catalizadores verificables","No se han identificado catalizadores corporativos verificables en esta consulta.");
+   output=replaceNamedSection(output,"Catalizadores","No se han identificado catalizadores corporativos verificables en esta consulta.");
+   if(output!==before)warnings.push({code:"unverified_catalysts_section_replaced",severity:"high",message:"Se sustituyeron planes y catalizadores especulativos sin evidencia trazable."});
+ }
+ if(!hasValuationEvidence){
+   const before=output;
+   output=replaceNamedSection(output,"Valoración global","No evaluable: faltan múltiplos, precio de referencia y comparables financieros verificados. No es posible concluir si la acción está cara o barata.");
+   if(output!==before)warnings.push({code:"unverified_global_valuation_replaced",severity:"high",message:"Se sustituyó una valoración incompleta o contradictoria sin métricas comparables."});
+ }
  // Evitar contradicciones de mercado: solo conservar la bolsa si una fuente de identidad la confirma.
  const exchangeFor=item=>{
    const candidates=[
@@ -1668,11 +1694,12 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unverified_exchange_claim_removed",severity:"high",message:"Se retiró la bolsa de cotización porque la fuente de identidad disponible no confirma de forma inequívoca el mercado."});
- } else if(/NYSE|NASDAQ/i.test(output)){
-   const wrong=/NYSE/i.test(confirmedExchange)?/\bNASDAQ\b/i:/\bNYSE\b/i;
+ } else if(/NYSE|NASDAQ|bolsa de Nueva York|New York Stock Exchange/i.test(output)){
+   const confirmedIsNyse=/NYSE|New York Stock Exchange/i.test(confirmedExchange);
+   const wrong=confirmedIsNyse?/(?:NASDAQ|bolsa de Nueva York|New York Stock Exchange)/i:/(?:NYSE|bolsa de Nueva York|New York Stock Exchange)/i;
    if(wrong.test(output)){
      output=output.replace(/[^.!?\n]+[.!?]?/g,sentence=>wrong.test(sentence)?"":sentence).trim();
-     warnings.push({code:"conflicting_exchange_claim_removed",severity:"high",message:"Se retiró una bolsa contradictoria con la identificada por la fuente de cotización."});
+     warnings.push({code:"conflicting_exchange_claim_removed",severity:"high",message:"Se retiró una referencia a una bolsa contradictoria con el mercado confirmado por la fuente de identidad."});
    }
  }
  // La falta de datos es una limitación de esta consulta, nunca evidencia de problemas de gestión o solvencia.
@@ -3288,7 +3315,7 @@ export default {
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
         const finalAnswer=appendDeterministicFinancialFacts(generalGuardrails.answer,research);
-        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v9",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v10",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3401,4 +3428,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-SECTOR-CLAIMS-GUARDRAILS-2026-11-30-v2
+// MiCartera R31k0 Worker build: WARREN-SECTION-EVIDENCE-GUARDRAILS-2026-11-30-v1
