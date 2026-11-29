@@ -4272,7 +4272,27 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             persistWatchlist();
             renderWatchlist();
         }
-        function renderWatchlist(){renderPriceAlertHistory();const box=document.getElementById('watchlist-list'),empty=document.getElementById('watchlist-empty');if(!box)return;empty.classList.toggle('hidden',watchlistData.length>0);box.innerHTML=watchlistData.map((a,i)=>{const ch=Number(a.changePct);const change=a.changePct==null?'—':`${ch>=0?'+':''}${ch.toFixed(2)}%`;return `<article class="watch-card" role="button" tabindex="0" aria-label="Abrir ficha de activo" onclick="openWatchDetail(${i})" onkeydown="if(event.key===&quot;Enter&quot;||event.key===&quot; &quot;){event.preventDefault();openWatchDetail(${i});}"><div class="flex justify-between gap-2"><div class="min-w-0"><h3 class="font-extrabold text-lg truncate">${escapeStrategyHtml(a.name)}</h3><p class="watch-meta">${escapeStrategyHtml(a.symbol)} · ${escapeStrategyHtml(a.exchange||'')} · ${escapeStrategyHtml(a.currency||'')}</p></div><button onclick="event.stopPropagation();removeFromWatchlist(${i})" class="text-rose-300 hover:text-rose-100" title="Dejar de seguir"><i class="fa-solid fa-xmark"></i></button></div><div class="watch-price mt-4">${a.priceEUR==null?'—':a.priceEUR.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:4})+' €'}</div><div class="flex justify-between items-center mt-2"><span class="text-sm font-bold ${a.changePct==null?'text-slate-300':ch>=0?'text-emerald-400':'text-rose-400'}">${change} día</span><span class="watch-meta">${a.lastUpdate?'Actualizado '+new Date(a.lastUpdate).toLocaleTimeString('es-ES'):(a.error||'Pendiente de cotización')}</span></div></article>`;}).join('');}
+        function renderWatchlist(){
+            renderPriceAlertHistory();
+            const box=document.getElementById('watchlist-list'),empty=document.getElementById('watchlist-empty');
+            if(!box)return;
+            empty.classList.toggle('hidden',watchlistData.length>0);
+            box.innerHTML=watchlistData.map((a,i)=>{
+                const ch=Number(a.changePct);
+                const change=a.changePct==null?'—':`${ch>=0?'+':''}${ch.toFixed(2)}%`;
+                const price=Number(a.priceEUR)||0;
+                const targets=[];
+                if(Number(a.targetBuyPrice)>0)targets.push({label:'Compra',value:Number(a.targetBuyPrice)});
+                if(Number(a.targetSellPrice)>0)targets.push({label:'Venta',value:Number(a.targetSellPrice)});
+                const targetSummary=targets.length?'<div class="mt-3 flex flex-wrap gap-2">'+targets.map(t=>{
+                    const distance=targetDistanceText(price,t.value);
+                    const reached=price>0&&(t.label==='Compra'?price<=t.value:price>=t.value);
+                    return `<span class="rounded-lg px-2 py-1 text-[10px] font-bold ${reached?'bg-emerald-900/70 text-emerald-200':'bg-slate-700 text-slate-200'}">${t.label}: ${t.value.toLocaleString('es-ES',{maximumFractionDigits:4})} € · ${distance}${reached?' · alcanzado':''}</span>`;
+                }).join('')+'</div>':'';
+                const pctAlert=(Number(a.targetUpPct)>0||Number(a.targetDownPct)>0)?'<p class="mt-1 text-[10px] text-cyan-200">Alerta porcentual configurada'+((a.targetUpPctAlerted||a.targetDownPctAlerted)?' · umbral notificado':'')+'</p>':'';
+                return `<article class="watch-card" role="button" tabindex="0" aria-label="Abrir ficha de activo" onclick="openWatchDetail(${i})" onkeydown="if(event.key===&quot;Enter&quot;||event.key===&quot; &quot;){event.preventDefault();openWatchDetail(${i});}"><div class="flex justify-between gap-2"><div class="min-w-0"><h3 class="font-extrabold text-lg truncate">${escapeStrategyHtml(a.name)}</h3><p class="watch-meta">${escapeStrategyHtml(a.symbol)} · ${escapeStrategyHtml(a.exchange||'')} · ${escapeStrategyHtml(a.currency||'')}</p></div><button onclick="event.stopPropagation();removeFromWatchlist(${i})" class="text-rose-300 hover:text-rose-100" title="Dejar de seguir"><i class="fa-solid fa-xmark"></i></button></div><div class="watch-price mt-4">${a.priceEUR==null?'—':a.priceEUR.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:4})+' €'}</div><div class="flex justify-between items-center mt-2"><span class="text-sm font-bold ${a.changePct==null?'text-slate-300':ch>=0?'text-emerald-400':'text-rose-400'}">${change} día</span><span class="watch-meta">${a.lastUpdate?'Actualizado '+new Date(a.lastUpdate).toLocaleTimeString('es-ES'):(a.error||'Pendiente de cotización')}</span></div>${targetSummary}${pctAlert}</article>`;
+            }).join('');
+        }
 
         let watchDetailChart = null, watchDetailIndex = null, watchDetailRange = "year";
         let watchDetailRequestId = 0;
