@@ -1541,7 +1541,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
    let removed=false;
    output=sentences.filter(sentence=>{
-     const claim=/(?:creciente|fuerte|elevada|alta) demanda (?:por|de|para) (?:los? )?(?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|demanda (?:creciente|fuerte|elevada|alta) (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|aumento de la demanda (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable)/i.test(sentence);
+     const claim=/(?:creciente|fuerte|elevada|alta|gran) demanda (?:por|de|para) (?:los? )?(?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|demanda (?:creciente|fuerte|elevada|alta) (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable|sus productos)|aumento de la demanda (?:de|por) (?:veh[ií]culos? el[eé]ctricos?|energ[ií]a renovable)/i.test(sentence);
      if(claim){removed=true;return false;}
      return true;
    }).join("").trim();
@@ -1572,6 +1572,16 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_catalyst_claim_removed",severity:"high",message:"Se retiró un supuesto plan o catalizador corporativo sin comunicado o evidencia concreta revisada."});
+ }
+ // Cubrir formulaciones frecuentes en plural y adjetivos promocionales no capturados por el filtro anterior.
+ if(!hasExplicitLeadershipEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     if(/(?:una de las empresas? l[ií]deres|empresas? l[ií]deres|fuerte presencia en el mercado|gran demanda por sus productos)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_competitive_strength_removed",severity:"medium",message:"Se retiró una afirmación promocional de liderazgo, presencia o demanda sin evidencia específica."});
  }
  // Las fortalezas competitivas no se presentan como hechos sin evidencia comparativa.
  const hasLeadershipEvidence=items.some(item=>Boolean(item?.audit?.leadershipEvidence)||Boolean(item?.fundamentals?.industryPositionEvidence));
@@ -3391,4 +3401,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-SECTOR-CLAIMS-GUARDRAILS-2026-11-30-v1
+// MiCartera R31k0 Worker build: WARREN-SECTOR-CLAIMS-GUARDRAILS-2026-11-30-v2
