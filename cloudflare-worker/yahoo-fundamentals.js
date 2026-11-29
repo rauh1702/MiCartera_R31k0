@@ -1444,14 +1444,11 @@ function removeUnsupportedMarketClaims(answer,researchItems) {
   for(const part of parts){
     const targetClaim=/(?:precio\s+(?:medio\s+)?objetivo|objetivo\s+de\s+precio|target\s+price|target\s+mean)/i.test(part);
     const buyClaim=/(?:recomendaci[oó]n\s+(?:de\s+)?compra|recomendaci[oó]n\s+buy|\b(?:strong buy|buy rating|consenso de compra)\b)/i.test(part);
-    if(targetClaim&&!hasTargetEvidence){
-      warnings.push({code:"unsupported_price_target_removed",severity:"high",message:"Se ha retirado una afirmación de precio objetivo porque la investigación no contiene un campo de consenso/objetivo verificable."});
-      continue;
-    }
-    if(buyClaim&&!hasRecommendationEvidence){
-      warnings.push({code:"unsupported_buy_recommendation_removed",severity:"high",message:"Se ha retirado una recomendación de compra porque la investigación no contiene un campo de recomendación verificable."});
-      continue;
-    }
+    const rejectTarget=targetClaim&&!hasTargetEvidence;
+    const rejectBuy=buyClaim&&!hasRecommendationEvidence;
+    if(rejectTarget)warnings.push({code:"unsupported_price_target_removed",severity:"high",message:"Se ha retirado una afirmación de precio objetivo porque la investigación no contiene un campo de consenso/objetivo verificable."});
+    if(rejectBuy)warnings.push({code:"unsupported_buy_recommendation_removed",severity:"high",message:"Se ha retirado una recomendación de compra porque la investigación no contiene un campo de recomendación verificable."});
+    if(rejectTarget||rejectBuy)continue;
     kept.push(part);
   }
   return {answer:kept.join(" ").replace(/\n{3,}/g,"\n\n").trim(),warnings:[...new Map(warnings.map(w=>[w.code,w])).values()]};
