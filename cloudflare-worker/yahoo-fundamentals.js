@@ -2063,7 +2063,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-FOLLOWUP-ROUTING-FIX-2026-11-30-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-CONCISE-ANALYST-STYLE-2026-11-30-v1" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -3284,4 +3284,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-REASONING-FIRST-GUARDRAILS-2026-11-30-v2
+// MiCartera R31k0 Worker build: WARREN-CONCISE-ANALYST-STYLE-2026-11-30-v1
