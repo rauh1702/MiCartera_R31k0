@@ -1771,28 +1771,21 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             </div>
             
             <div class="p-6 overflow-y-auto space-y-6">
-                <!-- Asset Settings (Category, Independent Asset Type, Current Price & Color) -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <div>
-                        <label class="text-xs font-semibold text-slate-700 block mb-1">Categoría Sectorial</label>
-                        <select id="modal-category-select" onchange="updateAssetCategory(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-medium"></select>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-semibold text-slate-700 block mb-1">Tipo de Activo Independiente</label>
-                        <select id="modal-assettype-select" onchange="updateAssetType(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-semibold text-indigo-600"></select>
-                    </div>
-
-                    <div>
-                        <label class="text-xs font-semibold text-slate-700 block mb-1">Cotización Mercado (€) <span class="text-[10px] text-cyan-600 font-normal">(Auto G.Finance)</span></label>
-                        <div class="flex gap-1">
-                            <input type="number" step="0.001" id="modal-currentprice-input" onchange="updateCurrentPrice(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold text-slate-800">
-                            <button onclick="fetchSingleAssetPrice(currentActiveAsset.name)" class="bg-cyan-100 text-cyan-700 hover:bg-cyan-200 px-2 rounded-lg text-xs" title="Actualizar cotización ahora">
-                                <i class="fa-solid fa-sync"></i>
-                            </button>
-                        </div>
+                <!-- Cotización siempre visible; clasificación plegada porque cambia pocas veces -->
+                <div class="rounded-xl border border-cyan-200 bg-cyan-50/70 p-3">
+                    <label class="text-xs font-semibold text-slate-700 block mb-1">Cotización de mercado (€) <span class="text-[10px] text-cyan-700 font-normal">(Auto G.Finance)</span></label>
+                    <div class="flex gap-2">
+                        <input type="number" step="0.001" id="modal-currentprice-input" onchange="updateCurrentPrice(this.value)" class="w-full text-sm p-2.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800">
+                        <button onclick="fetchSingleAssetPrice(currentActiveAsset.name)" class="bg-cyan-600 text-white hover:bg-cyan-700 px-4 rounded-lg text-sm" title="Actualizar cotización ahora" aria-label="Actualizar cotización"><i class="fa-solid fa-sync"></i></button>
                     </div>
                 </div>
+                <details class="rounded-xl border border-slate-200 bg-slate-50">
+                    <summary class="cursor-pointer select-none px-4 py-3 text-xs font-bold text-slate-700">Clasificación del activo · Categoría y tipo</summary>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 pt-1">
+                        <div><label class="text-xs font-semibold text-slate-700 block mb-1">Categoría Sectorial</label><select id="modal-category-select" onchange="updateAssetCategory(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-medium"></select></div>
+                        <div><label class="text-xs font-semibold text-slate-700 block mb-1">Tipo de Activo Independiente</label><select id="modal-assettype-select" onchange="updateAssetType(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-semibold text-indigo-600"></select></div>
+                    </div>
+                </details>
 
                 <!-- Summary cards inside modal -->
                 <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
@@ -1822,10 +1815,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     </div>
                 </div>
 
-                <div id="operationsIntegrityContainer"></div>
+                <details class="rounded-xl border border-slate-200 bg-slate-50"><summary class="cursor-pointer select-none px-4 py-3 text-xs font-bold text-slate-700">Integridad de operaciones · Ver comprobaciones</summary><div id="operationsIntegrityContainer" class="px-3 pb-3"></div></details>
 
                 <!-- Objetivos y alertas de precio -->
-                <div class="bg-amber-50/70 border border-amber-200 p-4 rounded-xl space-y-3">
+                <details class="rounded-xl border border-amber-200 bg-amber-50/70"><summary class="cursor-pointer select-none px-4 py-3 text-xs font-bold text-amber-900"><i class="fa-solid fa-bullseye mr-1.5"></i> Objetivos y alertas</summary><div class="p-4 pt-1 space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                             <i class="fa-solid fa-bullseye"></i> Objetivos y alertas
@@ -1859,10 +1852,9 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         </button>
                     </div>
                     <p id="asset-target-status" class="text-[11px] text-slate-600">No hay objetivos configurados.</p><div id="asset-target-distance" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-                </div>
-
+                    </div></details>
                 <!-- Simulation tool inside modal -->
-                <div class="bg-blue-50/70 border border-blue-200 p-4 rounded-xl space-y-3">
+                <details class="rounded-xl border border-blue-200 bg-blue-50/70"><summary class="cursor-pointer select-none px-4 py-3 text-xs font-bold text-blue-900"><i class="fa-solid fa-calculator mr-1.5"></i> Simulador rápido PMP</summary><div class="p-4 pt-1 space-y-3">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
                         <i class="fa-solid fa-calculator"></i> Simulador Rápido PMP
                     </h4>
@@ -1894,8 +1886,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <div id="sim-result" class="hidden p-2.5 bg-white rounded-lg border border-blue-200 text-xs text-slate-700">
                         <!-- Simulation Result Output -->
                     </div>
-                </div>
-
+                    </div></details>
                 <!-- Transactions History -->
                 <div>
                     <div class="flex justify-between items-center mb-3">
