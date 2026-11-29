@@ -2626,13 +2626,14 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     return;
                 }
                 if (tx.type === 'Compra') {
-                    lots.push({qty, unitCost: price + comm / qty, date});
+                    lots.push({qty, unitCost:price + comm / qty, date});
                     available += qty;
                 } else if (tx.type === 'Venta') {
+                    const coveredQty = Math.min(qty, available);
                     if (qty > available + eps) {
                         warnings.push('Venta de ' + date + ': faltan ' + (qty - available).toFixed(6) + ' títulos para cubrirla con compras anteriores.');
                     }
-                    let remaining = Math.min(qty, available);
+                    let remaining = coveredQty;
                     let cost = 0;
                     while (remaining > eps && lots.length) {
                         const lot = lots[0];
@@ -2642,14 +2643,15 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         remaining -= used;
                         if (lot.qty <= eps) lots.shift();
                     }
-                    available = Math.max(0, available - Math.min(qty, available));
-                    const matchedQty = Math.min(qty, Math.max(0, qty - Math.max(0, qty - (available + Math.min(qty, available)))));
-                    // Recalcular el resultado sobre la cantidad efectivamente cubierta por lotes FIFO.
-                    const covered = qty - Math.max(0, qty - (available + Math.min(qty, available)));
-                    const soldCovered = Math.min(qty, Math.max(0, cost > 0 ? (function(){ let c=0; return c; })() : 0));
-                    const actualCovered = Math.min(qty, Math.max(0, (function(){ return qty - Math.max(0, qty - (available + Math.min(qty, available))); })()));
-                    const saleProfit = ((qty * price) - comm) - cost;
-                    if (saleProfit < -0.005) lossSales.push({date, qty, profit:saleProfit});
+                    available = Math.max(0, available - coveredQty);
+                    if (coveredQty > eps) {
+                        const allocatedCommission = comm * (coveredQty / qty);
+                        const netProceeds = coveredQty * price - allocatedCommission;
+                        const profit = netProceeds - cost;
+                        if (profit < -0.005) lossSales.push({date, qty:coveredQty, profit});
+                    }
+                } else {
+                    warnings.push('Tipo de operación desconocido (' + date + ').');
                 }
             });
 
@@ -2660,7 +2662,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     const delta = Math.abs(Date.parse(tx.date + 'T00:00:00Z') - saleTime);
                     return delta <= 62 * 86400000;
                 });
-                if (nearbyBuy) warnings.push('Posible recompra de valores homogéneos alrededor de la venta con pérdida del ' + loss.date + '. Revisa la regla antiaplicación (2 meses si cotiza en mercado regulado; 1 año en ciertos valores no cotizados).');
+                if (nearbyBuy) warnings.push('Posible recompra de valores homogéneos alrededor de la venta con pérdida del ' + loss.date + '. Revisa la regla antiaplicación: 2 meses para valores cotizados en mercado regulado y 1 año para ciertos valores no cotizados. Es un aviso orientativo, no un ajuste fiscal automático.');
             });
             return {status:warnings.length ? 'review' : 'ok', operations:history.length, warnings};
         }
