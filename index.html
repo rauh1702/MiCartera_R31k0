@@ -3590,7 +3590,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const followUpIntent=/(\b(y|sus|su|esa|ese|esta|este|también|además|entonces|respecto|sobre ella|sobre él|sobre esa|sobre ese)\b|perspectivas|atractivo|como inversión|como inversi[oó]n|qué opinas|que opinas|qué tal|que tal|merece la pena|riesgos|valoración)/i.test(question);
                 const priorResearchTurn=followUpIntent?[...priorUserTurns].reverse().find(m=>{const t=String(m.content||'').trim();return t.length>3&&!/^(hola|buenas|gracias|vale|ok|perfecto|de acuerdo)[.! ]*$/i.test(t);}):null;
                 const priorResearchText=priorResearchTurn?String(priorResearchTurn.content||'').trim().slice(0,500):'';
-                const marketSearchQuery=priorResearchText?question+'\\nEmpresa/activo del turno anterior: '+priorResearchText:question;
+                const marketSearchQuery=priorResearchText?priorResearchText:question;
                 context.externalResearch=[];context.marketSearch=null;
                 let researchTargets=explicitTicker
                     ? [{symbol:explicitTicker,name:explicitName,cik:explicitCik}]
