@@ -1728,8 +1728,9 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             </div>
 
             <div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
-                <div class="xl:col-span-2 glass-card rounded-2xl border border-slate-200 p-5 shadow-sm">
-                    <div class="flex items-center justify-between mb-4"><div><h3 id="strategy-form-title" class="font-extrabold text-slate-900 text-lg">Nueva estrategia</h3><p class="text-xs text-slate-500">Planifica antes de ejecutar.</p></div><i class="fa-solid fa-chess-knight text-2xl text-cyan-600"></i></div>
+                <div id="strategy-form-modal" class="fixed inset-0 z-[120] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3">
+                    <div class="glass-card rounded-2xl border border-cyan-300/40 p-5 shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+                    <div class="flex items-center justify-between mb-4"><div><h3 id="strategy-form-title" class="font-extrabold text-slate-900 text-lg">Nueva estrategia</h3><p class="text-xs text-slate-500">Planifica antes de ejecutar.</p></div><button type="button" onclick="closeStrategyForm()" class="w-9 h-9 rounded-xl bg-slate-800 text-white hover:bg-slate-700" aria-label="Cerrar formulario"><i class="fa-solid fa-xmark"></i></button></div>
                     <form id="strategy-form" onsubmit="saveStrategy(event)" class="space-y-3">
                         <input type="hidden" id="strategy-edit-id">
                         <label class="block"><span class="text-xs font-bold text-slate-600">Nombre de la estrategia *</span><input id="strategy-name" required maxlength="90" placeholder="Ej. Acumulación progresiva en Sivers" class="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"></label>
@@ -1749,9 +1750,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         <label class="block"><span class="text-xs font-bold text-slate-600">Notas y próximos pasos</span><textarea id="strategy-notes" rows="2" placeholder="Resultados que revisar, fechas, noticias pendientes..." class="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"></textarea></label>
                         <div class="flex gap-2 pt-1"><button id="strategy-submit" type="submit" class="flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-4 py-3"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar estrategia</button><button type="button" onclick="resetStrategyForm()" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm px-4 py-3">Limpiar</button></div>
                     </form>
+                    </div>
                 </div>
                 <div class="xl:col-span-3 space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-lg font-extrabold text-slate-900">Mis planes</h3><select id="strategy-filter" onchange="renderStrategies()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"><option value="ALL">Todos los estados</option><option>Planificada</option><option>En seguimiento</option><option>Activa</option><option>Completada</option><option>Descartada</option></select></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-lg font-extrabold text-slate-900">Mis planes</h3><div class="flex items-center gap-2"><button type="button" onclick="openStrategyForm()" class="rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm px-4 py-2.5 shadow-lg shadow-cyan-950/20"><i class="fa-solid fa-plus mr-2"></i>Nueva estrategia</button><select id="strategy-filter" onchange="renderStrategies()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"><option value="ALL">Todos los estados</option><option>Planificada</option><option>En seguimiento</option><option>Activa</option><option>Completada</option><option>Descartada</option></select></div></div>
                     <div id="strategies-list" class="space-y-3"></div>
                     <div class="rounded-xl border border-cyan-200 bg-cyan-50 p-4 text-xs text-cyan-900"><i class="fa-solid fa-circle-info mr-1"></i> Las estrategias son planes y escenarios personales: no ejecutan órdenes ni modifican tus posiciones. Se guardan en el almacenamiento local de este navegador.</div>
                 </div>
@@ -7594,6 +7596,20 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('strategy-form').reset(); document.getElementById('strategy-edit-id').value = '';
             document.getElementById('strategy-form-title').textContent = 'Nueva estrategia';
             document.getElementById('strategy-submit').innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i>Guardar estrategia';
+            closeStrategyForm();
+        }
+        function openStrategyForm() {
+            resetStrategyForm();
+            const modal=document.getElementById('strategy-form-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            modal.querySelector('.max-w-2xl')?.scrollTo({top:0,behavior:'instant'});
+        }
+        function closeStrategyForm() {
+            const modal=document.getElementById('strategy-form-modal');
+            if(!modal)return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
         function saveStrategy(event) {
             event.preventDefault();
@@ -7606,7 +7622,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         function editStrategy(id) {
             const x = strategiesData.find(s => s.id === id); if (!x) return;
             document.getElementById('strategy-edit-id').value=x.id; document.getElementById('strategy-name').value=x.name; populateStrategyAssets(); document.getElementById('strategy-asset').value=x.asset || ''; document.getElementById('strategy-status').value=x.status; document.getElementById('strategy-entry').value=x.entry || ''; document.getElementById('strategy-exit').value=x.exit || ''; document.getElementById('strategy-capital').value=x.capital || ''; document.getElementById('strategy-horizon').value=x.horizon; document.getElementById('strategy-review-date').value=x.reviewDate || ''; document.getElementById('strategy-thesis').value=x.thesis || ''; document.getElementById('strategy-risk').value=x.risk || ''; document.getElementById('strategy-notes').value=x.notes || '';
-            document.getElementById('strategy-form-title').textContent='Editar estrategia'; document.getElementById('strategy-submit').innerHTML='<i class="fa-solid fa-check mr-2"></i>Actualizar estrategia'; document.getElementById('strategy-form').scrollIntoView({behavior:'smooth',block:'start'});
+            document.getElementById('strategy-form-title').textContent='Editar estrategia'; document.getElementById('strategy-submit').innerHTML='<i class="fa-solid fa-check mr-2"></i>Actualizar estrategia'; const modal=document.getElementById('strategy-form-modal'); modal.classList.remove('hidden'); modal.classList.add('flex'); modal.querySelector('.max-w-2xl')?.scrollTo({top:0,behavior:'instant'});
         }
         function deleteStrategy(id) {
             const x = strategiesData.find(s => s.id === id); if (!x || !confirm(`¿Eliminar la estrategia «${x.name}»?`)) return;
