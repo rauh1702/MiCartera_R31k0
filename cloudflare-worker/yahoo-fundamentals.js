@@ -1596,45 +1596,61 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     return {response:textOut,model,provider:"gemini",geminiAudit:audit};
   };
   const sambanova = async () => {
-    if (!env?.SAMBANOVA_API_KEY) throw new Error("Falta el Secret SAMBANOVA_API_KEY.");
-    const model = "gpt-oss-120b";
-    const isWarren = String(selection.section||"") === "warren";
-    let messages = Array.isArray(options.messages) ? options.messages.map(m => ({...m})) : [];
-    if (isWarren) {
-      const si = messages.findIndex(m => m.role === "system");
-      if (si >= 0) {
-        const original = String(messages[si].content || "");
-        const marker = "Contexto financiero (JSON):";
-        const mi = original.lastIndexOf(marker);
-        const payload = mi >= 0 ? original.slice(mi + marker.length).trim() : "";
-        const compact = [
-          "Eres WARREN, analista financiero independiente. Responde en español de España, claro, directo y crítico.",
-          "Usa solo evidencia recibida. No inventes cifras, precios, noticias, causas, fechas, periodos ni fuentes. Null/ausente significa No disponible, nunca cero.",
-          "Valida identidad, ticker, nombre legal, mercado y divisa. Prioriza SEC y fuentes oficiales; Yahoo es secundario. Distingue documentos descubiertos de documentos realmente revisados.",
-          "Compara periodos equivalentes. YoY requiere mismo periodo del año anterior; QoQ el periodo inmediatamente anterior. Separa flujo trimestral, acumulado y anual. No confundas caja con flujo de caja, deuda con pasivo, backlog con ingresos ni pipeline con contratos.",
-          "Separa hechos, cálculos, interpretación y lagunas. Si faltan datos, dilo. No inventes múltiplos, precio objetivo ni recomendación personalizada.",
-          "SALIDA: responde la pregunta concreta en un informe conciso, con conclusión, fortalezas, riesgos, catalizadores verificables y datos pendientes. Evita repetir fichas completas."
+    const startedAt=Date.now(),isWarren=String(selection.section||"")==="warren";
+    const audit={provider:"sambanova",section:String(selection.section||"general"),model:"gpt-oss-120b",timeoutMs:52000,requestStartedAt:new Date().toISOString(),durationMs:null,messageCount:0,requestChars:0,systemInstructionChars:0,financialContextChars:0,historyMessagesTrimmed:0,responseChars:0,finishReason:null,usage:null,failureStage:"preparing",status:"running",errorName:null,errorMessage:null};
+    const fail=(message,cause,stage="request")=>{audit.durationMs=Date.now()-startedAt;audit.failureStage=stage;audit.status="failed";audit.errorName=String(cause?.name||"Error");audit.errorMessage=String(cause?.message||message).slice(0,500);const e=new Error(String(message||audit.errorMessage));e.sambanovaAudit=audit;throw e;};
+    if (!env?.SAMBANOVA_API_KEY) fail("Falta el Secret SAMBANOVA_API_KEY.");
+    const model="gpt-oss-120b";
+    let messages=Array.isArray(options.messages)?options.messages.map(m=>({...m})):[];
+    if(isWarren){
+      const si=messages.findIndex(m=>m.role==="system");
+      if(si>=0){
+        const original=String(messages[si].content||""),marker="Contexto financiero (JSON):",mi=original.lastIndexOf(marker);
+        const payload=mi>=0?original.slice(mi+marker.length).trim():"";
+        audit.financialContextChars=payload.length;
+        const compact=[
+          "WARREN: analista financiero independiente. Español de España, directo y crítico.",
+          "EVIDENCIA: usa exclusivamente los datos recibidos. No inventes cifras, precios, hechos, fechas, periodos ni fuentes. Null/ausente no es cero.",
+          "IDENTIDAD Y FUENTES: valida ticker, nombre legal, mercado y divisa. Prioriza SEC y fuentes oficiales; Yahoo es secundario. Diferencia documentos descubiertos, descargados y revisados.",
+          "PERIODOS Y CONTABILIDAD: compara periodos equivalentes. YoY exige mismo periodo del año anterior; QoQ el inmediatamente anterior. Distingue flujos trimestrales, acumulados y anuales; caja/deuda/pasivo; backlog/ingresos/pipeline.",
+          "ANÁLISIS: separa hechos, cálculos, interpretación y lagunas. Respeta audit.calculations y controles financieros recibidos. Si faltan datos, dilo.",
+          "SALIDA: contesta la pregunta concreta con conclusión, fortalezas, riesgos, catalizadores verificables y datos pendientes. Sé conciso; no repitas la ficha ni inventes múltiplos, precio objetivo o recomendación."
         ].join("\n");
-        messages[si].content = compact + (payload ? "\n\n" + marker + "\n" + payload : "");
+        messages[si].content=compact+(payload?"\n\n"+marker+"\n"+payload:"");
+        audit.systemInstructionChars=messages[si].content.length;
       }
+      // El JSON financiero se conserva íntegro; solo se recorta historial conversacional redundante.
+      const system=messages.filter(m=>m.role==="system");
+      const history=messages.filter(m=>m.role!=="system");
+      const kept=history.slice(-4);
+      audit.historyMessagesTrimmed=Math.max(0,history.length-kept.length);
+      messages=[...system,...kept.map((m,i)=>({...m,content:String(m.content||"").slice(-(i===kept.length-1?1400:700))}))];
     }
-    const response = await fetchWithTimeout("https://api.sambanova.ai/v1/chat/completions", {
-      method: "POST",
-      headers: {"Authorization":"Bearer " + env.SAMBANOVA_API_KEY,"Content-Type":"application/json"},
-      body: JSON.stringify({model,messages,max_tokens:isWarren?2200:1800,temperature:0.2,stream:false})
-    }, 52000);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const detail = String(data?.error?.message || data?.message || "error").slice(0,500);
-      throw new Error("SambaNova HTTP " + response.status + ": " + detail);
+    audit.messageCount=messages.length;
+    const body=JSON.stringify({model,messages,max_tokens:isWarren?1500:1800,temperature:0.2,stream:false});
+    audit.requestChars=body.length;
+    let response,data={};
+    try{
+      audit.failureStage="waiting_for_http_headers";
+      response=await fetchWithTimeout("https://api.sambanova.ai/v1/chat/completions",{
+        method:"POST",headers:{"Authorization":"Bearer "+env.SAMBANOVA_API_KEY,"Content-Type":"application/json"},body
+      },audit.timeoutMs);
+      audit.httpStatus=response.status;
+      audit.failureStage="reading_response";
+      data=await response.json().catch(()=>({}));
+    }catch(error){
+      const timedOut=String(error?.name||"")==="AbortError"||/abort|timeout/i.test(String(error?.message||error));
+      fail(timedOut?"SambaNova agotó el límite de 52 s antes de responder (timeout).":"SambaNova falló durante la conexión: "+String(error?.message||error),error,timedOut?"timeout":"network");
     }
-    const choice = data?.choices?.[0] || {};
-    const answer = String(choice?.message?.content || "").trim();
-    const finish = String(choice?.finish_reason || "no indicado");
-    if (!answer || finish === "length") {
-      throw new Error("SambaNova no completó la respuesta: finish_reason=" + finish + ", texto=" + answer.length + " caracteres.");
+    if(!response.ok){
+      const detail=String(data?.error?.message||data?.message||"error").slice(0,500);
+      fail("SambaNova HTTP "+response.status+": "+detail,null,"http_error");
     }
-    return {response:answer,model:String(data?.model || model),provider:"sambanova"};
+    const choice=data?.choices?.[0]||{},answer=String(choice?.message?.content||"").trim();
+    audit.responseChars=answer.length;audit.finishReason=String(choice?.finish_reason||"no indicado");audit.usage=data?.usage||null;
+    if(!answer||audit.finishReason==="length")fail("SambaNova no completó la respuesta: finish_reason="+audit.finishReason+", texto="+answer.length+" caracteres.",null,"response_validation");
+    audit.durationMs=Date.now()-startedAt;audit.failureStage="completed";audit.status="success";
+    return {response:answer,model:String(data?.model||model),provider:"sambanova",sambanovaAudit:audit};
   };
   const groq = async () => {
     if (!env?.GROQ_API_KEY) throw new Error("Falta el Secret GROQ_API_KEY.");
@@ -1779,7 +1795,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const started=Date.now();
     try{
       const result=await item.run();
-      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{})});
+      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{}),...(result.sambanovaAudit?{sambanovaAudit:result.sambanovaAudit}:{})});
       const usedFallback=attempts.length>1;
       const fallbackNotice=usedFallback
         ? (section==="warren"
@@ -1792,7 +1808,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     }catch(e){
       const message=String(e?.message||e).slice(0,300);
       failures.push(item.provider+": "+message);
-      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{})});
+      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{}),...(e?.sambanovaAudit?{sambanovaAudit:e.sambanovaAudit}:{})});
     }
   }
   throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
