@@ -1275,6 +1275,45 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 top: auto !important;
             }
         }
+
+        /* Tablas adaptadas a móvil: reducir desplazamiento sin alterar escritorio */
+        @media (max-width: 640px) {
+            /* Elimina el ancho mínimo global que fuerza tablas de casi 1.000 px */
+            main table { min-width: 0 !important; }
+            .overflow-x-auto { max-width: 100%; }
+
+            /* Cartera: prioriza los datos de consulta diaria; el resto sigue en la ficha del activo */
+            main:has(#assetsTableBody) table { width:100% !important; table-layout:fixed !important; font-size:10px !important; }
+            main:has(#assetsTableBody) th,
+            main:has(#assetsTableBody) td { padding:7px 4px !important; white-space:normal !important; overflow-wrap:anywhere; }
+            main:has(#assetsTableBody) th:nth-child(2),
+            main:has(#assetsTableBody) td:nth-child(2),
+            main:has(#assetsTableBody) th:nth-child(3),
+            main:has(#assetsTableBody) td:nth-child(3),
+            main:has(#assetsTableBody) th:nth-child(7),
+            main:has(#assetsTableBody) td:nth-child(7),
+            main:has(#assetsTableBody) th:nth-child(8),
+            main:has(#assetsTableBody) td:nth-child(8),
+            main:has(#assetsTableBody) th:nth-child(10),
+            main:has(#assetsTableBody) td:nth-child(10) { display:none !important; }
+            main:has(#assetsTableBody) th:first-child,
+            main:has(#assetsTableBody) td:first-child { width:24% !important; }
+            main:has(#assetsTableBody) th:last-child,
+            main:has(#assetsTableBody) td:last-child { width:12% !important; }
+
+            /* Resumen diario: en móvil deja visibles activo y variaciones; el detalle está en la ficha */
+            #daily-summary-rows { font-size:10px !important; }
+            #daily-summary-rows tr > * { padding:8px 5px !important; white-space:normal !important; overflow-wrap:anywhere; }
+            #daily-summary-rows tr > :nth-child(4),
+            #daily-summary-rows tr > :nth-child(5),
+            #daily-summary-rows tr > :nth-child(6) { display:none !important; }
+            #daily-summary-rows tr > :first-child { width:38%; }
+
+            /* Historial de operaciones: menos relleno y tipografía compacta */
+            #historyTableContainer table { width:100% !important; table-layout:fixed !important; font-size:10px !important; }
+            #historyTableContainer th,
+            #historyTableContainer td { padding:6px 3px !important; white-space:normal !important; overflow-wrap:anywhere; }
+        }
 </style>
         <section id="company-deep-dive-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
