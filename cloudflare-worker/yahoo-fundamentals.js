@@ -1663,61 +1663,39 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     throw new Error("Groq no completó el análisis tras ampliar la salida. " + diagnostic);
   };
   const openrouter = async () => {
-    if (!env?.OPENROUTER_API_KEY) throw new Error("Falta el Secret OPENROUTER_API_KEY en Cloudflare. Añádelo en Workers & Pages → tu Worker → Settings → Variables and Secrets.");
-    let lastDiagnostic = "";
-    // Algunos modelos gratuitos consumen gran parte del límite en razonamiento
-    // o cortan el análisis. El segundo intento amplía el presupuesto y solo
-    // aceptamos una respuesta si el proveedor indica que terminó correctamente.
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const outputBudget = attempt === 1
-        ? Math.max(Number(options.max_tokens) || 800, 1800)
-        : Math.max(Number(options.max_tokens) || 800, 3500);
-      const r = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Authorization": "Bearer " + env.OPENROUTER_API_KEY,
-          "Content-Type": "application/json",
-          "HTTP-Referer": "https://rauh1702.github.io",
-          "X-Title": "MiCartera R31k0"
-        },
-        body: JSON.stringify({
-          model,
-          messages: options.messages,
-          max_tokens: outputBudget,
-          temperature: 0.2,
-          stream: false,
-          reasoning: { effort: "low", exclude: true }
-        })
-      }, 10000);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        const detail = String(data?.error?.message || data?.message || "Error del proveedor").slice(0, 500);
-        throw new Error("OpenRouter HTTP " + r.status + ": " + detail);
+    const startedAt=Date.now(),isWarren=String(selection.section||"")==="warren";
+    const audit={provider:"openrouter",section:String(selection.section||"general"),requestedModel:model,actualModel:null,timeoutMs:10000,requestStartedAt:new Date().toISOString(),durationMs:null,requestChars:0,outputTokenLimit:null,responseChars:0,finishReason:null,usage:null,httpStatus:null,attempts:0,failureStage:"preparing",status:"running",errorName:null,errorMessage:null};
+    const fail=(message,cause,stage="request")=>{audit.durationMs=Date.now()-startedAt;audit.failureStage=stage;audit.status="failed";audit.errorName=String(cause?.name||"Error");audit.errorMessage=String(cause?.message||message).slice(0,500);const err=new Error(String(message||audit.errorMessage));err.openrouterAudit=audit;throw err;};
+    if(!env?.OPENROUTER_API_KEY)fail("Falta el Secret OPENROUTER_API_KEY en Cloudflare.");
+    let lastDiagnostic="";
+    for(let attempt=1;attempt<=2;attempt++){
+      audit.attempts=attempt;
+      const outputBudget=attempt===1?Math.max(Number(options.max_tokens)||800,1800):Math.max(Number(options.max_tokens)||800,3500);
+      audit.outputTokenLimit=outputBudget;
+      const requestBody={model,messages:options.messages,max_tokens:outputBudget,temperature:0.2,stream:false,reasoning:{effort:"low",exclude:true}};
+      audit.requestChars=JSON.stringify(requestBody).length;
+      let r,data={};
+      try{
+        audit.failureStage="waiting_for_http_headers";
+        r=await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+env.OPENROUTER_API_KEY,"Content-Type":"application/json","HTTP-Referer":"https://rauh1702.github.io","X-Title":"MiCartera R31k0"},body:JSON.stringify(requestBody)},audit.timeoutMs);
+        audit.httpStatus=r.status;audit.failureStage="reading_response";data=await r.json().catch(()=>({}));
+      }catch(error){
+        const timedOut=String(error?.name||"")==="AbortError"||/abort|timeout/i.test(String(error?.message||error));
+        fail(timedOut?"OpenRouter agotó el límite de 10 s antes de responder (timeout).":"OpenRouter falló durante la conexión: "+String(error?.message||error),error,timedOut?"timeout":"network");
       }
-      if (data?.error) {
-        const detail = String(data.error.message || data.error.code || "Error comunicado por el proveedor").slice(0, 400);
-        throw new Error("OpenRouter: " + detail);
+      audit.actualModel=String(data?.model||model);audit.usage=data?.usage||null;
+      if(!r.ok)fail("OpenRouter HTTP "+r.status+": "+String(data?.error?.message||data?.message||"Error del proveedor").slice(0,500),null,"http_error");
+      if(data?.error)fail("OpenRouter: "+String(data.error.message||data.error.code||"Error comunicado por el proveedor").slice(0,400),null,"provider_error");
+      const choice=data?.choices?.[0]||{},message=choice.message||{},raw=message.content??choice.text??data?.output_text;
+      const response=Array.isArray(raw)?raw.map(x=>typeof x==="string"?x:String(x?.text||x?.content||"")).join("\n").trim():String(raw||"").trim();
+      audit.responseChars=response.length;audit.finishReason=String(choice.finish_reason||"");
+      if(response&&audit.finishReason!=="length"){
+        audit.durationMs=Date.now()-startedAt;audit.failureStage="completed";audit.status="success";
+        return {response,model:audit.actualModel,provider:"openrouter",...(isWarren?{openrouterAudit:audit}:{})};
       }
-      const choice = data?.choices?.[0] || {};
-      const message = choice.message || {};
-      const c = message.content ?? choice.text ?? data?.output_text;
-      const response = Array.isArray(c)
-        ? c.map(x => typeof x === "string" ? x : String(x?.text || x?.content || "")).join("\n").trim()
-        : String(c || "").trim();
-      const finishReason = String(choice.finish_reason || "");
-      if (response && finishReason !== "length") {
-        return { response, model: String(data?.model || model), provider: "openrouter" };
-      }
-
-      lastDiagnostic = "modelo real=" + String(data?.model || model)
-        + ", finish_reason=" + String(choice.finish_reason || "no indicado")
-        + ", límite de salida=" + outputBudget
-        + ", campos de mensaje=" + Object.keys(message).join(",")
-        + (message.refusal ? ", rechazo=" + String(message.refusal).slice(0, 180) : "")
-        + (message.reasoning ? ", el proveedor devolvió razonamiento pero no respuesta final" : "")
-        + (response ? ", se recibió texto parcial pero el modelo lo cortó" : "");
+      lastDiagnostic="modelo real="+audit.actualModel+", finish_reason="+(audit.finishReason||"no indicado")+", límite de salida="+outputBudget+", campos de mensaje="+Object.keys(message).join(",")+(message.refusal?", rechazo="+String(message.refusal).slice(0,180):"")+(message.reasoning?", el proveedor devolvió razonamiento pero no respuesta final":"")+(response?", texto parcial recibido":"");
     }
-    throw new Error("OpenRouter no completó el análisis tras 2 intentos (" + lastDiagnostic + "). El modelo gratuito seleccionado está agotando su límite de salida; cambia a otro modelo gratuito o usa Cloudflare AI.");
+    fail("OpenRouter no completó el análisis tras 2 intentos ("+lastDiagnostic+").",null,"response_validation");
   };
   if(provider==="cloudflare")return await cloudflare();
   if(provider==="gemini")return await gemini();
@@ -1730,27 +1708,27 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     monthly:[{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare},{provider:"groq",run:groq}],
     journal:[{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare},{provider:"gemini",run:gemini}],
     strategy:[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],
-    warren:[{provider:"groq",run:groq},{provider:"gemini",run:gemini},{provider:"cloudflare",run:cloudflare}]
+    warren:[{provider:"groq",run:groq},{provider:"gemini",run:gemini},{provider:"openrouter",run:openrouter},{provider:"cloudflare",run:cloudflare}]
   };
   const route=routes[section]||[{provider:"gemini",run:gemini},{provider:"groq",run:groq},{provider:"cloudflare",run:cloudflare}],failures=[],attempts=[];
   for(const item of route){
     const started=Date.now();
     try{
       const result=await item.run();
-      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{})});
+      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{}),...(result.openrouterAudit?{openrouterAudit:result.openrouterAudit}:{})});
       const usedFallback=attempts.length>1;
       const fallbackNotice=usedFallback
         ? (section==="warren"
           ? (item.provider==="cloudflare"
-            ? "AVISO DE CALIDAD: Groq y Gemini no han podido completar esta consulta. Esta respuesta la ha generado Cloudflare Workers AI, un modelo de respaldo de menor capacidad; conviene contrastar sus conclusiones y no tratarla como equivalente a un análisis de Groq."
-            : "AVISO: Groq no ha podido completar esta consulta. WARREN ha recurrido a Gemini como segundo motor.")
+            ? "AVISO DE CALIDAD: Groq, Gemini y OpenRouter no han podido completar esta consulta. Esta respuesta la ha generado Cloudflare Workers AI, un modelo de respaldo de menor capacidad; conviene contrastar sus conclusiones."
+            : item.provider==="openrouter" ? "AVISO: Groq y Gemini no han podido completar esta consulta. WARREN ha recurrido a OpenRouter; consulta su auditoría para ver el modelo real." : "AVISO: Groq no ha podido completar esta consulta. WARREN ha recurrido a Gemini como segundo motor.")
           : undefined)
         : undefined;
-      return {...result,...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),providerAttempts:attempts,...(fallbackNotice?{fallbackNotice}:{}),...(section==="warren"?{qualityTier:item.provider==="cloudflare"?"reduced":item.provider==="gemini"?"standard":"preferred"}:{})};
+      return {...result,...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),providerAttempts:attempts,...(fallbackNotice?{fallbackNotice}:{}),...(section==="warren"?{qualityTier:item.provider==="cloudflare"?"reduced":(item.provider==="gemini"||item.provider==="openrouter")?"standard":"preferred"}:{})};
     }catch(e){
       const message=String(e?.message||e).slice(0,300);
       failures.push(item.provider+": "+message);
-      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{})});
+      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{}),...(e?.openrouterAudit?{openrouterAudit:e.openrouterAudit}:{})});
     }
   }
   throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
