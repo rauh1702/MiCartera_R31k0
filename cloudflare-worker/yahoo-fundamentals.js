@@ -964,7 +964,7 @@ async function fetchSecFirstOk(urls, headers, timeoutMs = 9000) {
 const SEC_ISSUER_DIRECTORY={};
 function normalizeResearchLabel(value){return String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function validateResearchIdentity(symbol,name,legalName,quote){
- const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const requestedLabel=normalizeResearchLabel(name),symbolLabel=normalizeResearchLabel(symbol);const expected=[requestedLabel&&requestedLabel!==symbolLabel?name:null,quote?.longName,quote?.shortName,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=!returned||returned===String(symbol||"").toUpperCase();return {valid:nameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor devolvió un ticker distinto.":!nameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
+ const known=SEC_ISSUER_DIRECTORY[String(symbol||"").toUpperCase()];const requestedLabel=normalizeResearchLabel(name),symbolLabel=normalizeResearchLabel(symbol);const expected=[requestedLabel&&requestedLabel!==symbolLabel?name:null,quote?.longName,quote?.shortName,known?.legalName,...(known?.aliases||[])].map(normalizeResearchLabel).filter(Boolean);const actual=normalizeResearchLabel(legalName||"");const nameMatch=!actual||!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x));const returned=String(quote?.symbol||symbol||"").toUpperCase();const symbolMatch=Boolean(returned)&&returned===String(symbol||"").toUpperCase();const namePresent=Boolean(actual);const strictNameMatch=namePresent&&(!expected.length||expected.some(x=>x===actual||x.includes(actual)||actual.includes(x)));return {valid:namePresent&&strictNameMatch&&symbolMatch,requestedSymbol:String(symbol||"").toUpperCase(),returnedSymbol:returned||null,requestedName:name||null,returnedName:legalName||null,reason:!symbolMatch?"El proveedor no confirmó el ticker solicitado.":!namePresent?"La fuente no devolvió el nombre legal del emisor.":!strictNameMatch?"El nombre legal no coincide con la empresa solicitada.":null};
 }
 
 /* Extracción conservadora de texto PDF en Cloudflare Workers.
@@ -2591,7 +2591,53 @@ export default {
           return String(value);
         };
         const research=(context.externalResearch||[]).slice(0,2).map(x=>({symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status||null,identity:x.identity||null,requestAudit:x.requestAudit||null,audit:compactWarrenEvidence(x.audit||null),investorRelations:x.investorRelations?{...compactWarrenEvidence(x.investorRelations),ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,100)}:null,researchGeneratedAt:x.generatedAt||x.updatedAt||null,fundamentals:x.fundamentals?{price:x.fundamentals.price,summaryDetail:x.fundamentals.summaryDetail,keyStatistics:x.fundamentals.keyStatistics,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,3),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,2),annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,2),annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization,dataCoverage:x.fundamentals.dataCoverage}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity||null,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/SharesOutstanding|SharesIssued|Warrants|Convertible|WeightedAverageNumberOfDiluted|StockIssuedDuringPeriod|OptionsOutstanding|NonvestedNumber|ProceedsFromStockIssued/i.test(k)).slice(0,12)),filings:(x.sec.filings||[]).slice(0,6),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,4).map(d=>({form:d.form,date:d.date,reportDate:d.reportDate,filed:d.filed,url:d.url,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,320))}))}}:null,news:(x.news||[]).slice(0,2),sources:(x.sources||[]).slice(0,4),limitations:(x.limitations||[]).slice(0,6)}));
-        const contextLite={generatedAt:context.generatedAt||context.updatedAt,researchRouting:context.researchRouting||null,portfolioSummary:context.portfolioSummary||context.summary||null,totals:context.totals||null,positions,health:context.health||context.healthSummary||null,recentPerformanceSnapshots:(context.recentPerformanceSnapshots||[]).slice(-3),recentNews:(context.recentNews||[]).slice(-3),strategies:(context.strategies||[]).slice(-4),journal:(context.journal||[]).slice(-3),externalResearch:research,marketSearch:context.marketSearch||null};
+        // Preflight de WARREN: no ejecutar un modelo con una investigación solicitada sin identidad/evidencia utilizable.
+         const lastQuestion=String(cleanMessages[cleanMessages.length-1]?.content||"");
+         const researchIntent=/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n)\b/i.test(lastQuestion);
+         const routing=context.researchRouting||{};
+         const marketSearch=context.marketSearch||null;
+         const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
+           !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
+           !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
+         const unverifiedResearch=research.filter(x=>{
+           const identity=x.identity||{};
+           const identityValid=identity.validated===true||identity.valid===true;
+           const hasEvidence=Boolean(x.fundamentals||x.sec||
+             (Array.isArray(x.news)&&x.news.length)||
+             (Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.length));
+           return !identityValid||!hasEvidence;
+         });
+         const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
+           (routing.method==="market_search"&&Boolean(marketSearch));
+         if(researchIntent&&((noResolvedMarketTarget&&explicitlyRequestedResearch)||
+             (explicitlyRequestedResearch&&research.length>0&&unverifiedResearch.length===research.length))){
+           const blockedItems=research.map(x=>({
+             symbol:x.symbol||null,name:x.name||x.companyName||null,
+             identityValidated:Boolean(x.identity?.validated===true||x.identity?.valid===true),
+             status:x.status||"unknown",error:x.requestAudit?.finalError||x.error||null,
+             limitations:(x.limitations||[]).slice(0,4)
+           }));
+           const limitations=[
+             noResolvedMarketTarget
+               ?"La búsqueda no identificó ningún activo ni devolvió noticias relevantes."
+               :"La investigación recibida no contiene una identidad validada y evidencia suficiente para iniciar un análisis fiable.",
+             ...blockedItems.flatMap(x=>x.limitations),
+             ...blockedItems.map(x=>x.error).filter(Boolean)
+           ].filter(Boolean).slice(0,8);
+           const answer=noResolvedMarketTarget
+             ?"No puedo identificar con suficiente seguridad la empresa o el activo de tu consulta. No voy a inventar un ticker ni analizar otra compañía por aproximación. Indícame el ticker o el nombre legal exacto y repetiré la búsqueda."
+             :"He recibido una solicitud de análisis, pero la investigación no ha validado la identidad del emisor o no ha aportado evidencia utilizable. Por seguridad, no he ejecutado ningún modelo ni voy a presentar un análisis fundamental como si estuviera verificado. Revisa el ticker/nombre o inténtalo de nuevo cuando las fuentes respondan.";
+           return json({
+             answer,generatedAt:new Date().toISOString(),model:"not_run",provider:"none",
+             qualityTier:"blocked",providerAttempts:[],sourcesUsed:[],researchLimitations:limitations,
+             researchStatus:{state:"blocked",reason:noResolvedMarketTarget?"issuer_not_resolved":"identity_or_evidence_not_verified",routingMethod:routing.method||null,items:blockedItems},
+             analysisReview:{version:"warren-preflight-v1",warningCount:1,warnings:[{
+               code:noResolvedMarketTarget?"issuer_not_resolved":"research_evidence_not_verified",
+               severity:"high",message:answer
+             }],deterministicReview:{version:"warren-preflight-v1",assetsChecked:research.length,checks:[],warnings:[]}}
+           },200,origin);
+         }
+         const contextLite={generatedAt:context.generatedAt||context.updatedAt,researchRouting:context.researchRouting||null,portfolioSummary:context.portfolioSummary||context.summary||null,totals:context.totals||null,positions,health:context.health||context.healthSummary||null,recentPerformanceSnapshots:(context.recentPerformanceSnapshots||[]).slice(-3),recentNews:(context.recentNews||[]).slice(-3),strategies:(context.strategies||[]).slice(-4),journal:(context.journal||[]).slice(-3),externalResearch:research,marketSearch:context.marketSearch||null};
         let contextJson=JSON.stringify(contextLite);
         if(contextJson.length>6200){contextLite.externalResearch=research.map(x=>({...x,fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization}:null,investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,60),documentsDiscovered:x.investorRelations.documentsDiscovered,documentsAttempted:x.investorRelations.documentsAttempted,documentsReviewed:x.investorRelations.documentsReviewed,documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,reviewStatus:d.reviewStatus,contentType:d.contentType,extractedChars:d.extractedChars,excerpts:(d.excerpts||[]).slice(0,3).map(t=>String(t).slice(0,380)),ixbrl:d.ixbrl?{factsParsed:d.ixbrl.factsParsed,relevantFacts:(d.ixbrl.relevantFacts||[]).slice(0,45)}:null,note:d.note})),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:x.sec.facts,filings:(x.sec.filings||[]).slice(0,4),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,2)}}:null,news:(x.news||[]).slice(0,1),sources:(x.sources||[]).slice(0,3),limitations:(x.limitations||[]).slice(0,4)}));contextJson=JSON.stringify(contextLite);}
         if(contextJson.length>9000){contextLite.recentPerformanceSnapshots=[];contextLite.recentNews=[];contextLite.strategies=[];contextLite.journal=[];contextJson=JSON.stringify(contextLite);}
