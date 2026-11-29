@@ -1335,7 +1335,7 @@ function hasUnsupportedYoyClaim(answerText) {
  const sentences=String(answerText||"").match(/[^.!?\n]+[.!?]?/g)||[];
  return sentences.some(sentence=>{
   if(!/\b(?:yoy|interanual|interanuales)\b/i.test(sentence))return false;
-  const explicitlyUnavailable=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|no hay (?:una )?comparaci[oó]n interanual|no existe (?:una )?comparaci[oó]n interanual|ausencia de (?:una )?pareja comparable|falta de (?:una )?pareja comparable|falta (?:una )?comparaci[oó]n interanual|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos)|no (?:es )?crecimiento interanual)/i.test(sentence);
+  const explicitlyUnavailable=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|no hay (?:una )?comparaci[oó]n interanual|no existe (?:una )?comparaci[oó]n interanual|ausencia de (?:una )?pareja comparable|falta de (?:una )?pareja comparable|falta (?:una )?comparaci[oó]n interanual|faltan? (?:dos |la )?[^.!?\n]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?\n]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?\n]{0,60}(?:datos|periodos)|no (?:es )?crecimiento interanual|no (?:es|resulta|está) evaluable|no puede evaluarse|no es posible evaluar|imposibilidad de evaluar|no hay (?:datos|informaci[oó]n) [^.!?\n]{0,60}(?:crecimiento|comparaci[oó]n) interanual)/i.test(sentence);
   return !explicitlyUnavailable;
  });
 }
