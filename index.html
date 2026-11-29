@@ -1696,10 +1696,12 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 <button type="button" onclick="showDashboardView()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a Mi cartera</button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="grid grid-cols-2 xl:grid-cols-5 gap-3">
                 <div class="rounded-2xl border border-blue-200 bg-blue-50 p-4"><p class="text-xs font-bold uppercase text-blue-700">Estrategias activas</p><p id="strategy-active-count" class="text-3xl font-black text-blue-900 mt-1">0</p></div>
                 <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4"><p class="text-xs font-bold uppercase text-emerald-700">Completadas</p><p id="strategy-done-count" class="text-3xl font-black text-emerald-900 mt-1">0</p></div>
                 <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p class="text-xs font-bold uppercase text-amber-700">En seguimiento</p><p id="strategy-watch-count" class="text-3xl font-black text-amber-900 mt-1">0</p></div>
+                <div class="rounded-2xl border border-cyan-200 bg-cyan-50 p-4"><p class="text-xs font-bold uppercase text-cyan-700">Capital previsto abierto</p><p id="strategy-open-capital" class="text-xl font-black text-cyan-950 mt-2">0,00 €</p></div>
+                <div class="rounded-2xl border border-violet-200 bg-violet-50 p-4"><p class="text-xs font-bold uppercase text-violet-700">Resultado teórico agregado</p><p id="strategy-open-projection" class="text-xl font-black text-violet-950 mt-2">—</p><p id="strategy-open-projection-note" class="text-[10px] text-violet-800 mt-1">Solo planes con entrada, salida y capital.</p></div>
             </div>
 
             <div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
@@ -7581,6 +7583,16 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('strategy-active-count').textContent=active;
             document.getElementById('strategy-done-count').textContent=strategiesData.filter(x=>x.status==='Completada').length;
             document.getElementById('strategy-watch-count').textContent=strategiesData.filter(x=>x.status==='En seguimiento').length;
+            const openStrategies=strategiesData.filter(x=>['Activa','Planificada','En seguimiento'].includes(x.status));
+            const openCapital=openStrategies.reduce((sum,x)=>sum+(Number(x.capital)>0?Number(x.capital):0),0);
+            const projected=openStrategies.filter(x=>Number(x.entry)>0&&Number(x.exit)>0&&Number(x.capital)>0);
+            const projectedResult=projected.reduce((sum,x)=>sum+Number(x.capital)*(Number(x.exit)-Number(x.entry))/Number(x.entry),0);
+            const capitalNode=document.getElementById('strategy-open-capital');
+            const projectionNode=document.getElementById('strategy-open-projection');
+            const projectionNote=document.getElementById('strategy-open-projection-note');
+            if(capitalNode)capitalNode.textContent=openCapital.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+            if(projectionNode){projectionNode.textContent=projected.length?(projectedResult>0?'+':'')+projectedResult.toLocaleString('es-ES',{style:'currency',currency:'EUR'}):'—';projectionNode.className='text-xl font-black mt-2 '+(projectedResult>=0?'text-violet-950':'text-rose-700');}
+            if(projectionNote)projectionNote.textContent=projected.length?projected.length+' de '+openStrategies.length+' planes con estimación completa. Cálculo bruto, sin costes.':'Solo planes con entrada, salida y capital.';
             updateStrategyReviewBadge();
             const filter=document.getElementById('strategy-filter')?.value || 'ALL';
             const list=strategiesData.filter(x=>filter==='ALL'||x.status===filter);
