@@ -216,6 +216,8 @@
         .r31-dropdown button { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; border-radius:9px; color:#e4efff; font-size:13px; text-align:left; white-space:nowrap; }
         .r31-dropdown button i { width:16px; color:#7dd3fc; }
         .r31-dropdown button:hover { background:rgba(56,189,248,.16); }
+        .r31-dropdown .r31-nested-submenu { position:static; min-width:0; max-width:none; margin:2px 0 7px 10px; padding:4px 0 4px 8px; border-left:1px solid rgba(125,211,252,.28); background:rgba(2,12,27,.28); border-radius:0 9px 9px 0; box-shadow:none; }
+        .r31-dropdown .r31-nested-submenu button { padding:9px 9px; font-size:12px; white-space:normal; }
         #headerToolbar { margin-top:0; }
         main.max-w-7xl { max-width:1440px !important; width:auto !important; margin-left:auto !important; margin-right:auto !important; padding:24px 22px 36px !important; }
         main section.grid.grid-cols-1.lg\:grid-cols-3 > div:nth-child(3) { display:block !important; }
@@ -739,11 +741,14 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <div id="settingsSubmenu" class="menu-submenu r31-dropdown">
                         <button type="button" onclick="runMenuAction(openTaxonomyPanel)"><i class="fa-solid fa-tags"></i>Sectores y tipos</button>
                         <button type="button" onclick="runMenuAction(openAISettings)"><i class="fa-solid fa-brain"></i>IA y modelos</button>
-                        <button type="button" onclick="runMenuAction(exportDataToFile)"><i class="fa-solid fa-file-arrow-down"></i>Hacer copia JSON</button>
-                        <button type="button" onclick="runMenuAction(downloadCompleteBackupZip)"><i class="fa-solid fa-box-archive"></i>Copia completa en mi PC (ZIP)</button>
-                        <button type="button" onclick="runMenuAction(createGitHubBackup)"><i class="fa-brands fa-github"></i>Copia completa en GitHub</button>
-                        <button type="button" onclick="runMenuAction(restoreGitHubBackup)"><i class="fa-solid fa-clock-rotate-left"></i>Restaurar copia desde GitHub</button>
-                        <button type="button" onclick="runMenuAction(triggerImportJson)"><i class="fa-solid fa-upload"></i>Importar copia JSON</button>
+                        <button type="button" onclick="toggleMenuGroup('backupSubmenu', this)" aria-expanded="false"><i class="fa-solid fa-box-archive"></i>Copias de seguridad <i class="fa-solid fa-chevron-down ml-auto text-[10px]"></i></button>
+                        <div id="backupSubmenu" class="menu-submenu r31-nested-submenu">
+                            <button type="button" onclick="runMenuAction(exportDataToFile)"><i class="fa-solid fa-file-arrow-down"></i>Hacer copia JSON</button>
+                            <button type="button" onclick="runMenuAction(downloadCompleteBackupZip)"><i class="fa-solid fa-box-archive"></i>Copia completa en mi PC (ZIP)</button>
+                            <button type="button" onclick="runMenuAction(createGitHubBackup)"><i class="fa-brands fa-github"></i>Copia completa en GitHub</button>
+                            <button type="button" onclick="runMenuAction(restoreGitHubBackup)"><i class="fa-solid fa-clock-rotate-left"></i>Restaurar copia desde GitHub</button>
+                            <button type="button" onclick="runMenuAction(triggerImportJson)"><i class="fa-solid fa-upload"></i>Importar copia JSON</button>
+                        </div>
                         <button type="button" onclick="runMenuAction(resetToInitialData)" class="text-rose-300"><i class="fa-solid fa-trash-arrow-up"></i>Restablecer datos origen</button>
                     </div>
                 </div>
