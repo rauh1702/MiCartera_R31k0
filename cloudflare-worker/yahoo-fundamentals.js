@@ -1383,7 +1383,7 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
   if(!a){checks.push({code:"financial_audit",symbol,status:"not_available"});warn("financial_audit_missing","No se recibió auditoría financiera determinista para este emisor.","high",symbol);continue;}
   checks.push({code:"financial_audit",symbol,status:"available",version:a.version||null,generatedAt:a.generatedAt||null});
   const yoy=c.revenueYoY;
-  checks.push(yoy?{code:"revenue_yoy",symbol,status:"calculated",from:yoy.priorPeriod||yoy.from||null,to:yoy.currentPeriod||yoy.to||null,changePct:Number.isFinite(Number(yoy.changePct))?Number(yoy.changePct):null}:{code:"revenue_yoy",symbol,status:"not_calculable"});
+  checks.push(yoy?{code:"revenue_yoy",symbol,status:"calculated",from:yoy.priorPeriod||yoy.from||null,to:yoy.currentPeriod||yoy.to||null,changePct:hasNumber(yoy.changePct)?Number(yoy.changePct):null}:{code:"revenue_yoy",symbol,status:"not_calculable"});
   if(!yoy)warn("revenue_yoy_unavailable","No existe una pareja comparable validada para calcular crecimiento interanual.","medium",symbol);
   const periods=Array.isArray(c.cashFlowPeriods)?c.cashFlowPeriods:[];
   checks.push({code:"cash_flow_periods",symbol,status:periods.length?"available":"not_available",periods:periods.slice(0,4).map(p=>({start:p.periodStart||null,end:p.periodEnd||null,durationDays:p.durationDays??null,periodType:p.periodType||"unknown",operatingCashFlow:p.operatingCashFlow??null,freeCashFlow:p.freeCashFlow??null}))});
@@ -1646,13 +1646,16 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
 function appendDeterministicFinancialFacts(answer,researchItems) {
  const items=Array.isArray(researchItems)?researchItems:[];
  const blocks=[];
+ const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
  const money=(value,currency="USD")=>{
+  if(!hasNumber(value))return "No disponible";
   const n=Number(value);
-  return Number.isFinite(n)?new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(n):"No disponible";
+  return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(n);
  };
  const pct=value=>{
+  if(!hasNumber(value))return "No disponible";
   const n=Number(value);
-  return Number.isFinite(n)?(n>0?"+":"")+n.toFixed(2).replace(".",",")+" %":"No disponible";
+  return (n>0?"+":"")+n.toFixed(2).replace(".",",")+" %";
  };
  for(const item of items.slice(0,2)){
   const audit=item?.audit;
@@ -1669,9 +1672,9 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
   }else{
    lines.push("- **Ingresos y beneficio neto:** no disponibles en la auditoría financiera recibida.");
   }
-  if(margin&&Number.isFinite(Number(margin.netMarginPct)))lines.push("- **Margen neto calculado:** "+pct(margin.netMarginPct)+" (beneficio neto / ingresos del mismo periodo).");
+  if(margin&&hasNumber(margin.netMarginPct))lines.push("- **Margen neto calculado:** "+pct(margin.netMarginPct)+" (beneficio neto / ingresos del mismo periodo).");
   const qoq=calc.revenueQoQ;
-  if(qoq&&Number.isFinite(Number(qoq.changePct))&&qoq.from&&qoq.to&&qoq.fromLabel&&qoq.toLabel){
+  if(qoq&&hasNumber(qoq.changePct)&&qoq.from&&qoq.to&&qoq.fromLabel&&qoq.toLabel){
    lines.push("- **Ingresos QoQ:** "+pct(qoq.changePct)+" ("+qoq.fromLabel+" → "+qoq.toLabel+").");
   }else if(audit.sourceCoverage?.incomeBasis==="quarterly"){
    lines.push("- **Ingresos QoQ:** no calculable; no hay dos trimestres naturales consecutivos con datos comparables.");
@@ -1683,8 +1686,13 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
    lines.push("- **Ingresos YoY:** no evaluable; falta el mismo trimestre del año anterior.");
   }
   const balance=audit.periods?.latestBalance;
-  if(balance)lines.push("- **Balance ("+String(balance.periodEnd||"fecha no disponible")+"):** caja "+money(balance.cash,currency)+" · deuda "+money(balance.debt,currency)+".");
-  else lines.push("- **Balance:** caja y deuda no disponibles en la auditoría.");
+  if(balance){
+   const balanceParts=[];
+   if(hasNumber(balance.cash))balanceParts.push("caja "+money(balance.cash,currency));
+   if(hasNumber(balance.debt))balanceParts.push("deuda "+money(balance.debt,currency));
+   if(hasNumber(balance.netDebt))balanceParts.push("deuda neta "+money(balance.netDebt,currency));
+   lines.push("- **Balance ("+String(balance.periodEnd||"fecha no disponible")+"):** "+(balanceParts.length?balanceParts.join(" · "):"caja y deuda no disponibles en la auditoría.")+".");
+  }else lines.push("- **Balance:** caja y deuda no disponibles en la auditoría.");
   const cashPeriods=Array.isArray(calc.cashFlowPeriods)?calc.cashFlowPeriods:[];
   const usableCash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
   if(usableCash)lines.push("- **Flujos de caja ("+String(usableCash.periodStart||"inicio no disponible")+" → "+String(usableCash.periodEnd||"fin no disponible")+"):** CFO "+money(usableCash.operatingCashFlow,currency)+" · FCF "+money(usableCash.freeCashFlow,currency)+".");
