@@ -2702,6 +2702,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     } else if (tx.type === 'Venta') {
                         let sharesToSell = qty;
                         let costBasisFIFO = 0;
+                        const sharesAvailableFIFO = fifoQueue.reduce((sum, lot) => sum + lot.qty, 0);
+                        const sharesCoveredByFIFO = Math.min(qty, sharesAvailableFIFO);
 
                         while (sharesToSell > 0 && fifoQueue.length > 0) {
                             let oldestLot = fifoQueue[0];
@@ -2716,7 +2718,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                             }
                         }
 
-                        const netSaleProceeds = (qty * price) - comm;
+                        // Si una venta histórica supera las compras disponibles, no atribuir
+                        // beneficio a títulos sin coste de adquisición acreditado.
+                        const allocatedSaleCommission = qty > 0 ? comm * (sharesCoveredByFIFO / qty) : 0;
+                        const netSaleProceeds = (sharesCoveredByFIFO * price) - allocatedSaleCommission;
                         const opProfitFIFO = netSaleProceeds - costBasisFIFO;
                         totalRealizedProfit += opProfitFIFO;
 
