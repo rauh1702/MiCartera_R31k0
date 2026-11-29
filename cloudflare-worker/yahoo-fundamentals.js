@@ -2860,9 +2860,10 @@ export default {
         // Compactación estricta de último recurso: conserva cartera y señales de evidencia,
         // pero evita que un expediente extenso bloquee toda la conversación.
         if(contextJson.length>10500){
-          const minimalResearch=research.slice(0,1).map(x=>({
+          const minimalResearch=research.slice(0,2).map(x=>({
             symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status,
             identity:x.identity?{valid:x.identity.valid,validated:x.identity.validated,symbol:x.identity.symbol,companyName:x.identity.companyName,reason:x.identity.reason}:null,
+            requestAudit:x.requestAudit?{endpoint:x.requestAudit.endpoint,httpStatus:x.requestAudit.httpStatus,httpOk:x.requestAudit.httpOk,responseStatus:x.requestAudit.responseStatus,attemptCount:x.requestAudit.attemptCount,finalError:x.requestAudit.finalError||null}:null,
             audit:x.audit?{
               version:x.audit.version,status:x.audit.status,statusDetail:x.audit.statusDetail,
               warnings:(x.audit.warnings||[]).slice(0,8),
@@ -2892,6 +2893,8 @@ export default {
               cik:x.sec.cik,companyName:x.sec.companyName,
               shareCountComparison:x.sec.shareCountComparison,
               capitalStructure:x.sec.capitalStructure,
+              access:x.sec.access?{companyFacts:{ok:x.sec.access.companyFacts?.ok},submissions:{ok:x.sec.access.submissions?.ok}}:null,
+              facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/Revenue|OperatingIncome|NetIncome|CashAndCash|ShortTermInvestments|LongTermDebt|SharesOutstanding|Warrants|Convertible|StockIssued/i.test(k)).slice(0,8).map(([k,v])=>[k,{label:v?.label||k,unit:v?.unit||null,values:(v?.values||[]).slice(0,3).map(z=>({start:z.start||null,end:z.end||null,filed:z.filed||null,form:z.form||null,value:z.value}))}])),
               filings:(x.sec.filings||[]).slice(0,3).map(f=>({form:f.form,date:f.date,reportDate:f.reportDate,filed:f.filed,url:f.url,reviewStatus:f.reviewStatus})),
               filingReview:x.sec.filingReview?{
                 documentsAttempted:x.sec.filingReview.documentsAttempted,
