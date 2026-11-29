@@ -1643,6 +1643,58 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unique.length)output += ["","","### Revisión de coherencia financiera",...unique.map(w=>"- **"+String(w.severity||"medium").toUpperCase()+" · "+w.code+"**: "+w.message)].join(String.fromCharCode(10));
  return {answer:output,warnings:unique,review};
 }
+function appendDeterministicFinancialFacts(answer,researchItems) {
+ const items=Array.isArray(researchItems)?researchItems:[];
+ const blocks=[];
+ const money=(value,currency="USD")=>{
+  const n=Number(value);
+  return Number.isFinite(n)?new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(n):"No disponible";
+ };
+ const pct=value=>{
+  const n=Number(value);
+  return Number.isFinite(n)?(n>0?"+":"")+n.toFixed(2).replace(".",",")+" %":"No disponible";
+ };
+ for(const item of items.slice(0,2)){
+  const audit=item?.audit;
+  if(!audit)continue;
+  const latest=audit.periods?.latestIncome||null;
+  const calc=audit.calculations||{};
+  const margin=calc.latestPeriodMargins||calc.latestQuarterMargins||null;
+  const currency=latest?.currency||"USD";
+  const lines=["### Datos financieros extraídos de la auditoría · "+String(item.name||item.symbol||"Empresa")];
+  if(latest){
+   lines.push("- **Ingresos ("+String(latest.periodType||"periodo no especificado")+" · "+String(latest.periodEnd||"fecha no disponible")+"):** "+money(latest.revenue,currency));
+   lines.push("- **Beneficio neto:** "+money(latest.netIncome,currency));
+   lines.push("- **Fuente:** "+String(latest.source||"Yahoo Finance")+"; dato del proveedor, no verificado independientemente.");
+  }else{
+   lines.push("- **Ingresos y beneficio neto:** no disponibles en la auditoría financiera recibida.");
+  }
+  if(margin&&Number.isFinite(Number(margin.netMarginPct)))lines.push("- **Margen neto calculado:** "+pct(margin.netMarginPct)+" (beneficio neto / ingresos del mismo periodo).");
+  const qoq=calc.revenueQoQ;
+  if(qoq&&Number.isFinite(Number(qoq.changePct))&&qoq.from&&qoq.to&&qoq.fromLabel&&qoq.toLabel){
+   lines.push("- **Ingresos QoQ:** "+pct(qoq.changePct)+" ("+qoq.fromLabel+" → "+qoq.toLabel+").");
+  }else if(audit.sourceCoverage?.incomeBasis==="quarterly"){
+   lines.push("- **Ingresos QoQ:** no calculable; no hay dos trimestres naturales consecutivos con datos comparables.");
+  }
+  const yoy=calc.revenueYoY;
+  if(yoy&&Number.isFinite(Number(yoy.changePct))&&yoy.priorPeriod&&yoy.currentPeriod){
+   lines.push("- **Ingresos YoY:** "+pct(yoy.changePct)+" ("+String(yoy.priorPeriod)+" → "+String(yoy.currentPeriod)+").");
+  }else{
+   lines.push("- **Ingresos YoY:** no evaluable; falta el mismo trimestre del año anterior.");
+  }
+  const balance=audit.periods?.latestBalance;
+  if(balance)lines.push("- **Balance ("+String(balance.periodEnd||"fecha no disponible")+"):** caja "+money(balance.cash,currency)+" · deuda "+money(balance.debt,currency)+".");
+  else lines.push("- **Balance:** caja y deuda no disponibles en la auditoría.");
+  const cashPeriods=Array.isArray(calc.cashFlowPeriods)?calc.cashFlowPeriods:[];
+  const usableCash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
+  if(usableCash)lines.push("- **Flujos de caja ("+String(usableCash.periodStart||"inicio no disponible")+" → "+String(usableCash.periodEnd||"fin no disponible")+"):** CFO "+money(usableCash.operatingCashFlow,currency)+" · FCF "+money(usableCash.freeCashFlow,currency)+".");
+  else lines.push("- **Flujos de caja:** no disponibles con periodo verificable.");
+  lines.push("- **Cobertura SEC:** "+(audit.sourceCoverage?.secDynamic?"acceso dinámico disponible":"sin acceso dinámico en esta consulta")+"; esto no demuestra que la empresa carezca de informes oficiales.");
+  blocks.push(lines.join("\n"));
+ }
+ return blocks.length?String(answer||"").trim()+"\n\n"+blocks.join("\n\n"):String(answer||"").trim();
+}
+
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
   const provider = ["cloudflare","openrouter","auto","gemini","groq"].includes(String(selection.provider||"").toLowerCase()) ? String(selection.provider).toLowerCase() : "auto";
   const model = String(selection.model||"openrouter/free").trim().slice(0,180) || "openrouter/free";
@@ -3153,7 +3205,8 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v8",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        const finalAnswer=appendDeterministicFinancialFacts(generalGuardrails.answer,research);
+        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v8",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3266,4 +3319,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-QUARTERLY-COMPARISON-VALIDATION-2026-11-29-v1
+// MiCartera R31k0 Worker build: WARREN-DETERMINISTIC-FINANCIAL-FACTS-2026-11-29-v1
