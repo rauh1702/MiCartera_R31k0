@@ -1358,6 +1358,23 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
  if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||Number(p.durationDays)>150))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
  return {version:"warren-deterministic-review-v1",generatedAt:new Date().toISOString(),assetsChecked:items.length,checks,warnings};
 }
+/* Control determinista común de integridad de respuesta WARREN. No intenta juzgar opiniones ni sustituir la verificación de fuentes. */
+function validateWarrenResponseQuality(answerText, messages=[]) {
+  const answer=String(answerText||"").replace(/\r/g,"").trim();
+  const userText=(Array.isArray(messages)?messages:[]).filter(m=>m?.role==="user").map(m=>String(m.content||"")).join("\n").toLowerCase();
+  const substantive=/(analiza|analizar|análisis|valora|valorar|compara|comparar|revisa|revisar|evalúa|evaluar|cartera|empresa|acción|activo|estrategia|informe|riesgo|financiación|dilución|cotización)/i.test(userText);
+  const issues=[];
+  if(!answer) issues.push("empty_response");
+  if(answer.length<45 || (substantive&&answer.length<110)) issues.push("response_too_short");
+  if(/(?:\[\s*respuesta\s*truncada\s*\]|texto parcial|continuará\.\.\.|\bTODO\b)/i.test(answer)) issues.push("partial_or_placeholder_text");
+  const paragraphs=answer.split(/\n\s*\n/).map(x=>x.trim().toLowerCase()).filter(x=>x.length>=70);
+  const repeated=paragraphs.find((p,i)=>paragraphs.indexOf(p)!==i);
+  if(repeated) issues.push("repeated_paragraph");
+  if(answer.length>=180 && /(?:[,;:]|\b(?:y|o|pero|porque|que|con|de|para|aunque|además))\s*$/i.test(answer)) issues.push("unfinished_ending");
+  const unique=[...new Set(issues)];
+  return {version:"warren-response-quality-v1",status:unique.length?"rejected":"passed",issues:unique,responseChars:answer.length,substantiveRequest:substantive};
+}
+
 function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
  const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
@@ -1736,7 +1753,13 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     const started=Date.now();
     try{
       const result=await item.run();
-      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{}),...(result.openrouterAudit?{openrouterAudit:result.openrouterAudit}:{})});
+      const qualityAudit=section==="warren"?validateWarrenResponseQuality(result?.response,options.messages):null;
+      if(qualityAudit&&qualityAudit.status!=="passed"){
+        const qualityError=new Error("La respuesta de "+item.provider+" no superó el control común de calidad: "+qualityAudit.issues.join(", "));
+        qualityError.qualityAudit=qualityAudit;
+        throw qualityError;
+      }
+      attempts.push({provider:item.provider,status:"success",durationMs:Date.now()-started,model:result.model||null,...(qualityAudit?{qualityAudit}:{}),...(result.geminiAudit?{geminiAudit:result.geminiAudit}:{}),...(result.cloudflareAudit?{cloudflareAudit:result.cloudflareAudit}:{}),...(result.openrouterAudit?{openrouterAudit:result.openrouterAudit}:{})});
       const usedFallback=attempts.length>1;
       const fallbackNotice=usedFallback
         ? (section==="warren"
@@ -1745,11 +1768,11 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
             : item.provider==="openrouter" ? "AVISO: Groq y Gemini no han podido completar esta consulta. WARREN ha recurrido a OpenRouter; consulta su auditoría para ver el modelo real." : "AVISO: Groq no ha podido completar esta consulta. WARREN ha recurrido a Gemini como segundo motor.")
           : undefined)
         : undefined;
-      return {...result,...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),providerAttempts:attempts,...(fallbackNotice?{fallbackNotice}:{}),...(section==="warren"?{qualityTier:item.provider==="cloudflare"?"reduced":(item.provider==="gemini"||item.provider==="openrouter")?"standard":"preferred"}:{})};
+      return {...result,...(section==="warren"?{qualityAudit:attempts[attempts.length-1]?.qualityAudit||null}:{}),...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),providerAttempts:attempts,...(fallbackNotice?{fallbackNotice}:{}),...(section==="warren"?{qualityTier:item.provider==="cloudflare"?"reduced":(item.provider==="gemini"||item.provider==="openrouter")?"standard":"preferred"}:{})};
     }catch(e){
       const message=String(e?.message||e).slice(0,300);
       failures.push(item.provider+": "+message);
-      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{}),...(e?.openrouterAudit?{openrouterAudit:e.openrouterAudit}:{})});
+      attempts.push({provider:item.provider,status:"failed",durationMs:Date.now()-started,error:message,...(e?.qualityAudit?{qualityAudit:e.qualityAudit}:{}),...(e?.geminiAudit?{geminiAudit:e.geminiAudit}:{}),...(e?.cloudflareAudit?{cloudflareAudit:e.cloudflareAudit}:{}),...(e?.openrouterAudit?{openrouterAudit:e.openrouterAudit}:{})});
     }
   }
   throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
