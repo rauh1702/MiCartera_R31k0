@@ -1466,9 +1466,14 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
    let removed=false;
    output=sentences.filter(sentence=>{
-     const revenueClaim=/(?:ingresos|ventas|revenue).{0,100}(?:han?\s+(?:aumentad|crecid|mejorad|subid)|crecimiento\s+(?:s[oó]lido|significativo|fuerte)|aument(?:o|aron)|creci(?:o|eron))/i.test(sentence) ||
-       /(?:aumentad|crecid|mejorad|subid).{0,100}(?:ingresos|ventas|revenue)/i.test(sentence);
-     if(revenueClaim && !/(?:no se puede|no puede|no es posible|no disponible|sin datos|faltan|no existe pareja|no hay pareja).{0,80}(?:compar|interanual|ingresos|periodo)/i.test(sentence)){
+     const mentionsRevenue=/(?:ingresos|ventas|facturaci[oó]n|revenue)/i.test(sentence);
+     const explicitUnavailable=/\b(?:no se puede|no puede|no es posible|no disponible|sin datos|faltan|no existe pareja|no hay pareja)\b/i.test(sentence);
+     // Sin pareja comparable no se admite ningún porcentaje/tendencia presentado como YoY,
+     // ni una etiqueta QoQ aplicada por error a una comparación interanual.
+     const falsePeriodComparison=mentionsRevenue && /(?:\bYoY\b|interanual|mismo\s+per[ií]odo\s+del\s+a[nñ]o\s+anterior|mismo\s+trimestre\s+del\s+a[nñ]o\s+anterior|\bQoQ\b)/i.test(sentence);
+     const unsupportedPercent=mentionsRevenue && /[-+]?\d+(?:[.,]\d+)?\s*%/.test(sentence) && !explicitUnavailable;
+     const unsupportedDirection=mentionsRevenue && /(?:han?\s+(?:aumentad|crecid|mejorad|subid|disminuid|bajad|ca[ií]d)|(?:aument|crec|mejor|sub|disminu|baj|ca[ií]d)[oó]s?\s+(?:un|una)|crecimiento\s+(?:s[oó]lido|significativo|fuerte))/i.test(sentence) && !explicitUnavailable;
+     if((falsePeriodComparison||unsupportedPercent||unsupportedDirection) && !explicitUnavailable){
        removed=true; return false;
      }
      return true;
@@ -1494,7 +1499,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
    let removed=false;
    output=sentences.filter(sentence=>{
-     if(/(?:posici[oó]n\s+líder|l[ií]der\s+(?:del|en\s+el)|empresa\s+l[ií]der|liderazgo\s+en\s+el\s+mercado)/i.test(sentence)){removed=true;return false;}
+     if(/(?:posici[oó]n\s+líder|\b(?:un|una)\s+l[ií]der\b|l[ií]der\s+(?:del|en\s+el)|empresa\s+l[ií]der|liderazgo\s+en\s+el\s+mercado|mantener\s+su\s+posici[oó]n\s+de\s+liderazgo)/i.test(sentence)){removed=true;return false;}
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_market_leadership_claim_removed",severity:"medium",message:"Se retiró una afirmación de liderazgo de mercado que no estaba respaldada por evidencia comparativa."});
@@ -3036,7 +3041,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v3",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v4",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3149,4 +3154,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v1
+// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v2
