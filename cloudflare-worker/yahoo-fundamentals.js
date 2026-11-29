@@ -1413,8 +1413,55 @@ function validateWarrenResponseQuality(answerText, messages=[]) {
   return {version:"warren-response-quality-v1",status:unique.length?"rejected":"passed",issues:unique,responseChars:answer.length,substantiveRequest:substantive};
 }
 
+/* Bloquea objetivos de precio y recomendaciones de consenso sin respaldo estructurado verificable. */
+function removeUnsupportedMarketClaims(answer,researchItems) {
+  let text=String(answer||"");
+  const items=Array.isArray(researchItems)?researchItems:[];
+  const targetKeys=new Set(["targetmeanprice","targetmedianprice","targethighprice","targetlowprice","targetprice","analysttargetprice"]);
+  const recommendationKeys=new Set(["recommendationkey","recommendationmean","recommendationmeanrating","recommendationrating"]);
+  const findEvidence=(keys)=>{
+    const seen=new Set();
+    const walk=(value,depth=0)=>{
+      if(!value||typeof value!=="object"||depth>8||seen.has(value))return false;
+      seen.add(value);
+      for(const [key,entry] of Object.entries(value)){
+        const normalized=key.toLowerCase().replace(/[^a-z]/g,"");
+        if(keys.has(normalized)){
+          if(typeof entry==="number"&&Number.isFinite(entry))return true;
+          if(typeof entry==="string"&&entry.trim()&&!/^(?:null|n\/a|none|unknown)$/i.test(entry.trim()))return true;
+        }
+        if(entry&&typeof entry==="object"&&walk(entry,depth+1))return true;
+      }
+      return false;
+    };
+    return items.some(item=>walk(item?.fundamentals||item));
+  };
+  const hasTargetEvidence=findEvidence(targetKeys);
+  const hasRecommendationEvidence=findEvidence(recommendationKeys);
+  const warnings=[];
+  const parts=text.split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
+  const kept=[];
+  for(const part of parts){
+    const targetClaim=/(?:precio\s+(?:medio\s+)?objetivo|objetivo\s+de\s+precio|target\s+price|target\s+mean)/i.test(part);
+    const buyClaim=/(?:recomendaci[oó]n\s+(?:de\s+)?compra|recomendaci[oó]n\s+buy|\b(?:strong buy|buy rating|consenso de compra)\b)/i.test(part);
+    if(targetClaim&&!hasTargetEvidence){
+      warnings.push({code:"unsupported_price_target_removed",severity:"high",message:"Se ha retirado una afirmación de precio objetivo porque la investigación no contiene un campo de consenso/objetivo verificable."});
+      continue;
+    }
+    if(buyClaim&&!hasRecommendationEvidence){
+      warnings.push({code:"unsupported_buy_recommendation_removed",severity:"high",message:"Se ha retirado una recomendación de compra porque la investigación no contiene un campo de recomendación verificable."});
+      continue;
+    }
+    kept.push(part);
+  }
+  return {answer:kept.join(" ").replace(/\n{3,}/g,"\n\n").trim(),warnings:[...new Map(warnings.map(w=>[w.code,w])).values()]};
+}
+
 function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
+ const marketClaimReview=removeUnsupportedMarketClaims(output,researchItems);
+ output=marketClaimReview.answer;
+ warnings.push(...marketClaimReview.warnings);
  const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
  const yoyUnavailable=audits.some(a=>!a?.calculations?.revenueYoY);
  if(yoyUnavailable)output=removeUnsupportedYoyClaims(output).answer;
