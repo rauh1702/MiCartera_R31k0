@@ -3588,7 +3588,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 // ("¿y sus perspectivas?", "¿es buena inversión?", etc.). Solo usa mensajes previos del usuario.
                 const priorUserTurns=(warrenMessages||[]).slice(0,-1).filter(m=>m.role==='user').slice(-6);
                 const followUpIntent=/(\b(y|sus|su|esa|ese|esta|este|también|además|entonces|respecto|sobre ella|sobre él|sobre esa|sobre ese)\b|perspectivas|atractivo|como inversión|como inversi[oó]n|qué opinas|que opinas|qué tal|que tal|merece la pena|riesgos|valoración)/i.test(question);
-                const priorResearchTurn=followUpIntent?[...priorUserTurns].reverse().find(m=>{const t=String(m.content||'').trim();return t.length>3&&!/^(hola|buenas|gracias|vale|ok|perfecto|de acuerdo)[.! ]*$/i.test(t);}):null;
+                const priorResearchTurn=followUpIntent?[...priorUserTurns].reverse().find(m=>{const t=String(m.content||'').trim();return t.length>3&&!/^(hola|buenas|gracias|vale|ok|perfecto|de acuerdo)[.! ]*$/i.test(t)&&!/(^|\b)(y sus|y su|sus perspectivas|sus riesgos|su valoración|su atractivo|qué tal|que tal|qué opinas|que opinas|merece la pena|como inversión|como inversion)\b/i.test(t)&&!/^\s*(y\s+)?(sus|su|esa|ese|esto|eso)\b/i.test(t);}) :null;
                 const priorResearchText=priorResearchTurn?String(priorResearchTurn.content||'').trim().slice(0,500):'';
                 const marketSearchQuery=priorResearchText?priorResearchText:question;
                 context.externalResearch=[];context.marketSearch=null;
