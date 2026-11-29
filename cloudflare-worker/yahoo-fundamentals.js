@@ -1509,21 +1509,31 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_market_leadership_claim_removed",severity:"medium",message:"Se retiró una afirmación de liderazgo de mercado que no estaba respaldada por evidencia comparativa."});
  }
- // Los catalizadores y planes corporativos requieren evidencia concreta y trazable;
- // una noticia genérica o el conocimiento general del modelo no bastan.
+ // Los catalizadores y planes corporativos requieren evidencia concreta y trazable.
  const hasVerifiedCatalystEvidence=items.some(item=>
    Array.isArray(item?.audit?.catalystEvidence)&&item.audit.catalystEvidence.length>0 ||
    Array.isArray(item?.audit?.verifiedCatalysts)&&item.audit.verifiedCatalysts.length>0
  );
  if(!hasVerifiedCatalystEvidence){
-   const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
    let removed=false;
    output=sentences.filter(sentence=>{
-     const claim=/(?:ha\\s+anunciado\\s+(?:planes|un\\s+plan)|planes?\\s+para\\s+(?:expandir|ampliar|aumentar)|anunci[oó]\\s+que\\s+(?:expandir[aá]|ampliar[aá]|aumentar[aá])|prev[eé]\\s+(?:expandir|ampliar|aumentar)|aumentar\\s+su\\s+presencia\\s+en\\s+el\\s+mercado)/i.test(sentence);
+     const claim=/(?:ha\s+anunciado\s+(?:planes|un\s+plan)|planes?\s+para\s+(?:expandir|ampliar|aumentar)|anunci[oó]\s+que\s+(?:expandir[aá]|ampliar[aá]|aumentar[aá])|prev[eé]\s+(?:expandir|ampliar|aumentar)|(?:expansi[oó]n|ampliaci[oó]n)\s+de\s+la\s+red|creaci[oó]n\s+de\s+un\s+sistema|inversi[oó]n\s+en\s+tecnolog[ií]as\s+de\s+energ[ií]a|aumentar\s+su\s+presencia\s+en\s+el\s+mercado)/i.test(sentence);
      if(claim){removed=true;return false;}
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_catalyst_claim_removed",severity:"high",message:"Se retiró un supuesto plan o catalizador corporativo sin comunicado o evidencia concreta revisada."});
+ }
+ // Las fortalezas competitivas no se presentan como hechos sin evidencia comparativa.
+ const hasLeadershipEvidence=items.some(item=>Boolean(item?.audit?.leadershipEvidence)||Boolean(item?.fundamentals?.industryPositionEvidence));
+ if(!hasLeadershipEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     if(/(?:posici[oó]n\s+líder|\b(?:un|una)\s+l[ií]der\b|l[ií]der\s+(?:del|en\s+el)|empresa\s+l[ií]der|liderazgo\s+en\s+el\s+mercado|mantener\s+su\s+posici[oó]n\s+de\s+liderazgo|gran\s+presencia\s+en\s+el\s+mercado|liderando\s+la\s+transici[oó]n|gran\s+capacidad\s+para\s+innovar|tecnolog[ií]as\s+disruptivas)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_market_strength_claim_removed",severity:"medium",message:"Se retiró una afirmación de liderazgo, posición competitiva o capacidad diferencial sin evidencia comparativa."});
  }
  // No afirmar potencial de crecimiento significativo sin previsiones o catalizadores validados.
  const hasVerifiedGrowthOutlook=items.some(item=>
@@ -1531,13 +1541,24 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    Array.isArray(item?.audit?.verifiedCatalysts)&&item.audit.verifiedCatalysts.length>0
  );
  if(!hasVerifiedGrowthOutlook){
-   const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
    let removed=false;
    output=sentences.filter(sentence=>{
-     if(/(?:potencial\\s+de\\s+crecimiento\\s+(?:significativo|elevado|importante)|crecimiento\\s+significativo\\s+(?:a\\s+medio|a\\s+largo|en\\s+el\\s+futuro))/i.test(sentence)){removed=true;return false;}
+     if(/(?:potencial\s+de\s+crecimiento\s+(?:significativo|elevado|importante)|crecimiento\s+significativo\s+(?:a\s+medio|a\s+largo|en\s+el\s+futuro)|gran\s+potencial\s+para\s+crecer)/i.test(sentence)){removed=true;return false;}
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_growth_outlook_removed",severity:"medium",message:"Se retiró una valoración de potencial de crecimiento sin previsiones o catalizadores validados."});
+ }
+ // No emitir juicios de valoración relativa sin múltiplos calculados y comparables.
+ const hasValuationEvidence=items.some(item=>Boolean(item?.audit?.valuationEvidence)||(item?.audit?.calculations?.valuation&&Object.keys(item.audit.calculations.valuation).length>0));
+ if(!hasValuationEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     if(/(?:valoraci[oó]n\s+(?:de\s+la\s+empresa\s+)?es\s+(?:alta|elevada|barata|baja)|cotiza\s+a\s+(?:un\s+)?m[uú]ltiplo|cara\s+en\s+comparaci[oó]n\s+con\s+(?:sus\s+)?ingresos)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_valuation_claim_removed",severity:"high",message:"Se retiró un juicio de valoración relativa sin múltiplos y referencias comparables verificadas."});
  }
  const identityContradiction=items.some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
  if(identityContradiction){
@@ -3076,7 +3097,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v6",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v7",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3189,4 +3210,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v4
+// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v5
