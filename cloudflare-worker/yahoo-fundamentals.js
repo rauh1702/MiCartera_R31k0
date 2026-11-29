@@ -1894,7 +1894,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-RESEARCH-FIX-2026-11-29-1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-PREFLIGHT-EVIDENCE-FIX-2026-11-29-2" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
