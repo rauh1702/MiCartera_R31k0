@@ -1335,7 +1335,7 @@ function hasUnsupportedYoyClaim(answerText) {
  const sentences=String(answerText||"").match(/[^.!?\n]+[.!?]?/g)||[];
  return sentences.some(sentence=>{
   if(!/\b(?:yoy|interanual|interanuales)\b/i.test(sentence))return false;
-  const explicitlyUnavailable=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|no hay (?:una )?comparaci[oó]n interanual|no existe (?:una )?comparaci[oó]n interanual|falta (?:una )?comparaci[oó]n interanual|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos)|no (?:es )?crecimiento interanual)/i.test(sentence);
+  const explicitlyUnavailable=/(?:no se puede calcular|no puede calcularse|no es posible calcular|no calculable|no disponible|sin datos comparables|no hay (?:una )?comparaci[oó]n interanual|no existe (?:una )?comparaci[oó]n interanual|ausencia de (?:una )?pareja comparable|falta de (?:una )?pareja comparable|falta (?:una )?comparaci[oó]n interanual|faltan? (?:dos |la )?[^.!?]{0,80}(?:comparables|mismo periodo)|no existe pareja|no hay pareja|no se dispone de[^.!?]{0,60}(?:datos|periodos|ingresos)|no cuenta con[^.!?]{0,60}(?:datos|periodos)|no (?:es )?crecimiento interanual)/i.test(sentence);
   return !explicitlyUnavailable;
  });
 }
@@ -1559,6 +1559,43 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
      return true;
    }).join("").trim();
    if(removed)warnings.push({code:"unsupported_valuation_claim_removed",severity:"high",message:"Se retiró un juicio de valoración relativa sin múltiplos y referencias comparables verificadas."});
+ }
+ // Evitar contradicciones de mercado: solo conservar la bolsa si una fuente de identidad la confirma.
+ const exchangeFor=item=>{
+   const candidates=[
+     item?.quoteSearchIdentity?.exchange,
+     item?.quoteSearchIdentity?.identity?.exchange,
+     item?.fundamentals?.identity?.exchange,
+     item?.fundamentals?.price?.exchangeName,
+     item?.fundamentals?.price?.exchange,
+     item?.audit?.identityResolution?.exchange
+   ].filter(Boolean).map(String);
+   return candidates[0]||null;
+ };
+ const exchanges=items.map(exchangeFor).filter(Boolean);
+ const confirmedExchange=exchanges.length&&exchanges.every(x=>x===exchanges[0])?exchanges[0]:null;
+ if(!confirmedExchange){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     if(/(?:mercado|bolsa)\s*[:：-]?\s*(?:de\s+)?(?:NYSE|NASDAQ|New York Stock Exchange|Nasdaq Stock Market)|(?:NYSE|NASDAQ)\s*[,—-]\s*(?:mercado|bolsa)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unverified_exchange_claim_removed",severity:"high",message:"Se retiró la bolsa de cotización porque la fuente de identidad disponible no confirma de forma inequívoca el mercado."});
+ } else if(/NYSE|NASDAQ/i.test(output)){
+   const wrong=/NYSE/i.test(confirmedExchange)?/\bNASDAQ\b/i:/\bNYSE\b/i;
+   if(wrong.test(output)){
+     output=output.replace(/[^.!?\n]+[.!?]?/g,sentence=>wrong.test(sentence)?"":sentence).trim();
+     warnings.push({code:"conflicting_exchange_claim_removed",severity:"high",message:"Se retiró una bolsa contradictoria con la identificada por la fuente de cotización."});
+   }
+ }
+ // La falta de datos es una limitación de esta consulta, nunca evidencia de problemas de gestión o solvencia.
+ output=output.replace(/[^.!?\n]*(?:la ausencia de información|la falta de información)[^.!?\n]*(?:indicador|señal)[^.!?\n]*(?:problemas|mala gestión|problemas financieros)[^.!?\n]*[.!?]?/gi,"").trim();
+ // Evitar listas de tareas genéricas que no responden a un análisis de empresa.
+ if(/prioridades accionables/i.test(output)){
+   const before=output;
+   output=output.replace(/\n{0,2}#{0,3}\s*prioridades accionables[\s\S]*$/i,"").trim();
+   if(output!==before)warnings.push({code:"generic_action_list_removed",severity:"low",message:"Se retiró una lista de recomendaciones genéricas que no aportaba conclusiones específicas sobre la empresa."});
  }
  const identityContradiction=items.some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
  if(identityContradiction){
@@ -3097,7 +3134,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v7",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:generalGuardrails.answer, analysisReview:{version:"general-financial-guardrails-v8",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
@@ -3210,4 +3247,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v5
+// MiCartera R31k0 Worker build: WARREN-FINANCIAL-CLAIM-GUARDRAILS-2026-11-29-v6
