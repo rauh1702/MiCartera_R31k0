@@ -2786,14 +2786,20 @@ export default {
          const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
            !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
            !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
-         const unverifiedResearch=research.filter(x=>{
+         const fundamentalIntent=/\\b(analiza|analizar|análisis|fundamental|resultados|ingresos|ventas|balance|deuda|liquidez|flujo de caja|diluci[oó]n|valoraci[oó]n|valorar)\\b/i.test(lastQuestion);
+         const evidenceStatus=research.map(x=>{
            const identity=x.identity||{};
            const identityValid=identity.validated===true||identity.valid===true;
+           const f=x.fundamentals||{};
+           const hasRows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].length>0);
+           const hasMetricObject=["financialData","keyStatistics","summaryDetail"].some(k=>f[k]&&typeof f[k]==="object"&&Object.values(f[k]).some(v=>v!==null&&v!==undefined&&v!==""));
+           const hasFundamentalEvidence=hasRows||hasMetricObject;
            const hasSecEvidence=Boolean(x.sec&&(Object.keys(x.sec.facts||{}).length||(Array.isArray(x.sec.filings)&&x.sec.filings.length)||(Number(x.sec.filingReview?.documentsReviewed)||0)>0||(Number(x.sec.alternativeFilingReview?.documentsReviewed)||0)>0));
-           const hasIrEvidence=Boolean(Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length)));
-           const hasEvidence=Boolean(x.fundamentals||hasSecEvidence||hasIrEvidence||(Array.isArray(x.news)&&x.news.length));
-           return !identityValid||!hasEvidence;
+           const hasIrEvidence=Boolean((Array.isArray(x.investorRelations?.documents)&&x.investorRelations.documents.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length)))||(Array.isArray(x.investorRelations?.ixbrlFacts)&&x.investorRelations.ixbrlFacts.length));
+           const hasNewsEvidence=Array.isArray(x.news)&&x.news.length>0;
+           return {identityValid,hasFundamentalEvidence,hasSecEvidence,hasIrEvidence,hasNewsEvidence,hasUsableEvidence:hasFundamentalEvidence||hasSecEvidence||hasIrEvidence||hasNewsEvidence};
          });
+         const unverifiedResearch=research.filter((x,i)=>!evidenceStatus[i].identityValid||!evidenceStatus[i].hasUsableEvidence||(fundamentalIntent&&!evidenceStatus[i].hasFundamentalEvidence&&!evidenceStatus[i].hasSecEvidence&&!evidenceStatus[i].hasIrEvidence));
          const explicitlyRequestedResearch=["explicit_user_ticker","portfolio_or_watchlist_match"].includes(routing.method)||
            (routing.method==="market_search"&&Boolean(marketSearch));
          if(researchIntent&&((noResolvedMarketTarget&&explicitlyRequestedResearch)||
@@ -2813,7 +2819,9 @@ export default {
            ].filter(Boolean).slice(0,8);
            const answer=noResolvedMarketTarget
              ?"No puedo identificar con suficiente seguridad la empresa o el activo de tu consulta. No voy a inventar un ticker ni analizar otra compañía por aproximación. Indícame el ticker o el nombre legal exacto y repetiré la búsqueda."
-             :"He recibido una solicitud de análisis, pero la investigación no ha validado la identidad del emisor o no ha aportado evidencia utilizable. Por seguridad, no he ejecutado ningún modelo ni voy a presentar un análisis fundamental como si estuviera verificado. Revisa el ticker/nombre o inténtalo de nuevo cuando las fuentes respondan.";
+             :(research.some(x=>x.identity?.validated===true||x.identity?.valid===true)&&fundamentalIntent
+               ?"La identidad del emisor está validada, pero la investigación no contiene estados financieros, métricas fundamentales ni documentos oficiales revisados suficientes para analizar la empresa. Las fuentes pueden estar inaccesibles; eso no significa que esos datos no existan. No se ha ejecutado ningún modelo para evitar que invente cifras o complete apartados con suposiciones."
+               :"He recibido una solicitud de análisis, pero la investigación no ha validado la identidad del emisor o no ha aportado evidencia utilizable. Por seguridad, no he ejecutado ningún modelo ni voy a presentar un análisis fundamental como si estuviera verificado. Revisa el ticker/nombre o inténtalo de nuevo cuando las fuentes respondan.");
            return json({
              answer,generatedAt:new Date().toISOString(),model:"not_run",provider:"none",
              qualityTier:"blocked",providerAttempts:[],sourcesUsed:[],researchLimitations:limitations,
