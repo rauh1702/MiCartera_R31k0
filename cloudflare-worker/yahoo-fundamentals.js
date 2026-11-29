@@ -1456,40 +1456,76 @@ function removeUnsupportedMarketClaims(answer,researchItems) {
 
 function applyGeneralFinancialGuardrails(answer,researchItems) {
  let output=String(answer||""),warnings=[];
- const marketClaimReview=removeUnsupportedMarketClaims(output,researchItems);
+ const items=Array.isArray(researchItems)?researchItems:[];
+ const marketClaimReview=removeUnsupportedMarketClaims(output,items);
  output=marketClaimReview.answer;
  warnings.push(...marketClaimReview.warnings);
- const audits=(Array.isArray(researchItems)?researchItems:[]).map(x=>x&&x.audit).filter(Boolean);
+ const audits=items.map(x=>x&&x.audit).filter(Boolean);
  const yoyUnavailable=audits.some(a=>!a?.calculations?.revenueYoY);
- if(yoyUnavailable)output=removeUnsupportedYoyClaims(output).answer;
- const identityContradiction=(Array.isArray(researchItems)?researchItems:[]).some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
- if(identityContradiction){
-  const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
-  output=sentences.filter(s=>!/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(s)).join("").trim();
-  output+=(output?"\\n\\n":"")+"Corrección de coherencia: la investigación sí valida la identidad del emisor. La incidencia de acceso a SEC afecta a esa fuente documental, no a la identificación de la empresa.";
+ if(yoyUnavailable) {
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     const revenueClaim=/(?:ingresos|ventas|revenue).{0,100}(?:han?\s+(?:aumentad|crecid|mejorad|subid)|crecimiento\s+(?:s[oó]lido|significativo|fuerte)|aument(?:o|aron)|creci(?:o|eron))/i.test(sentence) ||
+       /(?:aumentad|crecid|mejorad|subid).{0,100}(?:ingresos|ventas|revenue)/i.test(sentence);
+     if(revenueClaim && !/(?:no se puede|no puede|no es posible|no disponible|sin datos|faltan|no existe pareja|no hay pareja).{0,80}(?:compar|interanual|ingresos|periodo)/i.test(sentence)){
+       removed=true; return false;
+     }
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_revenue_growth_claim_removed",severity:"high",message:"Se retiró una afirmación de crecimiento de ingresos porque no existe una pareja comparable validada del mismo periodo."});
  }
- const hasFinancialEvidence=(Array.isArray(researchItems)?researchItems:[]).some(item=>{
+ // Un único dato de beneficio neto no permite afirmar que haya aumentado o mejorado frente a otro periodo.
+ const hasComparableNetIncome=audits.some(a=>Array.isArray(a?.calculations?.netIncomeComparisons)&&a.calculations.netIncomeComparisons.length>0);
+ if(!hasComparableNetIncome){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     const claim=/(?:beneficio neto|net income|ganancia neta).{0,100}(?:ha\s+(?:aumentad|crecid|mejorad|subid)|aument(?:o|ó|aron)|creci(?:o|ó|eron)|mejor(?:ó|aron)|se increment[oó])/i.test(sentence) ||
+       /(?:aumentad|crecid|mejorad|incrementad).{0,100}(?:beneficio neto|net income|ganancia neta)/i.test(sentence);
+     if(claim && !/(?:no se puede|no puede|no es posible|no disponible|sin comparaci[oó]n|no hay datos comparables)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_net_income_trend_claim_removed",severity:"high",message:"Se retiró una comparación de beneficio neto sin dos periodos comparables validados."});
+ }
+ // No convertir descripciones promocionales o de mercado en hechos de la empresa sin evidencia específica.
+ const hasExplicitLeadershipEvidence=items.some(item=>Boolean(item?.audit?.leadershipEvidence)||Boolean(item?.fundamentals?.industryPositionEvidence));
+ if(!hasExplicitLeadershipEvidence){
+   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+   let removed=false;
+   output=sentences.filter(sentence=>{
+     if(/(?:posici[oó]n\s+líder|l[ií]der\s+(?:del|en\s+el)|empresa\s+l[ií]der|liderazgo\s+en\s+el\s+mercado)/i.test(sentence)){removed=true;return false;}
+     return true;
+   }).join("").trim();
+   if(removed)warnings.push({code:"unsupported_market_leadership_claim_removed",severity:"medium",message:"Se retiró una afirmación de liderazgo de mercado que no estaba respaldada por evidencia comparativa."});
+ }
+ const identityContradiction=items.some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
+ if(identityContradiction){
+  const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
+  output=sentences.filter(s=>!/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(s)).join("").trim();
+  output+=(output?"\n\n":"")+"Corrección de coherencia: la investigación sí valida la identidad del emisor. La incidencia de acceso a SEC afecta a esa fuente documental, no a la identificación de la empresa.";
+ }
+ const hasFinancialEvidence=items.some(item=>{
   const f=item?.fundamentals||{};
   const rows=["quarterlyIncome","annualIncome","quarterlyBalance","annualBalance","quarterlyCashFlow","annualCashFlow"].some(k=>Array.isArray(f[k])&&f[k].length>0);
   const docs=[...(item?.sec?.filingReview?.documents||[]),...(item?.investorRelations?.documents||[])];
   return rows||Number(item?.sec?.filingReview?.documentsReviewed||item?.investorRelations?.documentsReviewed||0)>0||docs.some(d=>d?.reviewStatus==="reviewed"||(Array.isArray(d?.excerpts)&&d.excerpts.length>0))||Boolean(item?.audit?.officialFallbackMetrics);
  });
  if(hasFinancialEvidence&&/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(output)){
-  const sentences=output.match(/[^.!?\\n]+[.!?]?/g)||[];
+  const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
   output=sentences.filter(s=>!/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(s)).join("").trim();
-  output+=(output?"\\n\\n":"")+"Corrección de coherencia: la investigación sí contiene evidencia financiera (estados, métricas o documentos revisados). Deben exponerse los datos respaldados por esa evidencia y limitar la conclusión a las partidas o periodos que falten.";
+  output+=(output?"\n\n":"")+"Corrección de coherencia: la investigación sí contiene evidencia financiera (estados, métricas o documentos revisados). Deben exponerse los datos respaldados por esa evidencia y limitar la conclusión a las partidas o periodos que falten.";
  }
  const low=output.toLowerCase();
  const hasCashFlow=audits.some(a=>a.calculations&&Array.isArray(a.calculations.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>0);
  if(hasCashFlow&&low.includes("flujo de caja operativo")&&low.includes("pérdida operativa"))warnings.push({code:"cash_flow_not_operating_loss",severity:"medium",message:"El flujo de caja operativo mide efectivo generado o consumido por las operaciones; no equivale al resultado o pérdida operativa contable."});
  const undrawn=audits.some(a=>{const b=a.corporateFinanceControls?.bridgeLoan||{};return b.status==="terminated"&&Number(b.drawnAmountUSD||0)===0;});
  if(undrawn&&(low.includes("préstamo puente vigente")||low.includes("crédito disponible")||low.includes("financiación disponible")&&low.includes("3.600 millones")))warnings.push({code:"undrawn_commitment_not_funding",severity:"high",message:"Un compromiso de crédito cancelado y no dispuesto no es deuda ni financiación disponible."});
- const review=buildWarrenDeterministicReview(researchItems,output);warnings.push(...review.warnings);
+ const review=buildWarrenDeterministicReview(items,output);warnings.push(...review.warnings);
  const unique=[...new Map(warnings.map(w=>[w.code+"|"+(w.symbol||""),w])).values()];
  if(unique.length)output += ["","","### Revisión de coherencia financiera",...unique.map(w=>"- **"+String(w.severity||"medium").toUpperCase()+" · "+w.code+"**: "+w.message)].join(String.fromCharCode(10));
  return {answer:output,warnings:unique,review};
 }
-
 async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection = {}) {
   const provider = ["cloudflare","openrouter","auto","gemini","groq"].includes(String(selection.provider||"").toLowerCase()) ? String(selection.provider).toLowerCase() : "auto";
   const model = String(selection.model||"openrouter/free").trim().slice(0,180) || "openrouter/free";
