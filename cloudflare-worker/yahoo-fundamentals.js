@@ -1160,6 +1160,27 @@ async function discoverInvestorRelationsUrl(companyWebsite) {
   if(!response.ok)return {status:"unavailable",url:home.toString(),statusCode:response.status};
   const html=(await response.text()).slice(0,1200000),decode=v=>String(v||"").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
   const candidates=[];
+  // Algunas compañías publican IR en un subdominio propio y no enlazan esa página desde la portada.
+  // Probar solo subdominios del dominio corporativo y validar contenido y destino.
+  const corporateHost=home.hostname.replace(/^www\./i,"");
+  if(!/^(?:ir|investors)\./i.test(corporateHost)&&corporateHost.includes(".")){
+   const brandToken=normalizeResearchLabel(corporateHost.split(".")[0]);
+   for(const prefix of ["ir","investors"]){
+    const target=new URL("https://"+prefix+"."+corporateHost+"/");
+    try{
+     const check=await fetchWithTimeout(target.toString(),{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"}},3500);
+     if(!check.ok)continue;
+     const finalUrl=check.url||target.toString();
+     const finalHost=new URL(finalUrl).hostname.toLowerCase();
+     if(finalHost!==corporateHost.toLowerCase()&&!finalHost.endsWith("."+corporateHost.toLowerCase()))continue;
+     const page=(await check.text()).slice(0,350000);
+     const normalizedPage=normalizeResearchLabel(page);
+     const hasIr=/(investor relations|investors|shareholders|financial results|annual report|quarterly results|sec filings)/i.test(page);
+     const hasCompany=brandToken.length<3||normalizedPage.includes(brandToken)||normalizeResearchLabel(finalHost).includes(brandToken);
+     if(hasIr&&hasCompany)return {status:"discovered",url:finalUrl,label:"Subdominio oficial de relaciones con inversores",sourceWebsite:home.toString(),method:"verified_ir_subdomain",checkedHost:finalHost};
+    }catch(error){}
+   }
+  }
   for(const tag of html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi)||[]){
    const href=decode(tag.match(/href=["']([^"']+)["']/i)?.[1]||"");
    const label=decode(tag.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
