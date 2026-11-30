@@ -1528,14 +1528,14 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   return [f?.keyStatistics?.trailingPE,f?.keyStatistics?.forwardPE,f?.keyStatistics?.priceToSalesTrailing12Months,
    f?.financialData?.enterpriseToEbitda,f?.financialData?.priceToBook].some(hasNumeric);
  });
- const splitSentences=text=>String(text||"").split(/(?<=[.!?])\\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
+ const splitSentences=text=>String(text||"").split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
  const unsupportedFinanceCodes=new Set();
- const cleanedLines=output.split("\\n").map(line=>{
-  if(/^\\s*(?:#{1,6}\\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line))return line;
+ const cleanedLines=output.split("\n").map(line=>{
+  if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line))return line;
   const kept=splitSentences(line).filter(sentence=>{
-   const debtClaim=/(?:\\bdeuda\\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
+   const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
-   const cashFlowClaim=/(?:flujo[s]? de caja|cash flow|\\bCFO\\b|\\bFCF\\b|generaci[oó]n de efectivo|generar efectivo)/i.test(sentence)&&
+   const cashFlowClaim=/(?:flujo[s]? de caja|cash flow|\bCFO\b|\bFCF\b|generaci[oó]n de efectivo|generar efectivo)/i.test(sentence)&&
     /(?:positivo|negativo|problemas|dificultad|incapaz|no consigue|consum|quema|gener|mejor|deterior|insuficiente)/i.test(sentence);
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
@@ -1546,18 +1546,18 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
    return true;
   });
-  return kept.join(" ").replace(/\\s{2,}/g," ").trim();
+  return kept.join(" ").replace(/\s{2,}/g," ").trim();
  }).filter(Boolean);
- output=cleanedLines.join("\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+ output=cleanedLines.join("\n").replace(/\n{3,}/g,"\n\n").trim();
  if(unsupportedFinanceCodes.has("unsupported_debt_claim_removed"))warnings.push({code:"unsupported_debt_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre deuda o endeudamiento porque esta consulta no contiene una cifra de deuda verificable. Esto no implica que la empresa no tenga deuda."});
  if(unsupportedFinanceCodes.has("unsupported_cash_flow_claim_removed"))warnings.push({code:"unsupported_cash_flow_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre generación o consumo de caja porque no hay flujos de efectivo con periodo verificable."});
  if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
- const genericOpening=/^\\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
- const rows=output.split("\\n");
- const firstText=rows.findIndex(line=>line.trim()&&!/^\\s*#{1,6}\\s/.test(line));
+ const genericOpening=/^\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
+ const rows=output.split("\n");
+ const firstText=rows.findIndex(line=>line.trim()&&!/^\s*#{1,6}\s/.test(line));
  if(firstText>=0&&genericOpening.test(rows[firstText])){
-  rows.splice(firstText,1);output=rows.join("\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+  rows.splice(firstText,1);output=rows.join("\n").replace(/\n{3,}/g,"\n\n").trim();
   warnings.push({code:"generic_opening_removed",severity:"low",message:"Se eliminó una introducción genérica para comenzar directamente con el análisis."});
  }
 
