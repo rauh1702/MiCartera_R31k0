@@ -1499,6 +1499,68 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  warnings.push(...marketClaimReview.warnings);
  const audits=items.map(x=>x&&x.audit).filter(Boolean);
 
+ // Revisión posterior de afirmaciones financieras: proteger los datos sin bloquear
+ // inferencias razonables sobre negocio, competencia, riesgos y perspectivas.
+ const hasNumeric=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+ const hasBalanceField=field=>{
+  const fromAudit=audits.some(a=>hasNumeric(a?.periods?.latestBalance?.[field])||
+   (Array.isArray(a?.periods?.balancePeriods)&&a.periods.balancePeriods.some(p=>hasNumeric(p?.[field]))));
+  const fromFundamentals=items.some(item=>{
+   const f=item?.fundamentals||{};
+   return ["quarterlyBalance","annualBalance"].some(key=>Array.isArray(f[key])&&f[key].some(row=>
+    hasNumeric(row?.[field])||hasNumeric(row?.[field==="cash"?"totalCash":field==="debt"?"totalDebt":field])
+   ));
+  });
+  return fromAudit||fromFundamentals;
+ };
+ const hasCashFlowEvidence=audits.some(a=>Array.isArray(a?.calculations?.cashFlowPeriods)&&a.calculations.cashFlowPeriods.some(p=>
+  hasNumeric(p?.operatingCashFlow)||hasNumeric(p?.freeCashFlow)||hasNumeric(p?.capitalExpenditures)
+ ))||items.some(item=>{
+  const f=item?.fundamentals||{};
+  return ["quarterlyCashFlow","annualCashFlow"].some(key=>Array.isArray(f[key])&&f[key].some(row=>
+   ["operatingCashFlow","totalCashFromOperatingActivities","freeCashFlow","capitalExpenditures","capitalExpenditure"].some(k=>hasNumeric(row?.[k]))
+  ));
+ });
+ const hasHistoricalLossEvidence=audits.some(a=>Array.isArray(a?.calculations?.netIncomeComparisons)&&a.calculations.netIncomeComparisons.length>0)||
+  items.some(item=>["quarterlyIncome","annualIncome"].some(key=>Array.isArray(item?.fundamentals?.[key])&&item.fundamentals[key].length>1));
+ const hasValuationEvidence=items.some(item=>{
+  const f=item?.fundamentals||{};
+  return [f?.keyStatistics?.trailingPE,f?.keyStatistics?.forwardPE,f?.keyStatistics?.priceToSalesTrailing12Months,
+   f?.financialData?.enterpriseToEbitda,f?.financialData?.priceToBook].some(hasNumeric);
+ });
+ const splitSentences=text=>String(text||"").split(/(?<=[.!?])\\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
+ const unsupportedFinanceCodes=new Set();
+ const cleanedLines=output.split("\\n").map(line=>{
+  if(/^\\s*(?:#{1,6}\\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line))return line;
+  const kept=splitSentences(line).filter(sentence=>{
+   const debtClaim=/(?:\\bdeuda\\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
+    /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
+   const cashFlowClaim=/(?:flujo[s]? de caja|cash flow|\\bCFO\\b|\\bFCF\\b|generaci[oó]n de efectivo|generar efectivo)/i.test(sentence)&&
+    /(?:positivo|negativo|problemas|dificultad|incapaz|no consigue|consum|quema|gener|mejor|deterior|insuficiente)/i.test(sentence);
+   const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
+    /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
+   const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
+   if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
+   if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
+   if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
+   if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
+   return true;
+  });
+  return kept.join(" ").replace(/\\s{2,}/g," ").trim();
+ }).filter(Boolean);
+ output=cleanedLines.join("\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+ if(unsupportedFinanceCodes.has("unsupported_debt_claim_removed"))warnings.push({code:"unsupported_debt_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre deuda o endeudamiento porque esta consulta no contiene una cifra de deuda verificable. Esto no implica que la empresa no tenga deuda."});
+ if(unsupportedFinanceCodes.has("unsupported_cash_flow_claim_removed"))warnings.push({code:"unsupported_cash_flow_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre generación o consumo de caja porque no hay flujos de efectivo con periodo verificable."});
+ if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
+ if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
+ const genericOpening=/^\\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
+ const rows=output.split("\\n");
+ const firstText=rows.findIndex(line=>line.trim()&&!/^\\s*#{1,6}\\s/.test(line));
+ if(firstText>=0&&genericOpening.test(rows[firstText])){
+  rows.splice(firstText,1);output=rows.join("\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+  warnings.push({code:"generic_opening_removed",severity:"low",message:"Se eliminó una introducción genérica para comenzar directamente con el análisis."});
+ }
+
  // Controlar afirmaciones financieras comparativas, no opiniones ni hipótesis de negocio.
  const yoyUnavailable=audits.some(a=>!a?.calculations?.revenueYoY);
  if(yoyUnavailable){
@@ -2063,7 +2125,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-CONCISE-ANALYST-STYLE-2026-11-30-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-POSTRESPONSE-FINANCIAL-GUARDRAILS-2026-11-30-v1" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -3284,4 +3346,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-CONCISE-ANALYST-STYLE-2026-11-30-v1
+// MiCartera R31k0 Worker build: WARREN-POSTRESPONSE-FINANCIAL-GUARDRAILS-2026-11-30-v1
