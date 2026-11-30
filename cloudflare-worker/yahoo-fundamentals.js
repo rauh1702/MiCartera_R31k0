@@ -1641,7 +1641,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   const neutralDecision="Con los datos disponibles no puedo justificar una decisión de compra o venta por valoración: faltan múltiplos y una referencia de precio contrastable. La postura prudente es mantener en observación hasta completar esa valoración.";
   let decisionChanged=false;
   const replaceDecisionSection=(text,label)=>{
-   const re=new RegExp("(^|\\n)(?:\\*\\*"+label+"\\*\\*|#{1,4}\\\\s*"+label+")[^\\n]*\\n[\\s\\S]*?(?=\\n\\s*(?:#{1,6}\\s|\\*\\*[^*]+\\*\\*\\s*$)|$)","gim");
+   const re=new RegExp("(^|\\n)(?:\\*\\*"+label+"\\*\\*|#{1,4}\\s*"+label+")[^\\n]*\\n[\\s\\S]*?(?=\\n\\s*(?:#{1,6}\\s|\\*\\*[^*]+\\*\\*\\s*$)|$)","gim");
    return text.replace(re,(whole,prefix)=>{decisionChanged=true;return prefix+"**"+label+"**\n"+neutralDecision;});
   };
   const before=output;
