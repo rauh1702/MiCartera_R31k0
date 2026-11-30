@@ -1528,6 +1528,11 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   return [f?.keyStatistics?.trailingPE,f?.keyStatistics?.forwardPE,f?.keyStatistics?.priceToSalesTrailing12Months,
    f?.financialData?.enterpriseToEbitda,f?.financialData?.priceToBook].some(hasNumeric);
  });
+ const hasComparableFinancialProgress=audits.some(a=>
+  (Array.isArray(a?.calculations?.netIncomeComparisons)&&a.calculations.netIncomeComparisons.length>0)||
+  (Array.isArray(a?.periods?.balancePeriods)&&a.periods.balancePeriods.length>1)||
+  (Array.isArray(a?.calculations?.cashFlowPeriods)&&a.calculations.cashFlowPeriods.length>1)
+ );
  const splitSentences=text=>String(text||"").split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
  const unsupportedFinanceCodes=new Set();
  // Cifras nuevas del modelo: solo se aceptan si aparecen en el contexto de investigación.
@@ -1553,6 +1558,8 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
    const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
+   const unsupportedUpside=/(?:potencial|posibilidad|margen|capacidad)\s+(?:de\s+)?(?:revalorizaci[oó]n|subida|revalorización|upside)|(?:significativo|considerable|importante)\s+potencial\s+de\s+(?:crecimiento|revalorizaci[oó]n)/i.test(sentence)&&!hasValuationEvidence;
+   const unsupportedFinancialProgress=/(?:ha\s+(?:logrado\s+)?(?:mejorad|reducid|aumentad)|ha\s+conseguido\s+(?:mejorar|reducir)|mejora(?:do)?|reducci[oó]n\s+de)\s+(?:sus\s+)?(?:p[eé]rdidas|resultados|situaci[oó]n financiera|balance|rentabilidad|solidez financiera)|(?:mejorar|mejorado)\s+(?:su\s+)?situaci[oó]n financiera/i.test(sentence)&&!hasComparableFinancialProgress;
    const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*(?:\d+[.)]?)?$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
    const numericTokens=[...sentence.matchAll(/\d[\d.,]*/g)].map(m=>m[0]);
    const unsupportedNumber=numericTokens.some(token=>!hasContextNumber(token));
@@ -1562,6 +1569,8 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
    if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
+   if(unsupportedUpside){unsupportedFinanceCodes.add("unsupported_upside_claim_removed");return false;}
+   if(unsupportedFinancialProgress){unsupportedFinanceCodes.add("unsupported_financial_progress_claim_removed");return false;}
    if(unsupportedDistressLead&&!hasBalanceField("debt")&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_financial_distress_claim_removed");return false;}
    if(unsupportedNumber){unsupportedFinanceCodes.add("unsupported_numeric_claim_removed");return false;}
    if(unsupportedFinancialStrength){unsupportedFinanceCodes.add("unsupported_financial_strength_claim_removed");return false;}
@@ -1575,6 +1584,8 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unsupportedFinanceCodes.has("unsupported_cash_flow_claim_removed"))warnings.push({code:"unsupported_cash_flow_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre generación o consumo de caja porque no hay flujos de efectivo con periodo verificable."});
  if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
+ if(unsupportedFinanceCodes.has("unsupported_upside_claim_removed"))warnings.push({code:"unsupported_upside_claim_removed",severity:"medium",message:"Se retiró una afirmación de potencial de revalorización que no estaba apoyada por una valoración o comparación de precio."});
+ if(unsupportedFinanceCodes.has("unsupported_financial_progress_claim_removed"))warnings.push({code:"unsupported_financial_progress_claim_removed",severity:"high",message:"Se retiró una afirmación de mejora financiera o reducción de pérdidas sin periodos comparables que demuestren esa evolución."});
  if(unsupportedFinanceCodes.has("unsupported_financial_distress_claim_removed"))warnings.push({code:"unsupported_financial_distress_claim_removed",severity:"medium",message:"Se retiró una descripción de problemas financieros que no estaba respaldada por deuda, flujos de caja o pérdidas verificables."});
  if(unsupportedFinanceCodes.has("unsupported_numeric_claim_removed"))warnings.push({code:"unsupported_numeric_claim_removed",severity:"high",message:"Se retiraron cifras concretas introducidas por el modelo que no aparecen en los datos de esta investigación."});
  if(unsupportedFinanceCodes.has("unsupported_financial_strength_claim_removed"))warnings.push({code:"unsupported_financial_strength_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre solidez financiera porque falta balance suficiente."});
@@ -1624,6 +1635,16 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   if(removed)warnings.push({code:"unsupported_net_income_trend_claim_removed",severity:"high",message:"Se retiró una comparación de beneficio neto sin dos periodos comparables."});
  }
 
+ // Sin valoración ni precio contrastable, no se debe convertir una opinión general en una orden de compra/venta.
+ if(!hasValuationEvidence&&/(?:\\*\\*Veredicto\\*\\*|^#{1,4}\\s*Veredicto)/im.test(output)){
+  const verdictPattern=/(?:\\*\\*Veredicto\\*\\*|^#{1,4}\\s*Veredicto)[\\s\\S]*?(?=\\n\\s*(?:#{1,4}\\s|\\*\\*Revisi[oó]n de coherencia financiera|$))/im;
+  if(verdictPattern.test(output)){
+   output=output.replace(verdictPattern,"**Veredicto**\\nCon los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación y completar la valoración antes de invertir.");
+  }else{
+   output=output.replace(/(?:recomiendo|mi recomendaci[oó]n es)\\s+(?:comprar|evitar|vender)[^.!?]*[.!?]?/i,"Con los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación hasta completar la valoración.");
+  }
+  warnings.push({code:"verdict_without_valuation_neutralized",severity:"high",message:"Se sustituyó una recomendación de compra/evitación por una conclusión prudente porque faltan múltiplos y una referencia de precio contrastable."});
+ }
  // Mantener la bolsa únicamente cuando la fuente de identidad la confirma.
  const exchangeFor=item=>{
   const candidates=[
@@ -1768,7 +1789,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           "CONTABILIDAD: separa resultados, balance y flujos. CFO no es beneficio operativo; CFI/CFF no son ingresos. Distingue caja, deuda corriente/no corriente, deuda neta, patrimonio, capital invertido, valor de mercado y beneficios realizados/latentes. No sumes partidas solapadas ni cuentes dos veces caja, emisiones, proceeds, créditos o deuda refinanciada.",
           "FINANCIACIÓN Y DILUCIÓN: un commitment no dispuesto no es deuda ni caja disponible; una facilidad cancelada no está vigente. ATM/shelf no prueba utilización. Separa acciones emitidas, en circulación y potenciales; una variación de acciones no demuestra por sí sola dilución ni su causa. En small caps/biotech analiza caja, consumo, financiación, dilución y calidad del crecimiento.",
           "CÁLCULOS: audit.calculations es prioritario. Respeta revenueYoY/revenueQoQ, cashFlowPeriods.durationDays/periodType y corporateFinanceControls. No sustituyas cálculos reproducibles por estimaciones narrativas. No confundas backlog, pipeline, TAM, reservas u opciones con ingresos o contratos firmes.",
-          "SALIDA: actúa como analista de inversiones, no como auditor. Empieza directamente con tu opinión; elimina introducciones del tipo «es un tema complejo». Razona con criterio propio sobre negocio, ventajas, perspectivas, riesgos y valoración, sin exigir pruebas para cada interpretación. Distingue hechos y opiniones con naturalidad. REGLA CRÍTICA DE CIFRAS: utiliza exclusivamente cifras que aparezcan en el contexto de esta consulta o en la auditoría adjunta. No uses datos históricos recordados o aprendidos por el modelo, aunque creas conocerlos; no incluyas cifras de años anteriores si no están en el contexto. No afirmes deuda, caja, financiación externa, crecimiento histórico ni previsiones si no hay datos aportados que lo respalden. Si falta un dato, dilo brevemente y analiza lo demás. No inventes múltiplos ni precio objetivo. Evita generalidades, repeticiones y advertencias largas. Si piden veredicto, elige UNA opción principal: comprar, mantener o evitar; no presentes las tres como alternativas. Si no hay valoración/precio suficiente para decidir comprar, explica esa limitación y emite el veredicto más prudente. Para consultas de inversión individuales, máximo 300 palabras y termina con una conclusión clara. Para análisis de cartera, máximo 500 palabras y termina con 3 prioridades accionables."
+          "SALIDA: actúa como analista de inversiones, no como auditor. Empieza directamente con tu opinión; elimina introducciones genéricas. Razona con criterio propio sobre negocio, ventajas, perspectivas, riesgos y valoración; no exijas pruebas documentales para cada interpretación cualitativa. Distingue hechos, cálculos, inferencias y escenarios. REGLA CRÍTICA DE CIFRAS: utiliza exclusivamente cifras presentes en este contexto o auditoría; no recuperes cifras históricas de memoria. No afirmes tendencias como «ha reducido pérdidas», «ha mejorado su situación financiera», «crecen las ventas» o «mejora la rentabilidad» sin al menos dos periodos realmente comparables. Un resultado positivo en un único trimestre no demuestra una mejora histórica. No afirmes deuda, caja, flujos, financiación ni previsiones sin datos. Si falta un dato, dilo brevemente y analiza lo demás. VALORACIÓN Y VEREDICTO: no afirmes que existe potencial significativo de revalorización ni recomiendes comprar o evitar por el precio si no dispones de precio actual y al menos una referencia de valoración (múltiplos, flujo de caja, comparables o valoración fundamentada). Si faltan, dilo y concluye «mantener en observación; valoración insuficiente para decidir», sin fingir que es una recomendación de compra o venta. No inventes múltiplos ni precio objetivo. Evita generalidades, repeticiones y advertencias largas. Para consultas individuales, máximo 300 palabras y conclusión clara; para cartera, máximo 500 palabras y 3 prioridades."
         ].join("\n");
         messages[si].content=compact+(payload?"\n\n"+marker+"\n"+payload:"");
         audit.promptCompressionApplied=mi>=0;
@@ -2156,7 +2177,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-QUANTIFIED-CLAIM-GUARDRAILS-2026-11-30-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-VALUATION-AND-TREND-GUARDRAILS-2026-11-30-v1" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
