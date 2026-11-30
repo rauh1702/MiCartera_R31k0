@@ -1542,7 +1542,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
    const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
-   const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
+   const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*(?:\d+[.)]?)?$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
