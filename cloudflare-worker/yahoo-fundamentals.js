@@ -1530,8 +1530,9 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  });
  const splitSentences=text=>String(text||"").split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
  const unsupportedFinanceCodes=new Set();
- const cleanedLines=output.split("\n").map(line=>{
-  if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line))return line;
+ const normalizedOutput=output.replace(/\s*(\*\*[^*\n]{2,100}\*\*)\s*/g,"\n$1\n");
+ const cleanedLines=normalizedOutput.split("\n").map(line=>{
+  if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line)||/^\s*\*\*[^*]+\*\*\s*$/.test(line))return line;
   const kept=splitSentences(line).filter(sentence=>{
    const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
@@ -1555,10 +1556,15 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
  const genericOpening=/^\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
  const rows=output.split("\n");
- const firstText=rows.findIndex(line=>line.trim()&&!/^\s*#{1,6}\s/.test(line));
- if(firstText>=0&&genericOpening.test(rows[firstText])){
-  rows.splice(firstText,1);output=rows.join("\n").replace(/\n{3,}/g,"\n\n").trim();
-  warnings.push({code:"generic_opening_removed",severity:"low",message:"Se eliminó una introducción genérica para comenzar directamente con el análisis."});
+ let removedOpening=false;
+ while(true){
+  const firstText=rows.findIndex(line=>line.trim()&&!/^\s*(?:#{1,6}\s|\*\*[^*]+\*\*\s*$)/.test(line));
+  if(firstText<0||!genericOpening.test(rows[firstText]))break;
+  rows.splice(firstText,1);removedOpening=true;
+ }
+ if(removedOpening){
+  output=rows.join("\n").replace(/\n{3,}/g,"\n\n").trim();
+  warnings.push({code:"generic_opening_removed",severity:"low",message:"Se eliminaron introducciones genéricas para comenzar directamente con el análisis."});
  }
 
  // Controlar afirmaciones financieras comparativas, no opiniones ni hipótesis de negocio.
