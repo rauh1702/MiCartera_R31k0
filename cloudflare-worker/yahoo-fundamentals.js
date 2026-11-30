@@ -1639,7 +1639,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(!hasValuationEvidence&&/(?:\\*\\*Veredicto\\*\\*|^#{1,4}\\s*Veredicto)/im.test(output)){
   const verdictPattern=/(?:\\*\\*Veredicto\\*\\*|^#{1,4}\\s*Veredicto)[\\s\\S]*?(?=\\n\\s*(?:#{1,4}\\s|\\*\\*Revisi[oó]n de coherencia financiera|$))/im;
   if(verdictPattern.test(output)){
-   output=output.replace(verdictPattern,"**Veredicto**\\nCon los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación y completar la valoración antes de invertir.");
+   output=output.replace(verdictPattern,"**Veredicto**\nCon los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación y completar la valoración antes de invertir.");
   }else{
    output=output.replace(/(?:recomiendo|mi recomendaci[oó]n es)\\s+(?:comprar|evitar|vender)[^.!?]*[.!?]?/i,"Con los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación hasta completar la valoración.");
   }
