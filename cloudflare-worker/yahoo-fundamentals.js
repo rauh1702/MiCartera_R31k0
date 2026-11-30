@@ -1530,6 +1530,17 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  });
  const splitSentences=text=>String(text||"").split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡*#-])/);
  const unsupportedFinanceCodes=new Set();
+ // Cifras nuevas del modelo: solo se aceptan si aparecen en el contexto de investigación.
+ const sourcePayload=JSON.stringify(items);
+ const normalizeNumeric=value=>String(value||"").replace(/,/g,"").replace(/\.(?=\d{3}(?:\D|$))/g,"").replace(/[^\d.]/g,"");
+ const contextNumbers=new Set((sourcePayload.match(/\d[\d.,]*/g)||[]).map(normalizeNumeric).filter(Boolean));
+ const hasContextNumber=token=>{
+  const normalized=normalizeNumeric(token);
+  if(!normalized)return true;
+  if(contextNumbers.has(normalized))return true;
+  const compact=normalized.replace(/\./g,"");
+  return [...contextNumbers].some(n=>n.replace(/\./g,"")===compact);
+ };
  const normalizedOutput=output.replace(/\s*(\*\*[^*\n]{2,100}\*\*)\s*/g,"\n$1\n");
  const cleanedLines=normalizedOutput.split("\n").map(line=>{
   if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line)||(/^\s*\*\*[^*]+\*\*\s*$/.test(line)&&!/^\s*\*\*(?:déficit|deuda|flujos? de efectivo)\*\*\s*:?\s*$/i.test(line))||/^\s*\d+[.)]?\s*$/.test(line))return line;
@@ -1543,11 +1554,18 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
    const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
    const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*(?:\d+[.)]?)?$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
+   const numericTokens=[...sentence.matchAll(/\d[\d.,]*/g)].map(m=>m[0]);
+   const unsupportedNumber=numericTokens.some(token=>!hasContextNumber(token));
+   const unsupportedFinancialStrength=/(?:situación financiera|balance|solidez financiera).{0,70}\b(?:sólida|saneada|robusta|fuerte|excelente)\b/i.test(sentence)&&!hasBalanceField("debt");
+   const unsupportedRevenueTrend=/(?:crecimiento constante|crecimiento sostenido|ha crecido|ha aumentado|aumento de|incremento de).{0,70}(?:ventas|producción|ingresos|facturación)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY||a?.calculations?.revenueQoQ);
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
    if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
    if(unsupportedDistressLead&&!hasBalanceField("debt")&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_financial_distress_claim_removed");return false;}
+   if(unsupportedNumber){unsupportedFinanceCodes.add("unsupported_numeric_claim_removed");return false;}
+   if(unsupportedFinancialStrength){unsupportedFinanceCodes.add("unsupported_financial_strength_claim_removed");return false;}
+   if(unsupportedRevenueTrend){unsupportedFinanceCodes.add("unsupported_revenue_trend_claim_removed");return false;}
    return true;
   });
   return kept.join(" ").replace(/\s{2,}/g," ").trim();
@@ -1558,6 +1576,9 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
  if(unsupportedFinanceCodes.has("unsupported_financial_distress_claim_removed"))warnings.push({code:"unsupported_financial_distress_claim_removed",severity:"medium",message:"Se retiró una descripción de problemas financieros que no estaba respaldada por deuda, flujos de caja o pérdidas verificables."});
+ if(unsupportedFinanceCodes.has("unsupported_numeric_claim_removed"))warnings.push({code:"unsupported_numeric_claim_removed",severity:"high",message:"Se retiraron cifras concretas introducidas por el modelo que no aparecen en los datos de esta investigación."});
+ if(unsupportedFinanceCodes.has("unsupported_financial_strength_claim_removed"))warnings.push({code:"unsupported_financial_strength_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre solidez financiera porque falta balance suficiente."});
+ if(unsupportedFinanceCodes.has("unsupported_revenue_trend_claim_removed"))warnings.push({code:"unsupported_revenue_trend_claim_removed",severity:"medium",message:"Se retiró una afirmación de crecimiento de ventas o producción sin periodos comparables."});
  const genericOpening=/^\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
  const rows=output.split("\n");
  let removedOpening=false;
@@ -2135,7 +2156,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-POSTRESPONSE-FINANCIAL-GUARDRAILS-2026-11-30-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-QUANTIFIED-CLAIM-GUARDRAILS-2026-11-30-v1" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -3356,4 +3377,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: WARREN-POSTRESPONSE-FINANCIAL-GUARDRAILS-2026-11-30-v1
+// MiCartera R31k0 Worker build: WARREN-QUANTIFIED-CLAIM-GUARDRAILS-2026-11-30-v1
