@@ -1532,7 +1532,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  const unsupportedFinanceCodes=new Set();
  const normalizedOutput=output.replace(/\s*(\*\*[^*\n]{2,100}\*\*)\s*/g,"\n$1\n");
  const cleanedLines=normalizedOutput.split("\n").map(line=>{
-  if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line)||/^\s*\*\*[^*]+\*\*\s*$/.test(line))return line;
+  if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line)||(/^\s*\*\*[^*]+\*\*\s*$/.test(line)&&!/^\s*\*\*(?:déficit|deuda|flujos? de efectivo)\*\*\s*:?\s*$/i.test(line))||/^\s*\d+[.)]?\s*$/.test(line))return line;
   const kept=splitSentences(line).filter(sentence=>{
    const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
