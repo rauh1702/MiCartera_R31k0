@@ -1564,7 +1564,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const numericTokens=[...sentence.matchAll(/\d[\d.,]*/g)].map(m=>m[0]);
    const unsupportedNumber=numericTokens.some(token=>!hasContextNumber(token));
    const unsupportedFinancialStrength=/(?:situación financiera|balance|solidez financiera).{0,70}\b(?:sólida|saneada|robusta|fuerte|excelente)\b/i.test(sentence)&&!hasBalanceField("debt");
-   const unsupportedRevenueTrend=/(?:crecimiento\s+(?:significativo|constante|sostenido|fuerte)|ha\s+crecido|ha\s+aumentado|aumento\s+de|incremento\s+de).{0,90}(?:demanda|ventas|producci[oó]n|ingresos|facturaci[oó]n|negocio)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY||a?.calculations?.revenueQoQ);
+   const unsupportedRevenueTrend=/(?:crecimiento\s+(?:significativo|impresionante|constante|sostenido|fuerte)|ha\s+crecido|ha\s+aumentado|aumento\s+de|incremento\s+de).{0,110}(?:demanda|ventas|producci[oó]n|ingresos|facturaci[oó]n|negocio|(?:en\s+)?(?:los\s+)?[uú]ltimos\s+a[nñ]os|hist[oó]ricamente)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY||a?.calculations?.revenueQoQ);
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
@@ -1636,10 +1636,10 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  }
 
  // Sin valoración ni precio contrastable, no se debe convertir una opinión general en una orden de compra/venta.
- if(!hasValuationEvidence&&/(?:\*\*Veredicto\*\*|^#{1,4}\s*Veredicto)/im.test(output)){
-  const verdictPattern=/(?:\*\*Veredicto\*\*|^#{1,4}\s*Veredicto)[\s\S]*$/im;
+ if(!hasValuationEvidence&&/(?:\*\*(?:Veredicto|Recomendaci[oó]n)\*\*|^#{1,4}\s*(?:Veredicto|Recomendaci[oó]n)|\b(?:recomiendo|mi recomendaci[oó]n es)\s+(?:comprar|mantener|evitar|vender)\b)/im.test(output)){
+  const verdictPattern=/(?:\*\*(?:Veredicto|Recomendaci[oó]n)\*\*|^#{1,4}\s*(?:Veredicto|Recomendaci[oó]n))[\s\S]*$/im;
   if(verdictPattern.test(output)){
-   output=output.replace(verdictPattern,"**Veredicto**\nCon los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación y completar la valoración antes de invertir.");
+   output=output.replace(verdictPattern,"**Veredicto**\nCon los datos disponibles no puedo justificar una decisión de compra o venta por valoración: faltan múltiplos y una referencia de precio contrastable. La postura prudente es mantener en observación hasta completar esa valoración.");
   }else{
    output=output.replace(/(?:recomiendo|mi recomendación es)\s+(?:comprar|evitar|vender)[^.!?]*[.!?]?/i,"Con los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación hasta completar la valoración.");
   }
