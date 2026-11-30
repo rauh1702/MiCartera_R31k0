@@ -1037,7 +1037,7 @@ async function extractPdfTextEvidence(buffer){
 }
 function financialEvidenceExcerpts(text,limit=8){
  const body=String(text||"").replace(/\s+/g," ").trim(),lower=body.toLowerCase();
- const terms=["total revenue","revenue","net sales","operating income","operating profit","profit for the year","net income","profit attributable","cash and cash equivalents","total current assets","total assets","total liabilities","borrowings","net debt","operating cash flow","cash flows from operating activities","capital expenditure","free cash flow","ingresos","beneficio neto","flujo de caja","aktiver","omsætning"];
+ const terms=["total revenue","revenue","net sales","operating income","operating profit","profit for the year","net income","profit attributable","cash and cash equivalents","total current assets","total assets","total liabilities","borrowings","net debt","operating flujo[s]? de caja|flujos? de efectivo|cash flow","flujo[s]? de caja|flujos? de efectivo|cash flows from operating activities","capital expenditure","free flujo[s]? de caja|flujos? de efectivo|cash flow","ingresos","beneficio neto","flujo de caja","aktiver","omsætning"];
  const excerpts=[];
  for(const term of terms){let from=0,index;while((index=lower.indexOf(term,from))>=0){const snippet=body.slice(Math.max(0,index-180),Math.min(body.length,index+560)).trim();if(!excerpts.includes(snippet))excerpts.push(snippet);from=index+term.length;if(excerpts.length>=limit)break;}if(excerpts.length>=limit)break;}
  return excerpts;
@@ -1399,7 +1399,7 @@ function buildWarrenDeterministicReview(researchItems,answerText="") {
  }
  const low=String(answerText||"").toLowerCase();
  if(checks.some(x=>x.code==="revenue_yoy"&&x.status==="not_calculable")&&hasUnsupportedYoyClaim(answerText))warn("answer_mentions_unavailable_yoy","La respuesta contiene una afirmación de crecimiento YoY/interanual sin pareja comparable validada.","high");
- if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||(Number(p.durationDays)>150&&Number(p.durationDays)<330)))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
+ if(checks.some(x=>x.code==="cash_flow_periods"&&x.periods?.some(p=>p.periodType==="cumulative_or_long_period"||(Number(p.durationDays)>150&&Number(p.durationDays)<330)))&&/\b(?:trimestral|trimestre|q[1-4])\b/.test(low)&&/flujo de caja|flujo[s]? de caja|flujos? de efectivo|cash flow|cfo|fcf/.test(low))warn("answer_mislabels_cashflow_period","La respuesta podría etiquetar como trimestral un flujo que la auditoría identifica como acumulado.","high");
  for(const item of items){
   const symbol=String(item?.symbol||"").toUpperCase()||null;
   const identity=item?.identity?.validated??item?.identity?.valid??item?.sec?.identity?.valid;
@@ -1522,7 +1522,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   ));
  });
  const hasHistoricalLossEvidence=audits.some(a=>Array.isArray(a?.calculations?.netIncomeComparisons)&&a.calculations.netIncomeComparisons.length>0)||
-  items.some(item=>["quarterlyIncome","annualIncome"].some(key=>Array.isArray(item?.fundamentals?.[key])&&item.fundamentals[key].length>1));
+  items.some(item=>["quarterlyIncome","annualIncome"].some(key=>{const rows=item?.fundamentals?.[key];return Array.isArray(rows)&&rows.filter(row=>hasNumeric(row?.netIncome)||hasNumeric(row?.netIncomeToCommon)).length>1;}));
  const hasValuationEvidence=items.some(item=>{
   const f=item?.fundamentals||{};
   return [f?.keyStatistics?.trailingPE,f?.keyStatistics?.forwardPE,f?.keyStatistics?.priceToSalesTrailing12Months,
@@ -1535,7 +1535,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   const kept=splitSentences(line).filter(sentence=>{
    const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
-   const cashFlowClaim=/(?:flujo[s]? de caja|cash flow|\bCFO\b|\bFCF\b|generaci[oó]n de efectivo|generar efectivo)/i.test(sentence)&&
+   const cashFlowClaim=/(?:flujo[s]? de caja|flujo[s]? de caja|flujos? de efectivo|cash flow|\bCFO\b|\bFCF\b|generaci[oó]n de efectivo|generación de efectivo|generar efectivo|generar flujos? de efectivo)/i.test(sentence)&&
     /(?:positivo|negativo|problemas|dificultad|incapaz|no consigue|consum|quema|gener|mejor|deterior|insuficiente)/i.test(sentence);
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
