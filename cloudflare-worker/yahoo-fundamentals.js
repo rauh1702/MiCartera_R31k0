@@ -1642,7 +1642,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   let decisionChanged=false;
   const replaceDecisionSection=(text,label)=>{
    const re=new RegExp("(^|\\n)(?:\\*\\*"+label+"\\*\\*|#{1,4}\\\\s*"+label+")[^\\n]*\\n[\\s\\S]*?(?=\\n\\s*(?:#{1,6}\\s|\\*\\*[^*]+\\*\\*\\s*$)|$)","gim");
-   return text.replace(re,(whole,prefix)=>{decisionChanged=true;return prefix+"**"+label+"**\\n"+neutralDecision;});
+   return text.replace(re,(whole,prefix)=>{decisionChanged=true;return prefix+"**"+label+"**\n"+neutralDecision;});
   };
   const before=output;
   output=replaceDecisionSection(output,"Veredicto");
