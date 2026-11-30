@@ -1559,12 +1559,12 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
    const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
    const unsupportedUpside=/(?:potencial|posibilidad|margen|capacidad)\s+(?:de\s+)?(?:revalorizaci[oó]n|subida|revalorización|upside)|(?:significativo|considerable|importante)\s+potencial\s+de\s+(?:crecimiento|revalorizaci[oó]n)/i.test(sentence)&&!hasValuationEvidence;
-   const unsupportedFinancialProgress=/(?:ha\s+(?:logrado\s+)?(?:mejorad|reducid|aumentad)|ha\s+conseguido\s+(?:mejorar|reducir)|mejora(?:do)?|reducci[oó]n\s+de)\s+(?:sus\s+)?(?:p[eé]rdidas|resultados|situaci[oó]n financiera|balance|rentabilidad|solidez financiera)|(?:mejorar|mejorado)\s+(?:su\s+)?situaci[oó]n financiera/i.test(sentence)&&!hasComparableFinancialProgress;
+   const unsupportedFinancialProgress=/(?:ha\s+(?:logrado\s+)?(?:mejorad|reducid|aumentad)|ha\s+conseguido\s+(?:mejorar|reducir)|ha\s+mostrado\s+(?:signos\s+de\s+)?(?:estabilidad|mejora)|mejora(?:do)?|reducci[oó]n\s+(?:en\s+)?(?:sus\s+)?|reducci[oó]n\s+de)\s*(?:sus\s+)?(?:p[eé]rdidas|resultados|situaci[oó]n financiera|balance|rentabilidad|solidez financiera)|(?:mejorar|mejorado)\s+(?:su\s+)?situaci[oó]n financiera/i.test(sentence)&&!hasComparableFinancialProgress;
    const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*(?:\d+[.)]?)?$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
    const numericTokens=[...sentence.matchAll(/\d[\d.,]*/g)].map(m=>m[0]);
    const unsupportedNumber=numericTokens.some(token=>!hasContextNumber(token));
    const unsupportedFinancialStrength=/(?:situación financiera|balance|solidez financiera).{0,70}\b(?:sólida|saneada|robusta|fuerte|excelente)\b/i.test(sentence)&&!hasBalanceField("debt");
-   const unsupportedRevenueTrend=/(?:crecimiento constante|crecimiento sostenido|ha crecido|ha aumentado|aumento de|incremento de).{0,70}(?:ventas|producción|ingresos|facturación)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY||a?.calculations?.revenueQoQ);
+   const unsupportedRevenueTrend=/(?:crecimiento\s+(?:significativo|constante|sostenido|fuerte)|ha\s+crecido|ha\s+aumentado|aumento\s+de|incremento\s+de).{0,90}(?:demanda|ventas|producci[oó]n|ingresos|facturaci[oó]n|negocio)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY||a?.calculations?.revenueQoQ);
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
@@ -1637,7 +1637,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
 
  // Sin valoración ni precio contrastable, no se debe convertir una opinión general en una orden de compra/venta.
  if(!hasValuationEvidence&&/(?:\*\*Veredicto\*\*|^#{1,4}\s*Veredicto)/im.test(output)){
-  const verdictPattern=/(?:\*\*Veredicto\*\*|^#{1,4}\s*Veredicto)[\s\S]*?(?=\n\s*(?:#{1,4}\s|\*\*Revisi[oó]n de coherencia financiera|$))/im;
+  const verdictPattern=/(?:\*\*Veredicto\*\*|^#{1,4}\s*Veredicto)[\s\S]*$/im;
   if(verdictPattern.test(output)){
    output=output.replace(verdictPattern,"**Veredicto**\nCon los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación y completar la valoración antes de invertir.");
   }else{
