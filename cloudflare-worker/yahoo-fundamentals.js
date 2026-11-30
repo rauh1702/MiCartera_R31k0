@@ -1535,7 +1535,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   const kept=splitSentences(line).filter(sentence=>{
    const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
-   const cashFlowClaim=/(?:flujo[s]? de caja|flujo[s]? de caja|flujos? de efectivo|cash flow|\bCFO\b|\bFCF\b|generaci[oó]n de efectivo|generación de efectivo|generar efectivo|generar flujos? de efectivo)/i.test(sentence)&&
+   const cashFlowClaim=/(?:flujo[s]? de caja|flujos? de efectivo|cash flow|\bCFO\b|\bFCF\b|generaci[oó]n de efectivo|generar efectivo|generar flujos? de efectivo)/i.test(sentence)&&
     /(?:positivo|negativo|problemas|dificultad|incapaz|no consigue|consum|quema|gener|mejor|deterior|insuficiente)/i.test(sentence);
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
