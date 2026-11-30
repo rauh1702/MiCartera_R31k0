@@ -1635,15 +1635,23 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   if(removed)warnings.push({code:"unsupported_net_income_trend_claim_removed",severity:"high",message:"Se retiró una comparación de beneficio neto sin dos periodos comparables."});
  }
 
- // Sin valoración ni precio contrastable, no se debe convertir una opinión general en una orden de compra/venta.
- if(!hasValuationEvidence&&/(?:\*\*(?:Veredicto|Recomendaci[oó]n)\*\*|^#{1,4}\s*(?:Veredicto|Recomendaci[oó]n)|\b(?:recomiendo|mi recomendaci[oó]n es)\s+(?:comprar|mantener|evitar|vender)\b)/im.test(output)){
-  const verdictPattern=/(?:\*\*(?:Veredicto|Recomendaci[oó]n)\*\*|^#{1,4}\s*(?:Veredicto|Recomendaci[oó]n))[\s\S]*$/im;
-  if(verdictPattern.test(output)){
-   output=output.replace(verdictPattern,"**Veredicto**\nCon los datos disponibles no puedo justificar una decisión de compra o venta por valoración: faltan múltiplos y una referencia de precio contrastable. La postura prudente es mantener en observación hasta completar esa valoración.");
-  }else{
-   output=output.replace(/(?:recomiendo|mi recomendación es)\s+(?:comprar|evitar|vender)[^.!?]*[.!?]?/i,"Con los datos disponibles no puedo justificar comprar ni evitar por valoración: faltan múltiplos y una referencia de precio contrastable. La decisión prudente es mantener en observación hasta completar la valoración.");
+ // Sin valoración suficiente, neutralizar SOLO las secciones de decisión.
+ // No borrar el análisis empresarial que aparece antes del veredicto ni secciones posteriores.
+ if(!hasValuationEvidence){
+  const neutralDecision="Con los datos disponibles no puedo justificar una decisión de compra o venta por valoración: faltan múltiplos y una referencia de precio contrastable. La postura prudente es mantener en observación hasta completar esa valoración.";
+  let decisionChanged=false;
+  const replaceDecisionSection=(text,label)=>{
+   const re=new RegExp("(^|\\n)(?:\\*\\*"+label+"\\*\\*|#{1,4}\\\\s*"+label+")[^\\n]*\\n[\\s\\S]*?(?=\\n\\s*(?:#{1,6}\\s|\\*\\*[^*]+\\*\\*\\s*$)|$)","gim");
+   return text.replace(re,(whole,prefix)=>{decisionChanged=true;return prefix+"**"+label+"**\\n"+neutralDecision;});
+  };
+  const before=output;
+  output=replaceDecisionSection(output,"Veredicto");
+  output=replaceDecisionSection(output,"Recomendación");
+  if(!decisionChanged&&/(?:recomiendo|mi recomendación es)\\s+(?:comprar|mantener|evitar|vender)\\b/i.test(output)){
+   output=output.replace(/(?:recomiendo|mi recomendación es)\\s+(?:comprar|mantener|evitar|vender)\\b[^.!?]*[.!?]?/i,neutralDecision);
+   decisionChanged=output!==before;
   }
-  warnings.push({code:"verdict_without_valuation_neutralized",severity:"high",message:"Se sustituyó una recomendación de compra/evitación por una conclusión prudente porque faltan múltiplos y una referencia de precio contrastable."});
+  if(decisionChanged)warnings.push({code:"verdict_without_valuation_neutralized",severity:"high",message:"Se neutralizó únicamente la recomendación; se conservó el análisis empresarial."});
  }
  // Mantener la bolsa únicamente cuando la fuente de identidad la confirma.
  const exchangeFor=item=>{
@@ -1789,7 +1797,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
           "CONTABILIDAD: separa resultados, balance y flujos. CFO no es beneficio operativo; CFI/CFF no son ingresos. Distingue caja, deuda corriente/no corriente, deuda neta, patrimonio, capital invertido, valor de mercado y beneficios realizados/latentes. No sumes partidas solapadas ni cuentes dos veces caja, emisiones, proceeds, créditos o deuda refinanciada.",
           "FINANCIACIÓN Y DILUCIÓN: un commitment no dispuesto no es deuda ni caja disponible; una facilidad cancelada no está vigente. ATM/shelf no prueba utilización. Separa acciones emitidas, en circulación y potenciales; una variación de acciones no demuestra por sí sola dilución ni su causa. En small caps/biotech analiza caja, consumo, financiación, dilución y calidad del crecimiento.",
           "CÁLCULOS: audit.calculations es prioritario. Respeta revenueYoY/revenueQoQ, cashFlowPeriods.durationDays/periodType y corporateFinanceControls. No sustituyas cálculos reproducibles por estimaciones narrativas. No confundas backlog, pipeline, TAM, reservas u opciones con ingresos o contratos firmes.",
-          "SALIDA: actúa como analista de inversiones, no como auditor. Empieza directamente con tu opinión; elimina introducciones genéricas. Razona con criterio propio sobre negocio, ventajas, perspectivas, riesgos y valoración; no exijas pruebas documentales para cada interpretación cualitativa. Distingue hechos, cálculos, inferencias y escenarios. REGLA CRÍTICA DE CIFRAS: utiliza exclusivamente cifras presentes en este contexto o auditoría; no recuperes cifras históricas de memoria. No afirmes tendencias como «ha reducido pérdidas», «ha mejorado su situación financiera», «crecen las ventas» o «mejora la rentabilidad» sin al menos dos periodos realmente comparables. Un resultado positivo en un único trimestre no demuestra una mejora histórica. No afirmes deuda, caja, flujos, financiación ni previsiones sin datos. Si falta un dato, dilo brevemente y analiza lo demás. VALORACIÓN Y VEREDICTO: no afirmes que existe potencial significativo de revalorización ni recomiendes comprar o evitar por el precio si no dispones de precio actual y al menos una referencia de valoración (múltiplos, flujo de caja, comparables o valoración fundamentada). Si faltan, dilo y concluye «mantener en observación; valoración insuficiente para decidir», sin fingir que es una recomendación de compra o venta. No inventes múltiplos ni precio objetivo. Evita generalidades, repeticiones y advertencias largas. Para consultas individuales, máximo 300 palabras y conclusión clara; para cartera, máximo 500 palabras y 3 prioridades."
+          "SALIDA: actúa como analista de inversiones, no como auditor. Empieza directamente con tu opinión; elimina introducciones genéricas. Razona con criterio propio sobre negocio, ventajas, perspectivas, riesgos y valoración; no exijas pruebas documentales para cada interpretación cualitativa. Distingue hechos, cálculos, inferencias y escenarios. REGLA CRÍTICA DE CIFRAS: utiliza exclusivamente cifras presentes en este contexto o auditoría; no recuperes cifras históricas de memoria. No afirmes tendencias como «ha reducido pérdidas», «ha mejorado su situación financiera», «crecen las ventas» o «mejora la rentabilidad» sin al menos dos periodos realmente comparables. Un resultado positivo en un único trimestre no demuestra una mejora histórica. No afirmes deuda, caja, flujos, financiación ni previsiones sin datos. Si falta un dato, dilo brevemente y analiza lo demás. VALORACIÓN Y VEREDICTO: no afirmes que existe potencial significativo de revalorización ni recomiendes comprar o evitar por el precio si no dispones de precio actual y al menos una referencia de valoración (múltiplos, flujo de caja, comparables o valoración fundamentada). Si faltan, NO reduzcas la respuesta a ese aviso: entrega igualmente un análisis completo del negocio, ventajas competitivas, perspectivas razonadas, riesgos y lectura de los datos financieros disponibles. La falta de múltiplos solo limita el veredicto final; no invalida el análisis cualitativo. Termina con «mantener en observación; valoración insuficiente para decidir». No inventes múltiplos ni precio objetivo. Evita generalidades y repeticiones. Para consultas individuales, entre 180 y 300 palabras salvo que el usuario pida brevedad; para cartera, máximo 500 palabras y 3 prioridades."
         ].join("\n");
         messages[si].content=compact+(payload?"\n\n"+marker+"\n"+payload:"");
         audit.promptCompressionApplied=mi>=0;
