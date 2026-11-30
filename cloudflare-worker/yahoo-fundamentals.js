@@ -1533,6 +1533,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  const normalizedOutput=output.replace(/\s*(\*\*[^*\n]{2,100}\*\*)\s*/g,"\n$1\n");
  const cleanedLines=normalizedOutput.split("\n").map(line=>{
   if(/^\s*(?:#{1,6}\s*)?(?:revisión de coherencia financiera|datos financieros extraídos)/i.test(line)||(/^\s*\*\*[^*]+\*\*\s*$/.test(line)&&!/^\s*\*\*(?:déficit|deuda|flujos? de efectivo)\*\*\s*:?\s*$/i.test(line))||/^\s*\d+[.)]?\s*$/.test(line))return line;
+  if(/^\s*\*\*(?:déficit|deuda|flujos? de efectivo)\*\*\s*:?\s*$/i.test(line))return "";
   const kept=splitSentences(line).filter(sentence=>{
    const debtClaim=/(?:\bdeuda\b|endeudamiento|apalancamiento|pasivos financieros|pr[eé]stamos|financiaci[oó]n externa)/i.test(sentence)&&
     /(?:tiene|mantiene|acumula|registra|presenta|soporta|afronta|elevad|significativ|problemas|riesgo|nivel|carga|financiaci[oó]n externa)/i.test(sentence);
@@ -1541,10 +1542,12 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const historicalLossClaim=/(?:d[eé]ficit|p[eé]rdidas|resultados negativos|en n[uú]meros rojos)/i.test(sentence)&&
     /(?:ha registrado|ha sufrido|ha experimentado|en varias ocasiones|hist[oó]ricamente|recurrente|repetid|durante varios|varios ejercicios|varios a[nñ]os)/i.test(sentence);
    const unsupportedValuation=/(?:precio|acci[oó]n|valoraci[oó]n).{0,55}(?:alto|cara|caro|elevad|sobrevalorad|exigente)/i.test(sentence);
+   const unsupportedDistressLead=/(?:problemas financieros|dificultades financieras).{0,50}(?:incluyendo|como|tales como)\s*:?\s*$/i.test(sentence)||/(?:situación financiera).{0,50}\bcompleja\b/i.test(sentence);
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
    if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
+   if(unsupportedDistressLead&&!hasBalanceField("debt")&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_financial_distress_claim_removed");return false;}
    return true;
   });
   return kept.join(" ").replace(/\s{2,}/g," ").trim();
@@ -1554,6 +1557,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unsupportedFinanceCodes.has("unsupported_cash_flow_claim_removed"))warnings.push({code:"unsupported_cash_flow_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre generación o consumo de caja porque no hay flujos de efectivo con periodo verificable."});
  if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
+ if(unsupportedFinanceCodes.has("unsupported_financial_distress_claim_removed"))warnings.push({code:"unsupported_financial_distress_claim_removed",severity:"medium",message:"Se retiró una descripción de problemas financieros que no estaba respaldada por deuda, flujos de caja o pérdidas verificables."});
  const genericOpening=/^\s*(?:la pregunta sobre|analizar .{0,100} es un tema|es un tema interesante|a continuaci[oó]n,? te presento)/i;
  const rows=output.split("\n");
  let removedOpening=false;
@@ -1580,7 +1584,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
     removed=true;return false;
    }
    return true;
-  }).join("").trim();
+  }).join(" ").trim();
   if(removed)warnings.push({code:"unsupported_revenue_yoy_claim_removed",severity:"high",message:"Se retiró una comparación interanual de ingresos porque no hay dos periodos anuales comparables."});
  }
 
@@ -1595,7 +1599,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const denies=/(?:no se puede|no puede|no es posible|no disponible|sin comparaci[oó]n|no hay datos comparables)/i.test(sentence);
    if(mentions&&trend&&!denies){removed=true;return false;}
    return true;
-  }).join("").trim();
+  }).join(" ").trim();
   if(removed)warnings.push({code:"unsupported_net_income_trend_claim_removed",severity:"high",message:"Se retiró una comparación de beneficio neto sin dos periodos comparables."});
  }
 
@@ -1618,7 +1622,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   output=sentences.filter(sentence=>{
    if(wrong.test(sentence)){removed=true;return false;}
    return true;
-  }).join("").trim();
+  }).join(" ").trim();
   if(removed)warnings.push({code:"conflicting_exchange_claim_removed",severity:"high",message:"Se retiró una referencia a una bolsa contradictoria con el mercado confirmado por la fuente de identidad."});
  }
 
@@ -1633,7 +1637,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  const identityContradiction=items.some(x=>(x?.identity?.validated===true||x?.identity?.valid===true)&&/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(output));
  if(identityContradiction){
   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
-  output=sentences.filter(s=>!/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(s)).join("").trim();
+  output=sentences.filter(s=>!/(?:identidad|empresa|emisor).{0,70}(?:no se ha podido validar|no está validada|no pudo validarse|no ha sido validada)/i.test(s)).join(" ").trim();
   output+=(output?"\n\n":"")+"Corrección de coherencia: la investigación sí valida la identidad del emisor. La incidencia de acceso a SEC afecta a esa fuente documental, no a la identificación de la empresa.";
  }
  const hasFinancialEvidence=items.some(item=>{
@@ -1644,7 +1648,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  });
  if(hasFinancialEvidence&&/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(output)){
   const sentences=output.match(/[^.!?\n]+[.!?]?/g)||[];
-  output=sentences.filter(s=>!/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(s)).join("").trim();
+  output=sentences.filter(s=>!/(?:no hay|no existe|no se dispone de|no hay ninguna|no existe ninguna).{0,55}(?:informaci[oó]n|dato|cifra).{0,35}(?:financier|resultad|balance|ingres|empresa)/i.test(s)).join(" ").trim();
   output+=(output?"\n\n":"")+"Corrección de coherencia: la investigación sí contiene evidencia financiera. Deben exponerse los datos disponibles y limitar las conclusiones únicamente a las partidas o periodos que falten.";
  }
  const low=output.toLowerCase();
