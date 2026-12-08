@@ -1539,8 +1539,39 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 </div>
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
                     <div class="mb-4"><h3 class="font-extrabold text-slate-900">Ajusta la variación de cada activo</h3><p class="mt-1 text-xs text-slate-500">Introduce un porcentaje positivo o negativo. Por ejemplo, −15 significa que simulas una caída del 15 % en ese activo.</p></div>
-                    <div class="overflow-x-auto"><table class="w-full min-w-[650px] text-sm"><thead><tr class="border-b border-slate-200 text-left text-[11px] uppercase tracking-wide text-slate-500"><th class="px-2 py-3">Activo</th><th class="px-2 py-3 text-right">Valor actual</th><th class="px-2 py-3 text-right">Variación</th><th class="px-2 py-3 text-right">Valor simulado</th><th class="px-2 py-3 text-right">Impacto €</th></tr></thead><tbody id="scenario-assets-body"></tbody></table></div>
-                    <p class="mt-3 text-[11px] text-slate-400">La simulación supone que el número de unidades permanece constante. No incorpora compras futuras, ventas, comisiones, impuestos, dividendos, divisas ni correlaciones entre activos.</p>
+                    <div class="overflow-x-auto"><table class="w-full min-w-[650px] text-sm"><thead><tr class="border-b border-slate-200 text-left text-[11px] uppercase tracking-wide text-slate-500"><th class="px-2 py-3">Activo</th><th class="px-2 py-3 text-right">Valor actual</th><th class="px-2 py-3 text-right">Variación</th><th class="px-2 py-3 text-right">Valor simulado</th><th class="px-2 py-3 text-right">Impacto €</th><th class="px-2 py-3 text-right">Operaciones</th></tr></thead><tbody id="scenario-assets-body"></tbody></table></div>
+                    <p class="mt-3 text-[11px] text-slate-400">Este bloque simula cambios de cotización con unidades constantes. Para estudiar compras, ventas, recompras, FIFO e impacto fiscal, utiliza «Operar» en la fila del activo. Nada se registra en tu cartera real.</p>
+                </div>
+                <div id="scenario-operation-panel" class="hidden rounded-2xl border border-cyan-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-[10px] font-bold uppercase tracking-widest text-cyan-700">Simulación independiente</p><h3 id="scenario-operation-title" class="text-lg font-extrabold text-slate-900">Operaciones por activo</h3><p id="scenario-operation-subtitle" class="mt-1 text-xs text-slate-500">Simula compras y ventas sin modificar el histórico real.</p></div><button type="button" onclick="closeScenarioOperation()" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Cerrar</button></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="rounded-xl border border-rose-100 bg-rose-50/60 p-3 space-y-2"><h4 class="text-sm font-extrabold text-rose-800">Venta hipotética</h4>
+                            <label class="block text-xs font-semibold text-slate-700">Cantidad a vender<input id="scenario-sell-qty" type="number" min="0" step="0.000001" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label>
+                            <label class="block text-xs font-semibold text-slate-700">Precio de venta por acción (€)<input id="scenario-sell-price" type="number" min="0" step="0.0001" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label>
+                            <label class="block text-xs font-semibold text-slate-700">Comisión de venta (€)<input id="scenario-sell-comm" type="number" min="0" step="0.01" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label></div>
+                        <div class="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 space-y-2"><h4 class="text-sm font-extrabold text-emerald-800">Compra hipotética</h4>
+                            <label class="block text-xs font-semibold text-slate-700">Cantidad a comprar<input id="scenario-buy-qty" type="number" min="0" step="0.000001" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label>
+                            <label class="block text-xs font-semibold text-slate-700">Precio de compra por acción (€)<input id="scenario-buy-price" type="number" min="0" step="0.0001" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label>
+                            <label class="block text-xs font-semibold text-slate-700">Comisión de compra (€)<input id="scenario-buy-comm" type="number" min="0" step="0.01" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label></div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="block text-xs font-semibold text-slate-700">Fecha de las operaciones<input id="scenario-operation-date" type="date" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label><div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600"><strong class="text-slate-800">FIFO aplicado:</strong> la venta consume primero los lotes de compra más antiguos, incluyendo sus comisiones.</div></div>
+                    <p id="scenario-operation-error" class="hidden rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800"></p>
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10px] font-bold uppercase text-slate-500">Resultado realizado</p><p id="scenario-op-realized" class="mt-1 text-lg font-black text-slate-900">—</p></div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10px] font-bold uppercase text-slate-500">Acciones después</p><p id="scenario-op-shares" class="mt-1 text-lg font-black text-slate-900">—</p></div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10px] font-bold uppercase text-slate-500">Nuevo precio medio</p><p id="scenario-op-pmp" class="mt-1 text-lg font-black text-slate-900">—</p></div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10px] font-bold uppercase text-slate-500">Efectivo neto</p><p id="scenario-op-cash" class="mt-1 text-lg font-black text-slate-900">—</p></div></div>
+                    <div class="rounded-xl border border-slate-200 p-3 space-y-2"><h4 class="text-sm font-extrabold text-slate-900">Impacto fiscal estimado</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div><p class="text-slate-500">Ganancia / pérdida FIFO</p><p id="scenario-op-tax-result" class="font-bold text-slate-900">—</p></div>
+                        <div><p class="text-slate-500">Variación estimada de IRPF</p><p id="scenario-op-tax-impact" class="font-bold text-slate-900">—</p></div>
+                        <div><p class="text-slate-500">Pérdida potencialmente diferida</p><p id="scenario-op-deferred" class="font-bold text-slate-900">—</p></div></div><p id="scenario-op-tax-note" class="text-[11px] leading-relaxed text-amber-800"></p></div>
+                    <div class="rounded-xl border border-cyan-200 bg-cyan-50 p-3 space-y-1"><h4 class="text-sm font-extrabold text-cyan-950">Cartera real frente a escenario</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div><p class="text-cyan-800">Valor actual</p><p id="scenario-op-portfolio-current" class="font-black text-slate-900">—</p></div>
+                        <div><p class="text-cyan-800">Patrimonio simulado*</p><p id="scenario-op-portfolio-next" class="font-black text-slate-900">—</p></div>
+                        <div><p class="text-cyan-800">Diferencia</p><p id="scenario-op-portfolio-delta" class="font-black text-slate-900">—</p></div></div><p class="text-[10px] text-cyan-900">* Incluye el efectivo neto generado o utilizado por estas operaciones y valora las acciones restantes al precio de mercado actual. No incluye efectivo previo no modelado.</p></div>
+                    <div id="scenario-op-warnings" class="text-[11px] text-slate-500"></div>
+                    <div><button type="button" onclick="resetScenarioOperation()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">Limpiar operación</button></div>
+                    <p class="text-[10px] leading-relaxed text-slate-400">Simulación orientativa, no asesoramiento fiscal. La regla de recompra de valores homogéneos, compensación con otras rentas, residencia fiscal y otros ajustes pueden alterar el resultado definitivo. No se guarda ni modifica ninguna operación real.</p>
                 </div>
                 <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900"><strong class="block mb-1">Importante</strong>Es una prueba de sensibilidad, no una predicción. Los porcentajes son hipótesis que eliges tú; no se extrapolan datos históricos ni se generan recomendaciones automáticas.</div>
             </div>
@@ -4454,7 +4485,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const rows=history.slice().reverse().map(x=>{
                 const curr=x.currency||"EUR",target=money(x.target,curr),low=money(x.low,curr),high=money(x.high,curr);
                 const upside=x.target!=null&&x.current>0?((x.target/x.current)-1)*100:null;
-                return '<tr class="border-t border-slate-800"><td class="py-2 pr-3 whitespace-nowrap">'+new Date(x.date).toLocaleString("es-ES")+'</td><td class="py-2 pr-3 text-right">'+target+'</td><td class="py-2 pr-3 text-right">'+(upside===null?"—":(upside>0?"+":"")+upside.toFixed(2)+"%")+'</td><td class="py-2 pr-3 text-right whitespace-nowrap">'+low+' – '+high+'</td><td class="py-2 text-right">'+(x.count==null?"—":Math.round(x.count))+'</td></tr>';
+                return '<tr class="border-t border-slate-800"><td class="py-2 pr-3 whitespace-nowrap">'+new Date(x.date).toLocaleString("es-ES")+'</td><td class="py-2 pr-3 text-right">'+target+'</td><td class="py-2 pr-3 text-right">'+(upside===null?"—":(upside>0?"+":"")+upside.toFixed(2)+"%")+'</td><td class="py-2 pr-3 text-right whitespace-nowrap">'+low+' – '+high+'</td><td class="py-2 text-right">'+(x.count==null?"—":Math.round(x.count))+'</td><td class="px-2 py-3 text-right"><button type="button" onclick="selectScenarioAsset('+p.index+')" class="rounded-lg bg-cyan-700 px-3 py-2 text-[11px] font-bold text-white">Operar</button></td></tr>';
             }).join("");
             return '<div class="lg:col-span-3 rounded-xl border border-slate-700 bg-slate-950/60 p-4"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div><h4 class="font-bold text-cyan-300">Historial de objetivos de analistas</h4><p class="text-xs text-slate-400 mt-1">Evolución desde que se activa el registro en esta app; no es un histórico retroactivo de Yahoo.</p></div><span class="text-xs text-slate-400">'+history.length+' capturas</span></div><div class="mb-4 rounded-lg bg-slate-900/70 p-3"><div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Objetivo medio a lo largo del tiempo</div>'+chart+'</div>'+(rows?'<div class="overflow-x-auto"><table class="w-full text-xs text-slate-300"><thead><tr class="text-slate-400 text-left"><th class="pb-2 pr-3">Fecha</th><th class="pb-2 pr-3 text-right">Objetivo medio</th><th class="pb-2 pr-3 text-right">Potencial</th><th class="pb-2 pr-3 text-right">Rango</th><th class="pb-2 text-right">Analistas</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="text-sm text-slate-400">Todavía no hay capturas. Se guardará una nueva cuando se actualicen los fundamentales.</p>')+'</div>';
         }
@@ -6122,7 +6153,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 card('TWR por fecha registrada',pct(audit.originalReturn),'Caja de ventas incluida · fecha global')+
                 card('TWR alineado por mercado',pct(audit.alignedReturn),'Caja de ventas incluida · sesión propia')+
                 card('Diferencia entre métodos',pct(audit.alignedReturn-audit.originalReturn),'Puntos porcentuales de rentabilidad');
-            document.getElementById('benchmark-audit-assets').innerHTML=audit.assetReturns.map(a=>'<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+safe(a.name)+'</td><td class="p-2">'+safe(a.symbol)+'</td><td class="p-2 text-right">'+safe(a.firstDate)+'</td><td class="p-2 text-right">'+safe(a.lastDate)+'</td><td class="p-2 text-right font-bold '+(a.returnPct>=0?'text-emerald-300':'text-rose-300')+'">'+pct(a.returnPct)+'</td></tr>').join('');
+            document.getElementById('benchmark-audit-assets').innerHTML=audit.assetReturns.map(a=>'<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+safe(a.name)+'</td><td class="p-2">'+safe(a.symbol)+'</td><td class="p-2 text-right">'+safe(a.firstDate)+'</td><td class="p-2 text-right">'+safe(a.lastDate)+'</td><td class="p-2 text-right font-bold '+(a.returnPct>=0?'text-emerald-300':'text-rose-300')+'">'+pct(a.returnPct)+'</td><td class="px-2 py-3 text-right"><button type="button" onclick="selectScenarioAsset('+p.index+')" class="rounded-lg bg-cyan-700 px-3 py-2 text-[11px] font-bold text-white">Operar</button></td></tr>').join('');
             document.getElementById('benchmark-audit-transactions').innerHTML=audit.transactions.map(t=>'<tr class="border-t border-slate-700"><td class="p-2">'+safe(t.assetName)+'</td><td class="p-2">'+safe(t.type)+'</td><td class="p-2 text-right">'+safe(t.date)+'</td><td class="p-2 text-right">'+safe(t.effectiveDate)+'</td><td class="p-2 text-right '+(t.shiftDays?'text-amber-300':'text-slate-400')+'">'+(t.shiftDays?('+'+t.shiftDays+' días'):'0 días')+'</td><td class="p-2 text-right">'+Number(t.qty).toLocaleString('es-ES',{maximumFractionDigits:4})+'</td><td class="p-2 text-right">'+money(t.flow)+'</td></tr>').join('');
             document.getElementById('benchmark-audit-daily').innerHTML=audit.daily.map(d=>'<tr class="border-t border-slate-700"><td class="p-2">'+safe(d.date)+'</td><td class="p-2 text-right">'+money(d.value)+'</td><td class="p-2 text-right">'+money(d.flow)+'</td><td class="p-2 text-right '+(d.dailyPct===null?'text-slate-500':d.dailyPct>=0?'text-emerald-300':'text-rose-300')+'">'+(d.dailyPct===null?'—':pct(d.dailyPct))+'</td><td class="p-2 text-right">'+Number(d.index).toLocaleString('es-ES',{minimumFractionDigits:3,maximumFractionDigits:3})+'</td></tr>').join('');
             panel.classList.remove('hidden');
@@ -6900,8 +6931,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
 
         function scenarioPortfolioPositions() {
             recalculatePortfolioCalculations();
-            return assetsData.filter(a=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0)
-                .map((a,index)=>({index,name:a.name||a.ticker||'Activo',ticker:a.ticker||'',value:Number(a.marketValue)||0}))
+            return assetsData.map((a,index)=>({a,index})).filter(({a})=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0)
+                .map(({a,index})=>({index,name:a.name||a.ticker||'Activo',ticker:a.ticker||'',value:Number(a.marketValue)||0,shares:Number(a.shares)||0,pmp:Number(a.pmp)||0,price:Number(a.currentPrice)||0}))
                 .sort((a,b)=>b.value-a.value);
         }
         function scenarioMoney(value) {
@@ -6938,7 +6969,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(impactEl){impactEl.textContent=(delta>0?'+':'')+scenarioMoney(delta);impactEl.className='mt-1 text-2xl font-black '+(delta>0?'text-emerald-700':delta<0?'text-rose-700':'text-slate-900');}
             if(impactPctEl){impactPctEl.textContent=(deltaPct>0?'+':'')+deltaPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' % sobre el valor actual';impactPctEl.className='mt-1 text-xs '+(delta>0?'text-emerald-700':delta<0?'text-rose-700':'text-slate-500');}
             rows.sort((a,b)=>a.index-b.index);
-            body.innerHTML=rows.map(p=>'<tr class="border-b border-slate-100 last:border-0"><td class="px-2 py-3"><div class="font-bold text-slate-800">'+escapeHtml(p.name)+'</div><div class="text-[11px] text-slate-400">'+escapeHtml(p.ticker)+'</div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.value)+'</td><td class="px-2 py-3 text-right"><div class="inline-flex items-center gap-1"><input type="number" step="0.1" min="-100" max="1000" data-scenario-index="'+p.index+'" value="'+p.change.toFixed(2)+'" oninput="calculatePortfolioScenario()" class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-right text-sm font-bold text-slate-900"><span class="text-xs text-slate-500">%</span></div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.next)+'</td><td class="px-2 py-3 text-right font-bold '+(p.impact>0?'text-emerald-700':p.impact<0?'text-rose-700':'text-slate-500')+'">'+(p.impact>0?'+':'')+scenarioMoney(p.impact)+'</td></tr>').join('')||'<tr><td colspan="5" class="px-2 py-6 text-center text-slate-400">Sin posiciones para simular.</td></tr>';
+            body.innerHTML=rows.map(p=>'<tr class="border-b border-slate-100 last:border-0"><td class="px-2 py-3"><div class="font-bold text-slate-800">'+escapeHtml(p.name)+'</div><div class="text-[11px] text-slate-400">'+escapeHtml(p.ticker)+'</div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.value)+'</td><td class="px-2 py-3 text-right"><div class="inline-flex items-center gap-1"><input type="number" step="0.1" min="-100" max="1000" data-scenario-index="'+p.index+'" value="'+p.change.toFixed(2)+'" oninput="calculatePortfolioScenario()" class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-right text-sm font-bold text-slate-900"><span class="text-xs text-slate-500">%</span></div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.next)+'</td><td class="px-2 py-3 text-right font-bold '+(p.impact>0?'text-emerald-700':p.impact<0?'text-rose-700':'text-slate-500')+'">'+(p.impact>0?'+':'')+scenarioMoney(p.impact)+'</td></tr>').join('')||'<tr><td colspan="6" class="px-2 py-6 text-center text-slate-400">Sin posiciones para simular.</td></tr>';
         }
         function renderScenarioSimulator() {
             const positions=scenarioPortfolioPositions();
@@ -6950,6 +6981,69 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(!body)return;
             body.innerHTML=positions.map(p=>'<tr class="border-b border-slate-100 last:border-0"><td class="px-2 py-3"><div class="font-bold text-slate-800">'+escapeHtml(p.name)+'</div><div class="text-[11px] text-slate-400">'+escapeHtml(p.ticker)+'</div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.value)+'</td><td class="px-2 py-3 text-right"><div class="inline-flex items-center gap-1"><input type="number" step="0.1" min="-100" max="1000" data-scenario-index="'+p.index+'" value="0" oninput="calculatePortfolioScenario()" class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-right text-sm font-bold text-slate-900"><span class="text-xs text-slate-500">%</span></div></td><td class="px-2 py-3 text-right font-semibold text-slate-700">'+scenarioMoney(p.value)+'</td><td class="px-2 py-3 text-right font-bold text-slate-500">0,00 €</td></tr>').join('');
             calculatePortfolioScenario();
+        }
+
+        let scenarioOperationAssetIndex = null;
+        function scenarioReadNumber(id){const raw=document.getElementById(id)?.value;if(raw===undefined||raw===null||String(raw).trim()==='')return 0;const n=Number(raw);return Number.isFinite(n)?n:NaN;}
+        function scenarioDateDefault(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+        function selectScenarioAsset(index){
+            const asset=assetsData[index];if(!asset)return;scenarioOperationAssetIndex=index;
+            document.getElementById('scenario-operation-panel')?.classList.remove('hidden');
+            document.getElementById('scenario-operation-title').textContent='Operaciones · '+(asset.name||asset.ticker);
+            document.getElementById('scenario-operation-subtitle').textContent=(asset.ticker||'')+' · '+(Number(asset.shares)||0).toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos · PMP '+scenarioMoney(asset.pmp);
+            document.getElementById('scenario-sell-qty').value='0';document.getElementById('scenario-sell-price').value=(Number(asset.currentPrice)||0).toString();document.getElementById('scenario-sell-comm').value='0';
+            document.getElementById('scenario-buy-qty').value='0';document.getElementById('scenario-buy-price').value=(Number(asset.currentPrice)||0).toString();document.getElementById('scenario-buy-comm').value='0';
+            document.getElementById('scenario-operation-date').value=scenarioDateDefault();calculateScenarioOperation();
+            document.getElementById('scenario-operation-panel').scrollIntoView({behavior:'smooth',block:'start'});
+        }
+        function closeScenarioOperation(){document.getElementById('scenario-operation-panel')?.classList.add('hidden');scenarioOperationAssetIndex=null;}
+        function resetScenarioOperation(){['scenario-sell-qty','scenario-sell-comm','scenario-buy-qty','scenario-buy-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});calculateScenarioOperation();}
+        function scenarioFifoSale(asset,qty,price,commission){
+            const ordered=(Array.isArray(asset.history)?asset.history:[]).map((tx,index)=>({tx,index})).sort((a,b)=>String(a.tx?.date||'').localeCompare(String(b.tx?.date||''))||a.index-b.index),queue=[];
+            for(const {tx} of ordered){const q=Number(tx.qty),p=Number(tx.price),c=Number(tx.comm)||0;if(!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<0)continue;
+                if(tx.type==='Compra')queue.push({qty:q,unitCost:p+c/q});
+                else if(tx.type==='Venta'){let left=q;while(left>1e-8&&queue.length){const lot=queue[0],used=Math.min(left,lot.qty);lot.qty-=used;left-=used;if(lot.qty<=1e-8)queue.shift();}}
+            }
+            let left=qty,cost=0;while(left>1e-8&&queue.length){const lot=queue[0],used=Math.min(left,lot.qty);cost+=used*lot.unitCost;lot.qty-=used;left-=used;if(lot.qty<=1e-8)queue.shift();}
+            if(left>1e-6)throw new Error('El histórico FIFO no cubre la cantidad que quieres vender.');
+            const net=qty*price-commission;return {cost,net,result:net-cost};
+        }
+        function calculateScenarioOperation(){
+            if(scenarioOperationAssetIndex===null)return;const asset=assetsData[scenarioOperationAssetIndex];if(!asset)return;
+            const error=document.getElementById('scenario-operation-error'),warnings=[];
+            const sellQty=scenarioReadNumber('scenario-sell-qty'),sellPrice=scenarioReadNumber('scenario-sell-price'),sellComm=scenarioReadNumber('scenario-sell-comm');
+            const buyQty=scenarioReadNumber('scenario-buy-qty'),buyPrice=scenarioReadNumber('scenario-buy-price'),buyComm=scenarioReadNumber('scenario-buy-comm'),date=document.getElementById('scenario-operation-date')?.value||'';
+            const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'));
+            if([sellQty,sellPrice,sellComm,buyQty,buyPrice,buyComm].some(v=>!Number.isFinite(v)||v<0)||sellQty>(Number(asset.shares)||0)+1e-8||(sellQty>0&&sellPrice<=0)||(buyQty>0&&buyPrice<=0)||!validDate){
+                error.textContent='Revisa cantidades, precios, comisiones y fecha. No puedes vender más títulos que los disponibles.';error.classList.remove('hidden');return;
+            }
+            error.classList.add('hidden');let sale={cost:0,net:0,result:0};
+            try{if(sellQty>0)sale=scenarioFifoSale(asset,sellQty,sellPrice,sellComm);}catch(e){error.textContent=e.message;error.classList.remove('hidden');return;}
+            const remainingShares=(Number(asset.shares)||0)-sellQty+buyQty;
+            const remainingCapital=Math.max(0,(Number(asset.capital)||0)-sale.cost)+(buyQty>0?buyQty*buyPrice+buyComm:0);
+            const newPmp=remainingShares>1e-8?remainingCapital/remainingShares:0,cashFlow=sale.net-(buyQty*buyPrice+buyComm);
+            const currentAssetValue=Number(asset.marketValue)||0,nextAssetValue=remainingShares*(Number(asset.currentPrice)||0);
+            const portfolioCurrent=assetsData.reduce((sum,a)=>sum+(Number(a.marketValue)||0),0),portfolioNext=portfolioCurrent+(nextAssetValue-currentAssetValue)+cashFlow;
+            const year=date.slice(0,4),actualYearResult=assetsData.reduce((sum,a)=>sum+(Number(a.realizedProfitByYear?.[year])||0),0);
+            const baseTax=calculateSpanishTax(Math.max(0,actualYearResult)),saleTime=Date.parse(date+'T00:00:00Z'),windowMs=62*86400000;
+            const priorBuy=sellQty>0&&(asset.history||[]).some(tx=>tx.type==='Compra'&&Math.abs(Date.parse(String(tx.date)+'T00:00:00Z')-saleTime)<=windowMs);
+            const plannedRepurchase=sellQty>0&&buyQty>0;let deferredLoss=0;
+            if(sale.result<0&&(priorBuy||plannedRepurchase)){deferredLoss=Math.abs(sale.result);warnings.push('Posible regla antiaplicación: hay una compra anterior cercana o una recompra en este escenario. La pérdida podría no ser compensable inmediatamente y quedar diferida. La regla española requiere comprobar valores homogéneos, fechas y títulos mantenidos.');}
+            const taxableScenario=actualYearResult+sale.result+(deferredLoss>0?deferredLoss:0),scenarioTax=calculateSpanishTax(Math.max(0,taxableScenario));
+            const taxDelta=deferredLoss>0?0:scenarioTax-baseTax,fmtSigned=v=>(v>0?'+':'')+scenarioMoney(v);
+            document.getElementById('scenario-op-realized').textContent=fmtSigned(sale.result);
+            document.getElementById('scenario-op-realized').className='mt-1 text-lg font-black '+(sale.result>0?'text-emerald-700':sale.result<0?'text-rose-700':'text-slate-900');
+            document.getElementById('scenario-op-shares').textContent=remainingShares.toLocaleString('es-ES',{maximumFractionDigits:6});
+            document.getElementById('scenario-op-pmp').textContent=scenarioMoney(newPmp);
+            document.getElementById('scenario-op-cash').textContent=fmtSigned(cashFlow);
+            document.getElementById('scenario-op-tax-result').textContent=fmtSigned(sale.result);
+            document.getElementById('scenario-op-tax-impact').textContent=deferredLoss>0?'0,00 € ahora · posible diferimiento':fmtSigned(-taxDelta)+' de variación de cuota';
+            document.getElementById('scenario-op-deferred').textContent=scenarioMoney(deferredLoss);
+            document.getElementById('scenario-op-tax-note').textContent='Estimación incremental sobre el resultado realizado de toda la cartera en '+year+': base actual '+scenarioMoney(actualYearResult)+', cuota estimada actual '+scenarioMoney(baseTax)+'. No incluye otras rentas del ahorro ni circunstancias fiscales personales.';
+            document.getElementById('scenario-op-portfolio-current').textContent=scenarioMoney(portfolioCurrent);
+            document.getElementById('scenario-op-portfolio-next').textContent=scenarioMoney(portfolioNext);
+            document.getElementById('scenario-op-portfolio-delta').textContent=fmtSigned(portfolioNext-portfolioCurrent);
+            document.getElementById('scenario-op-warnings').innerHTML=warnings.length?'<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">'+warnings.map(escapeHtml).join('<br>')+'</div>':'<p>Sin aviso de recompra detectado en la comprobación simplificada. Comprueba siempre la regla fiscal antes de declarar.</p>';
         }
         function showScenarioSimulatorView() { document.getElementById('portfolio-health-view')?.classList.add('hidden');
             ['warren-chat-view','dashboard-view','scenario-simulator-view','watchlist-view','daily-summary-view','strategies-view','performance-view','risk-analysis-view','financial-calendar-view','benchmark-view','investment-journal-view','company-comparator-view'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
