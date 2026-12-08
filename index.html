@@ -2404,6 +2404,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 financialEvents: Array.isArray(financialEventsData) ? financialEventsData : [],
                 financialEventsSync: localStorage.getItem(FINANCIAL_EVENTS_SYNC_KEY) || '',
                 investmentJournal: Array.isArray(investmentJournalData) ? investmentJournalData : [],
+                scenarioOperations: typeof readSavedScenarioOperations === 'function' ? readSavedScenarioOperations() : [],
                 localStorage: safeStorage
             };
         }
@@ -2533,6 +2534,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     if (!/auth|token|credential|password|secret|session/i.test(key)) localStorage.setItem(key,typeof value==='string'?value:JSON.stringify(value));
                 }
             }
+            if (Array.isArray(importedData.scenarioOperations)) localStorage.setItem(SCENARIO_OPERATIONS_STORAGE_KEY,JSON.stringify(importedData.scenarioOperations));
             assetsData=importedData.assets;
             savePortfolioData();
             if (Array.isArray(importedData.watchlist)) { watchlistData=importedData.watchlist; persistWatchlist(); }
@@ -2563,7 +2565,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 riskHistory: readRiskHistory(),
                 financialEvents: Array.isArray(financialEventsData) ? financialEventsData : [],
                 financialEventsSync: localStorage.getItem(FINANCIAL_EVENTS_SYNC_KEY) || '',
-                investmentJournal: Array.isArray(investmentJournalData) ? investmentJournalData : []
+                investmentJournal: Array.isArray(investmentJournalData) ? investmentJournalData : [],
+                scenarioOperations: typeof readSavedScenarioOperations === 'function' ? readSavedScenarioOperations() : []
             };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -2574,7 +2577,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             downloadAnchor.click();
             downloadAnchor.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast("Copia JSON descargada: cartera, estrategias y diario incluidos");
+            showToast("Copia JSON descargada: cartera, estrategias, diario y escenarios incluidos");
         }
 
         function triggerImportJson() {
@@ -2742,6 +2745,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         }
                     }
                 }
+                if(!Array.isArray(importedData)&&Array.isArray(importedData.scenarioOperations))localStorage.setItem(SCENARIO_OPERATIONS_STORAGE_KEY,JSON.stringify(importedData.scenarioOperations));
                 assetsData=importedAssets;
                 savePortfolioData();
                 if(!Array.isArray(importedData)&&Array.isArray(importedData.watchlist)){watchlistData=importedData.watchlist;persistWatchlist();}
