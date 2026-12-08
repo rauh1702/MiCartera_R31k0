@@ -1563,11 +1563,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10px] font-bold uppercase text-slate-500">Efectivo neto</p><p id="scenario-op-cash" class="mt-1 text-lg font-black text-slate-900">—</p></div></div>
                     <div class="rounded-xl border border-slate-200 p-3 space-y-2"><h4 class="text-sm font-extrabold text-slate-900">Impacto fiscal estimado</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div><p class="text-slate-500">Ganancia / pérdida FIFO</p><p id="scenario-op-tax-result" class="font-bold text-slate-900">—</p></div>
-                        <div><p class="text-slate-500">Variación estimada de IRPF</p><p id="scenario-op-tax-impact" class="font-bold text-slate-900">—</p></div>
+                        <div><p class="text-slate-500">Ahorro / coste fiscal estimado</p><p id="scenario-op-tax-impact" class="font-bold text-slate-900">—</p></div>
                         <div><p class="text-slate-500">Pérdida potencialmente diferida</p><p id="scenario-op-deferred" class="font-bold text-slate-900">—</p></div></div><p id="scenario-op-tax-note" class="text-[11px] leading-relaxed text-amber-800"></p></div>
                     <div class="rounded-xl border border-cyan-200 bg-cyan-50 p-3 space-y-1"><h4 class="text-sm font-extrabold text-cyan-950">Cartera real frente a escenario</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                        <div><p class="text-cyan-800">Valor actual</p><p id="scenario-op-portfolio-current" class="font-black text-slate-900">—</p></div>
-                        <div><p class="text-cyan-800">Patrimonio simulado*</p><p id="scenario-op-portfolio-next" class="font-black text-slate-900">—</p></div>
+                        <div><p class="text-cyan-800">Valor actual de posiciones</p><p id="scenario-op-portfolio-current" class="font-black text-slate-900">—</p></div>
+                        <div><p class="text-cyan-800">Escenario antes de impuestos*</p><p id="scenario-op-portfolio-next" class="font-black text-slate-900">—</p></div>
                         <div><p class="text-cyan-800">Diferencia</p><p id="scenario-op-portfolio-delta" class="font-black text-slate-900">—</p></div></div><p class="text-[10px] text-cyan-900">* Incluye el efectivo neto generado o utilizado por estas operaciones y valora las acciones restantes al precio de mercado actual. No incluye efectivo previo no modelado.</p></div>
                     <div id="scenario-op-warnings" class="text-[11px] text-slate-500"></div>
                     <div><button type="button" onclick="resetScenarioOperation()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">Limpiar operación</button></div>
@@ -7013,9 +7013,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const error=document.getElementById('scenario-operation-error'),warnings=[];
             const sellQty=scenarioReadNumber('scenario-sell-qty'),sellPrice=scenarioReadNumber('scenario-sell-price'),sellComm=scenarioReadNumber('scenario-sell-comm');
             const buyQty=scenarioReadNumber('scenario-buy-qty'),buyPrice=scenarioReadNumber('scenario-buy-price'),buyComm=scenarioReadNumber('scenario-buy-comm'),date=document.getElementById('scenario-operation-date')?.value||'';
-            const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'));
-            if([sellQty,sellPrice,sellComm,buyQty,buyPrice,buyComm].some(v=>!Number.isFinite(v)||v<0)||sellQty>(Number(asset.shares)||0)+1e-8||(sellQty>0&&sellPrice<=0)||(buyQty>0&&buyPrice<=0)||!validDate){
-                error.textContent='Revisa cantidades, precios, comisiones y fecha. No puedes vender más títulos que los disponibles.';error.classList.remove('hidden');return;
+            const parsedDate=Date.parse(date+'T00:00:00Z'),validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(parsedDate)&&new Date(parsedDate).toISOString().slice(0,10)===date;
+            const lastHistoricalDate=(asset.history||[]).map(tx=>String(tx.date||'')).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop()||'';
+            if([sellQty,sellPrice,sellComm,buyQty,buyPrice,buyComm].some(v=>!Number.isFinite(v)||v<0)||sellQty>(Number(asset.shares)||0)+1e-8||(sellQty>0&&sellPrice<=0)||(buyQty>0&&buyPrice<=0)||!validDate||(lastHistoricalDate&&date<lastHistoricalDate)){
+                error.textContent='Revisa cantidades, precios, comisiones y fecha. No puedes vender más títulos que los disponibles ni simular una operación anterior al último movimiento real.';error.classList.remove('hidden');return;
             }
             error.classList.add('hidden');let sale={cost:0,net:0,result:0};
             try{if(sellQty>0)sale=scenarioFifoSale(asset,sellQty,sellPrice,sellComm);}catch(e){error.textContent=e.message;error.classList.remove('hidden');return;}
@@ -7037,7 +7038,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('scenario-op-pmp').textContent=scenarioMoney(newPmp);
             document.getElementById('scenario-op-cash').textContent=fmtSigned(cashFlow);
             document.getElementById('scenario-op-tax-result').textContent=fmtSigned(sale.result);
-            document.getElementById('scenario-op-tax-impact').textContent=deferredLoss>0?'0,00 € ahora · posible diferimiento':fmtSigned(-taxDelta)+' de variación de cuota';
+            document.getElementById('scenario-op-tax-impact').textContent=deferredLoss>0?'0,00 € ahora · posible diferimiento':(taxDelta<0?scenarioMoney(Math.abs(taxDelta))+' de ahorro estimado':taxDelta>0?scenarioMoney(taxDelta)+' de mayor cuota':'0,00 € de efecto estimado ahora');
             document.getElementById('scenario-op-deferred').textContent=scenarioMoney(deferredLoss);
             document.getElementById('scenario-op-tax-note').textContent='Estimación incremental sobre el resultado realizado de toda la cartera en '+year+': base actual '+scenarioMoney(actualYearResult)+', cuota estimada actual '+scenarioMoney(baseTax)+'. No incluye otras rentas del ahorro ni circunstancias fiscales personales.';
             document.getElementById('scenario-op-portfolio-current').textContent=scenarioMoney(portfolioCurrent);
