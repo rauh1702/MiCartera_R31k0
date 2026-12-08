@@ -1544,6 +1544,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 </div>
                 <div id="scenario-operation-panel" class="hidden rounded-2xl border border-cyan-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
                     <div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-[10px] font-bold uppercase tracking-widest text-cyan-700">Simulación independiente</p><h3 id="scenario-operation-title" class="text-lg font-extrabold text-slate-900">Operaciones por activo</h3><p id="scenario-operation-subtitle" class="mt-1 text-xs text-slate-500">Simula compras y ventas sin modificar el histórico real.</p></div><button type="button" onclick="closeScenarioOperation()" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Cerrar</button></div>
+                    <div class="rounded-xl border border-cyan-200 bg-cyan-50/50 p-3 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2"><div><h4 class="text-sm font-extrabold text-cyan-950">Operaciones encadenadas</h4><p class="text-xs text-cyan-800">Añade varias compras y ventas en orden cronológico. Cada movimiento actualiza el FIFO y el PMP del siguiente.</p></div><button type="button" onclick="addScenarioChainOperation()" class="rounded-lg bg-cyan-700 px-3 py-2 text-xs font-bold text-white"><i class="fa-solid fa-plus mr-1"></i>Añadir operación</button></div>
+                        <div id="scenario-chain-list" class="space-y-2"><p class="text-xs text-slate-500">Aún no has añadido tramos. Puedes seguir usando la operación rápida de abajo.</p></div>
+                        <p class="text-[10px] text-slate-500">El orden de las filas determina la secuencia si dos operaciones tienen la misma fecha. Para la estimación fiscal, las recompras dentro de la ventana legal se consideran de forma orientativa.</p>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="rounded-xl border border-rose-100 bg-rose-50/60 p-3 space-y-2"><h4 class="text-sm font-extrabold text-rose-800">Venta hipotética</h4>
                             <label class="block text-xs font-semibold text-slate-700">Cantidad a vender<input id="scenario-sell-qty" type="number" min="0" step="0.000001" value="0" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"></label>
@@ -7041,7 +7046,56 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function closeScenarioOperation(){document.getElementById('scenario-operation-panel')?.classList.add('hidden');scenarioOperationAssetIndex=null;scenarioOperationLastResult=null;}
         function resetScenarioOperation(){['scenario-sell-qty','scenario-sell-comm','scenario-buy-qty','scenario-buy-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});calculateScenarioOperation();}
+        let scenarioChainCounter=0;
+        function addScenarioChainOperation(type='Compra',values={}){
+            const host=document.getElementById('scenario-chain-list');if(!host)return;
+            if(host.querySelectorAll('[data-chain-row]').length===0)host.innerHTML='';
+            const id=++scenarioChainCounter,asset=scenarioOperationAssetIndex===null?null:assetsData[scenarioOperationAssetIndex],price=Number(values.price??asset?.currentPrice??0);
+            const row=document.createElement('div');row.dataset.chainRow='1';row.dataset.chainId=String(id);row.className='grid grid-cols-1 sm:grid-cols-12 gap-2 items-end rounded-lg border border-slate-200 bg-white p-2';
+            row.innerHTML='<label class="sm:col-span-2 text-[10px] font-bold text-slate-600">Tipo<select data-chain="type" class="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-xs text-slate-900" onchange="calculateScenarioOperation()"><option '+(type==='Compra'?'selected':'')+'>Compra</option><option '+(type==='Venta'?'selected':'')+'>Venta</option></select></label><label class="sm:col-span-2 text-[10px] font-bold text-slate-600">Cantidad<input data-chain="qty" type="number" min="0" step="0.000001" value="'+(values.qty??'')+'" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded border border-slate-300 p-2 text-xs text-slate-900"></label><label class="sm:col-span-2 text-[10px] font-bold text-slate-600">Precio (€)<input data-chain="price" type="number" min="0" step="0.0001" value="'+price+'" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded border border-slate-300 p-2 text-xs text-slate-900"></label><label class="sm:col-span-2 text-[10px] font-bold text-slate-600">Comisión (€)<input data-chain="comm" type="number" min="0" step="0.01" value="'+(values.comm??0)+'" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded border border-slate-300 p-2 text-xs text-slate-900"></label><label class="sm:col-span-3 text-[10px] font-bold text-slate-600">Fecha<input data-chain="date" type="date" value="'+(values.date||scenarioDateDefault())+'" oninput="calculateScenarioOperation()" class="mt-1 w-full rounded border border-slate-300 p-2 text-xs text-slate-900"></label><button type="button" onclick="this.closest('[data-chain-row]').remove();calculateScenarioOperation()" class="sm:col-span-1 rounded bg-rose-50 px-2 py-2 text-xs font-bold text-rose-700">Quitar</button>';
+            host.appendChild(row);calculateScenarioOperation();
+        }
+        function getScenarioChainOperations(){
+            return [...(document.querySelectorAll('#scenario-chain-list [data-chain-row]'))].map(row=>({type:row.querySelector('[data-chain="type"]').value,qty:Number(row.querySelector('[data-chain="qty"]').value),price:Number(row.querySelector('[data-chain="price"]').value),comm:Number(row.querySelector('[data-chain="comm"]').value),date:row.querySelector('[data-chain="date"]').value}));
+        }
+        function calculateScenarioOperationChain(asset,ops,error){
+            const lastDate=(asset.history||[]).map(x=>String(x.date||'')).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)).sort().pop()||'';
+            if(!ops.length) return false;
+            if(ops.some(o=>!['Compra','Venta'].includes(o.type)||!Number.isFinite(o.qty)||o.qty<=0||!Number.isFinite(o.price)||o.price<=0||!Number.isFinite(o.comm)||o.comm<0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(o.date)||(lastDate&&o.date<lastDate))){throw new Error('Revisa tipo, cantidad, precio, comisión y fecha de cada operación.');}
+            for(let i=1;i<ops.length;i++)if(ops[i].date<ops[i-1].date)throw new Error('Ordena las operaciones por fecha; en la misma fecha se respeta el orden de las filas.');
+            let lots=scenarioBuildFifoLots(asset).map(x=>({...x})),realized=0,cash=0,totalSold=0,totalBought=0,buyCost=0,sellNet=0;const sales=[];
+            for(let i=0;i<ops.length;i++){
+                const o=ops[i];
+                if(o.type==='Compra'){lots.push({qty:o.qty,unitCost:o.price+o.comm/o.qty,date:o.date});cash-=o.qty*o.price+o.comm;totalBought+=o.qty;buyCost+=o.qty*o.price+o.comm;}
+                else{
+                    let left=o.qty,cost=0;while(left>1e-8&&lots.length){const lot=lots[0],used=Math.min(left,lot.qty);cost+=used*lot.unitCost;lot.qty-=used;left-=used;if(lot.qty<=1e-8)lots.shift();}
+                    if(left>1e-6)throw new Error('La venta del tramo '+(i+1)+' supera las acciones disponibles en ese momento.');
+                    const net=o.qty*o.price-o.comm,result=net-cost;realized+=result;cash+=net;totalSold+=o.qty;sellNet+=net;sales.push({index:i,qty:o.qty,result,remainingLots:lots.map(x=>({...x})),date:o.date});
+                }
+            }
+            const shares=lots.reduce((a,x)=>a+x.qty,0),capital=lots.reduce((a,x)=>a+x.qty*x.unitCost,0),pmp=shares>1e-8?capital/shares:0,marketValue=shares*(Number(asset.currentPrice)||0);
+            const portfolioCurrent=assetsData.reduce((sum,a)=>sum+(Number(a.marketValue)||0),0),portfolioNext=portfolioCurrent-(Number(asset.marketValue)||0)+marketValue+cash;
+            const year=ops[ops.length-1].date.slice(0,4),actualYearResult=assetsData.reduce((sum,a)=>sum+(Number(a.realizedProfitByYear?.[year])||0),0);
+            let deferred=0,restrictedQty=0;const warnings=[];
+            for(const sale of sales){if(sale.result>=0)continue;const windowMonths=Number(document.getElementById('scenario-tax-window')?.value||2),end=scenarioAddMonths(sale.date,windowMonths),futureQty=ops.slice(sale.index+1).filter(o=>o.type==='Compra'&&o.date<=end&&o.date>=sale.date).reduce((a,o)=>a+o.qty,0);const pseudo={...sale,remainingLots:sale.remainingLots};const est=scenarioEstimateDeferredLoss(asset,pseudo,futureQty,sale.qty,sale.date,windowMonths);deferred+=est.deferred;restrictedQty+=est.restrictedQty;warnings.push(...est.warnings);}
+            const baseTax=calculateSpanishTax(Math.max(0,actualYearResult)),scenarioTax=calculateSpanishTax(Math.max(0,actualYearResult+realized+deferred)),taxDelta=scenarioTax-baseTax,afterTax=portfolioNext-taxDelta;
+            const fmt=v=>(v>0?'+':'')+scenarioMoney(v);
+            document.getElementById('scenario-op-realized').textContent=fmt(realized);document.getElementById('scenario-op-realized').className='mt-1 text-lg font-black '+(realized>0?'text-emerald-700':realized<0?'text-rose-700':'text-slate-900');
+            document.getElementById('scenario-op-shares').textContent=shares.toLocaleString('es-ES',{maximumFractionDigits:6});document.getElementById('scenario-op-pmp').textContent=scenarioMoney(pmp);document.getElementById('scenario-op-cash').textContent=fmt(cash);
+            document.getElementById('scenario-op-current-state').textContent=(Number(asset.shares)||0).toLocaleString('es-ES',{maximumFractionDigits:6})+' acciones · '+scenarioMoney(asset.pmp)+' PMP · '+scenarioMoney(asset.marketValue);
+            document.getElementById('scenario-op-next-state').textContent=shares.toLocaleString('es-ES',{maximumFractionDigits:6})+' acciones · '+scenarioMoney(pmp)+' PMP · '+scenarioMoney(marketValue);
+            document.getElementById('scenario-op-tax-result').textContent=fmt(realized);document.getElementById('scenario-op-tax-impact').textContent=taxDelta<0?scenarioMoney(-taxDelta)+' de ahorro estimado':taxDelta>0?scenarioMoney(taxDelta)+' de mayor cuota':'0,00 € de efecto estimado ahora';document.getElementById('scenario-op-deferred').textContent=scenarioMoney(deferred);
+            document.getElementById('scenario-op-tax-note').textContent='Estimación incremental para '+year+' sobre resultados registrados: base previa '+scenarioMoney(actualYearResult)+', cuota previa '+scenarioMoney(baseTax)+'. No incluye la declaración completa.';
+            document.getElementById('scenario-op-portfolio-current').textContent=scenarioMoney(portfolioCurrent);document.getElementById('scenario-op-portfolio-next').textContent=scenarioMoney(portfolioNext);document.getElementById('scenario-op-portfolio-after-tax').textContent=scenarioMoney(afterTax);document.getElementById('scenario-op-portfolio-after-tax-delta').textContent=fmt(afterTax-portfolioCurrent);
+            warnings.push('La regla de recompra se estima por cada venta y con las operaciones introducidas; compras futuras no añadidas y ventas posteriores pueden cambiar la pérdida diferida.');
+            document.getElementById('scenario-op-warnings').innerHTML='<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 space-y-1">'+warnings.map(escapeHtml).join('<br>')+'</div>';
+            scenarioOperationLastResult={assetName:asset.name||asset.ticker,ticker:asset.ticker||'',date:ops[ops.length-1].date,months:Number(document.getElementById('scenario-tax-window')?.value||2),sellQty:totalSold,sellPrice:totalSold?sellNet/totalSold:0,sellComm:0,buyQty:totalBought,buyPrice:totalBought?buyCost/totalBought:0,buyComm:0,saleResult:realized,saleCost:0,cashFlow:cash,remainingShares:shares,newPmp:pmp,portfolioCurrent,portfolioNext,portfolioAfterTax:afterTax,portfolioDelta:portfolioNext-portfolioCurrent,portfolioAfterTaxDelta:afterTax-portfolioCurrent,taxDelta,deferredLoss:deferred,restrictedQty,year,actualYearResult,operations:ops};
+            return true;
+        }
         function calculateScenarioOperation(){
+            const chainOps=getScenarioChainOperations();
+            if(chainOps.length){const chainError=document.getElementById('scenario-operation-error');try{chainError.classList.add('hidden');calculateScenarioOperationChain(assetsData[scenarioOperationAssetIndex],chainOps,chainError);return;}catch(e){scenarioOperationLastResult=null;chainError.textContent=e.message;chainError.classList.remove('hidden');return;}}
+
             if(scenarioOperationAssetIndex===null)return;const asset=assetsData[scenarioOperationAssetIndex];if(!asset)return;
             const error=document.getElementById('scenario-operation-error'),warnings=[];
             const sellQty=scenarioReadNumber('scenario-sell-qty'),sellPrice=scenarioReadNumber('scenario-sell-price'),sellComm=scenarioReadNumber('scenario-sell-comm'),buyQty=scenarioReadNumber('scenario-buy-qty'),buyPrice=scenarioReadNumber('scenario-buy-price'),buyComm=scenarioReadNumber('scenario-buy-comm');
@@ -7079,7 +7133,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         function saveScenarioOperation(){
             if(!scenarioOperationLastResult){showToast('Completa una operación válida antes de guardarla.');return;}
             const r=scenarioOperationLastResult,name=(document.getElementById('scenario-op-name')?.value||'').trim()||((r.sellQty>0&&r.buyQty>0?'Venta y recompra':r.sellQty>0?'Venta':'Compra')+' · '+r.assetName);
-            const items=readSavedScenarioOperations();items.push({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,7),name:name.slice(0,60),savedAt:new Date().toISOString(),result:{...r}});
+            const items=readSavedScenarioOperations();items.push({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,7),name:name.slice(0,60),savedAt:new Date().toISOString(),result:{...r,operations:Array.isArray(r.operations)?r.operations.map(x=>({...x})):null}});
             if(writeSavedScenarioOperations(items)){renderSavedScenarioOperations();showToast('Escenario guardado para compararlo más adelante.');}
         }
         function deleteSavedScenarioOperation(id){writeSavedScenarioOperations(readSavedScenarioOperations().filter(x=>x.id!==id));renderSavedScenarioOperations();}
@@ -7087,7 +7141,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const item=readSavedScenarioOperations().find(x=>x.id===id);if(!item)return;
             const index=assetsData.findIndex(a=>(a.ticker&&a.ticker===item.result.ticker)||((a.name||'')===item.result.assetName));
             if(index<0){showToast('Ese activo ya no está disponible en la cartera.');return;}
-            selectScenarioAsset(index);const r=item.result,fields={'scenario-sell-qty':r.sellQty,'scenario-sell-price':r.sellPrice,'scenario-sell-comm':r.sellComm,'scenario-buy-qty':r.buyQty,'scenario-buy-price':r.buyPrice,'scenario-buy-comm':r.buyComm,'scenario-operation-date':r.date,'scenario-tax-window':String(r.months),'scenario-op-name':item.name};
+            selectScenarioAsset(index);const r=item.result;if(Array.isArray(r.operations)&&r.operations.length){const host=document.getElementById('scenario-chain-list');host.innerHTML='';r.operations.forEach(o=>addScenarioChainOperation(o.type,o));document.getElementById('scenario-op-name').value=item.name;calculateScenarioOperation();return;}const fields={'scenario-sell-qty':r.sellQty,'scenario-sell-price':r.sellPrice,'scenario-sell-comm':r.sellComm,'scenario-buy-qty':r.buyQty,'scenario-buy-price':r.buyPrice,'scenario-buy-comm':r.buyComm,'scenario-operation-date':r.date,'scenario-tax-window':String(r.months),'scenario-op-name':item.name};
             Object.entries(fields).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.value=String(value);});calculateScenarioOperation();
         }
         function renderSavedScenarioOperations(){
