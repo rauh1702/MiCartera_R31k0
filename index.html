@@ -7036,6 +7036,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function selectScenarioAsset(index){
             const asset=assetsData[index];if(!asset)return;scenarioOperationAssetIndex=index;scenarioOperationLastResult=null;
+            scenarioChainCounter=0;const chainHost=document.getElementById('scenario-chain-list');if(chainHost)chainHost.innerHTML='<p class="text-xs text-slate-500">Aún no has añadido tramos. Puedes seguir usando la operación rápida de abajo.</p>';
             document.getElementById('scenario-operation-panel')?.classList.remove('hidden');
             document.getElementById('scenario-operation-title').textContent='Operaciones · '+(asset.name||asset.ticker);
             document.getElementById('scenario-operation-subtitle').textContent=(asset.ticker||'')+' · '+(Number(asset.shares)||0).toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos · PMP '+scenarioMoney(asset.pmp);
