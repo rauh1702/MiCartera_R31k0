@@ -1570,7 +1570,21 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <div class="rounded-xl border border-slate-200 p-3 space-y-2"><h4 class="text-sm font-extrabold text-slate-900">Impacto fiscal estimado</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div><p class="text-slate-500">Ganancia / pérdida FIFO</p><p id="scenario-op-tax-result" class="font-bold text-slate-900">—</p></div>
                         <div><p class="text-slate-500">Ahorro / coste fiscal estimado</p><p id="scenario-op-tax-impact" class="font-bold text-slate-900">—</p></div>
-                        <div><p class="text-slate-500">Pérdida potencialmente diferida</p><p id="scenario-op-deferred" class="font-bold text-slate-900">—</p></div></div><p id="scenario-op-tax-note" class="text-[11px] leading-relaxed text-amber-800"></p></div>
+                        <div><p class="text-slate-500">Pérdida potencialmente diferida</p><p id="scenario-op-deferred" class="font-bold text-slate-900">—</p></div></div><p id="scenario-op-tax-note" class="text-[11px] leading-relaxed text-amber-800"></p>
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-3">
+                        <h5 class="text-xs font-extrabold text-amber-950">¿Qué pasa con la pérdida a efectos de Hacienda?</h5>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div><p class="text-amber-800">Pérdida total generada</p><p id="scenario-op-loss-total" class="mt-1 font-black text-slate-900">—</p></div>
+                            <div><p class="text-amber-800">Pérdida bloqueada temporalmente</p><p id="scenario-op-loss-deferred" class="mt-1 font-black text-slate-900">—</p></div>
+                            <div><p class="text-amber-800">Pérdida no diferida</p><p id="scenario-op-loss-available" class="mt-1 font-black text-slate-900">—</p></div>
+                        </div>
+                        <div class="rounded-lg bg-white/70 p-3 space-y-1">
+                            <p class="text-xs font-bold text-slate-800">¿Cuándo podrías recuperar fiscalmente la pérdida bloqueada?</p>
+                            <p id="scenario-op-loss-release-date" class="text-xs leading-relaxed text-slate-700">—</p>
+                            <p class="text-[10px] leading-relaxed text-slate-500">La pérdida no desaparece: queda pendiente y se integra cuando se transmitan los títulos homogéneos que mantienen el bloqueo. La fecha depende de esa venta futura; no se puede deducir solo de la fecha de recompra.</p>
+                        </div>
+                        <p id="scenario-op-loss-explanation" class="text-[10px] leading-relaxed text-amber-900">Importes orientativos. La pérdida no diferida todavía debe compensarse conforme a las reglas generales del IRPF y con el resto de rentas del ahorro.</p>
+                    </div></div>
                     <div class="rounded-xl border border-cyan-200 bg-cyan-50 p-3 space-y-1"><h4 class="text-sm font-extrabold text-cyan-950">Cartera real frente a escenario</h4><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
                         <div><p class="font-semibold" style="color:#164e63!important">Valor actual de posiciones</p><p id="scenario-op-portfolio-current" class="font-black" style="color:#0f172a!important">—</p></div>
                         <div><p class="font-semibold" style="color:#164e63!important">Escenario antes de impuestos*</p><p id="scenario-op-portfolio-next" class="font-black" style="color:#0f172a!important">—</p></div>
@@ -7077,9 +7091,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const shares=lots.reduce((a,x)=>a+x.qty,0),capital=lots.reduce((a,x)=>a+x.qty*x.unitCost,0),pmp=shares>1e-8?capital/shares:0,marketValue=shares*(Number(asset.currentPrice)||0);
             const portfolioCurrent=assetsData.reduce((sum,a)=>sum+(Number(a.marketValue)||0),0),portfolioNext=portfolioCurrent-(Number(asset.marketValue)||0)+marketValue+cash;
             const year=ops[ops.length-1].date.slice(0,4),actualYearResult=assetsData.reduce((sum,a)=>sum+(Number(a.realizedProfitByYear?.[year])||0),0);
-            let deferred=0,restrictedQty=0;const warnings=[];
+            let deferred=0,restrictedQty=0;const warnings=[];const totalLoss=sales.reduce((sum,sale)=>sum+Math.max(0,-sale.result),0);
             for(const sale of sales){if(sale.result>=0)continue;const windowMonths=Number(document.getElementById('scenario-tax-window')?.value||2),end=scenarioAddMonths(sale.date,windowMonths),futureQty=ops.slice(sale.index+1).filter(o=>o.type==='Compra'&&o.date<=end&&o.date>=sale.date).reduce((a,o)=>a+o.qty,0);const pseudo={...sale,remainingLots:sale.remainingLots};const est=scenarioEstimateDeferredLoss(asset,pseudo,futureQty,sale.qty,sale.date,windowMonths);deferred+=est.deferred;restrictedQty+=est.restrictedQty;warnings.push(...est.warnings);}
             const baseTax=calculateSpanishTax(Math.max(0,actualYearResult)),scenarioTax=calculateSpanishTax(Math.max(0,actualYearResult+realized+deferred)),taxDelta=scenarioTax-baseTax,afterTax=portfolioNext-taxDelta;
+            renderScenarioTaxLossBreakdown(totalLoss,deferred,restrictedQty,ops[ops.length-1].date,Number(document.getElementById('scenario-tax-window')?.value||2));
             const fmt=v=>(v>0?'+':'')+scenarioMoney(v);
             document.getElementById('scenario-op-realized').textContent=fmt(realized);document.getElementById('scenario-op-realized').className='mt-1 text-lg font-black '+(realized>0?'text-emerald-700':realized<0?'text-rose-700':'text-slate-900');
             document.getElementById('scenario-op-shares').textContent=shares.toLocaleString('es-ES',{maximumFractionDigits:6});document.getElementById('scenario-op-pmp').textContent=scenarioMoney(pmp);document.getElementById('scenario-op-cash').textContent=fmt(cash);
@@ -7092,6 +7107,21 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('scenario-op-warnings').innerHTML='<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 space-y-1">'+warnings.map(escapeHtml).join('<br>')+'</div>';
             scenarioOperationLastResult={assetName:asset.name||asset.ticker,ticker:asset.ticker||'',date:ops[ops.length-1].date,months:Number(document.getElementById('scenario-tax-window')?.value||2),sellQty:totalSold,sellPrice:totalSold?sellNet/totalSold:0,sellComm:0,buyQty:totalBought,buyPrice:totalBought?buyCost/totalBought:0,buyComm:0,saleResult:realized,saleCost:0,cashFlow:cash,remainingShares:shares,newPmp:pmp,portfolioCurrent,portfolioNext,portfolioAfterTax:afterTax,portfolioDelta:portfolioNext-portfolioCurrent,portfolioAfterTaxDelta:afterTax-portfolioCurrent,taxDelta,deferredLoss:deferred,restrictedQty,year,actualYearResult,operations:ops};
             return true;
+        }
+        function renderScenarioTaxLossBreakdown(totalLoss,deferred,restrictedQty,date,months){
+            const total=Math.max(0,Number(totalLoss)||0),blocked=Math.min(total,Math.max(0,Number(deferred)||0)),available=Math.max(0,total-blocked);
+            const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+            set('scenario-op-loss-total',scenarioMoney(total));
+            set('scenario-op-loss-deferred',scenarioMoney(blocked));
+            set('scenario-op-loss-available',scenarioMoney(available));
+            let releaseText='No hay pérdida bloqueada por la regla de recompra en las operaciones introducidas.';
+            if(blocked>0&&restrictedQty>0){
+                releaseText='Fecha no calculable todavía. '+Number(restrictedQty).toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos mantienen afectada parte de la pérdida. Podrás integrarla cuando vendas esos títulos homogéneos; añade esa venta futura al escenario para analizar su efecto. No basta con esperar a que pasen '+months+' meses.';
+            }else if(total>0){
+                releaseText='No se aprecia bloqueo por recompra con los datos introducidos. La pérdida no diferida podría computar en el ejercicio de la venta, sujeta a las reglas generales de compensación del IRPF.';
+            }
+            set('scenario-op-loss-release-date',releaseText);
+            set('scenario-op-loss-explanation',total>0?'La pérdida no diferida es la parte que no aparece bloqueada por esta regla; no significa que Hacienda devuelva ese importe ni que pueda compensarse íntegramente sin límites.':'No se ha generado una pérdida en las ventas introducidas. La regla de diferimiento del artículo 33.5 no se activa por ganancias.');
         }
         function renderScenarioPortfolioComparison(asset,remainingShares,cashFlow,taxDelta){
             const valueOf=a=>{const mv=Number(a?.marketValue);if(Number.isFinite(mv)&&mv>0)return mv;return (Number(a?.shares)||0)*(Number(a?.currentPrice)||0);};
@@ -7123,6 +7153,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const portfolioCurrent=assetsData.reduce((sum,a)=>sum+(Number(a.marketValue)||0),0),portfolioNext=portfolioCurrent+(nextAssetValue-currentAssetValue)+cashFlow;
             const year=date.slice(0,4),actualYearResult=assetsData.reduce((sum,a)=>sum+(Number(a.realizedProfitByYear?.[year])||0),0),baseTax=calculateSpanishTax(Math.max(0,actualYearResult));
             const anti=scenarioEstimateDeferredLoss(asset,sale,buyQty,sellQty,date,months);warnings.push(...anti.warnings);
+            renderScenarioTaxLossBreakdown(Math.max(0,-sale.result),anti.deferred,anti.restrictedQty,date,months);
             const taxableScenario=actualYearResult+sale.result+anti.deferred,scenarioTax=calculateSpanishTax(Math.max(0,taxableScenario)),taxDelta=scenarioTax-baseTax,portfolioAfterTax=portfolioNext-taxDelta,fmtSigned=v=>(v>0?'+':'')+scenarioMoney(v);
             document.getElementById('scenario-op-realized').textContent=fmtSigned(sale.result);
             document.getElementById('scenario-op-realized').className='mt-1 text-lg font-black '+(sale.result>0?'text-emerald-700':sale.result<0?'text-rose-700':'text-slate-900');
