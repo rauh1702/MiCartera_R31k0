@@ -7116,7 +7116,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             set('scenario-op-loss-available',scenarioMoney(available));
             let releaseText='No hay pérdida bloqueada por la regla de recompra en las operaciones introducidas.';
             if(blocked>0&&restrictedQty>0){
-                releaseText='Fecha no calculable todavía. '+Number(restrictedQty).toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos mantienen afectada parte de la pérdida. Podrás integrarla cuando vendas esos títulos homogéneos; añade esa venta futura al escenario para analizar su efecto. No basta con esperar a que pasen '+months+' meses.';
+                releaseText='Fecha no calculable todavía. '+Number(restrictedQty).toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos mantienen afectada parte de la pérdida. Podrás integrarla cuando vendas esos títulos homogéneos. El simulador aún no calcula automáticamente ese desbloqueo en una venta futura; no basta con esperar a que pasen '+months+' meses.';
             }else if(total>0){
                 releaseText='No se aprecia bloqueo por recompra con los datos introducidos. La pérdida no diferida podría computar en el ejercicio de la venta, sujeta a las reglas generales de compensación del IRPF.';
             }
