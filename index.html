@@ -1610,7 +1610,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             <div id="watchlist-empty" class="rounded-2xl border border-slate-600 bg-slate-900/90 p-8 text-center text-slate-300">Todavía no sigues ningún activo. Busca una empresa o ETF en la barra superior y pulsa «Seguir».</div>
 
         <section id="asset-news-view" class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[.18em] text-amber-400">Información de mercado</p><h2 class="text-2xl sm:text-3xl font-black text-white mt-1">Noticias de tus activos</h2><p class="text-sm text-slate-300 mt-1">Noticias de cartera y seguimiento con resumen e impacto orientativo.</p></div><div class="flex gap-2"><button id="asset-news-refresh" onclick="refreshAssetNews(true)" class="rounded-xl bg-amber-600 text-white px-4 py-2.5 text-sm font-bold">↻ Actualizar ahora</button><button onclick="showDashboardView()" class="rounded-xl border border-slate-500 bg-slate-800 px-4 py-2.5 text-sm font-bold text-white">Volver</button></div></div>
+          <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[.18em] text-amber-400">Información de mercado</p><h2 class="text-2xl sm:text-3xl font-black text-white mt-1">Noticias de tus activos</h2><p class="text-sm text-slate-300 mt-1">Noticias de cartera y seguimiento con resumen e impacto orientativo.</p></div><div class="flex gap-2"><button id="asset-news-refresh" onclick="refreshAssetNews(true)" class="rounded-xl bg-amber-600 text-white px-4 py-2.5 text-sm font-bold">↻ Actualizar ahora</button><button onclick="closeAssetNewsView()" class="rounded-xl border border-slate-500 bg-slate-800 px-4 py-2.5 text-sm font-bold text-white">Volver</button></div></div>
           <div class="rounded-xl border border-slate-700 bg-slate-900 p-3 flex flex-wrap justify-between gap-2 text-xs text-slate-300"><span id="asset-news-status">Preparando noticias…</span><span id="asset-news-updated">Última actualización: pendiente</span></div>
           <div class="flex flex-wrap gap-2">
             <select id="asset-news-filter" onchange="updateAssetNewsAssetFilter();renderAssetNews()" class="rounded-xl border border-slate-600 bg-slate-800 text-white px-3 py-2 text-sm"><option value="all">Cartera y seguimiento</option><option value="portfolio">En cartera</option><option value="watchlist">En seguimiento</option></select>
@@ -4563,14 +4563,28 @@ function openWatchAlertHistory(){
  document.getElementById('watch-alert-history-modal').classList.remove('hidden');document.getElementById('watch-alert-history-modal').classList.add('flex');
 }
 function closeWatchAlertHistory(){const modal=document.getElementById('watch-alert-history-modal');modal?.classList.add('hidden');modal?.classList.remove('flex');}
+let assetNewsReturnToWatchDetail=false;
 function openWatchAssetNews(){
  const item=watchlistData[watchDetailIndex];if(!item)return;
+ assetNewsReturnToWatchDetail=true;
  showNewsView();
  const group=document.getElementById('asset-news-filter'),symbol=document.getElementById('asset-news-symbol');
  if(group)group.value='watchlist';
  updateAssetNewsAssetFilter();
  if(symbol){const wanted=String(item.symbol||'').toUpperCase();symbol.value=[...symbol.options].some(o=>o.value===wanted)?wanted:'all';}
  renderAssetNews();window.scrollTo({top:0,behavior:'smooth'});
+}
+function closeAssetNewsView(){
+ document.getElementById('asset-news-view')?.classList.add('hidden');
+ if(assetNewsReturnToWatchDetail&&watchDetailIndex!==null&&watchlistData[watchDetailIndex]){
+  document.getElementById('watchlist-view')?.classList.add('hidden');
+  document.getElementById('watch-detail-view')?.classList.remove('hidden');
+  assetNewsReturnToWatchDetail=false;
+  window.scrollTo({top:0,behavior:'smooth'});
+  return;
+ }
+ assetNewsReturnToWatchDetail=false;
+ showDashboardView();
 }
 function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}watchDetailIndex=null;document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view")?.classList.add("hidden");document.getElementById("watchlist-list")?.classList.remove("hidden");document.getElementById("watchlist-empty")?.classList.remove("hidden");}
         async function openWatchDetail(index){if(!watchlistData[index])return;watchDetailIndex=index;watchDetailRange="year";document.getElementById("watchlist-list")?.classList.add("hidden");document.getElementById("watchlist-empty")?.classList.add("hidden");document.getElementById("watch-detail-view")?.classList.remove("hidden");document.getElementById("asset-news-view")?.classList.add("hidden");document.getElementById("watch-targets-panel")?.removeAttribute("open");document.getElementById("watch-detail-name").textContent=watchlistData[index].name||watchlistData[index].symbol;document.getElementById("watch-detail-symbol").textContent=(watchlistData[index].symbol||"")+" · "+(watchlistData[index].exchange||"")+" · "+(watchlistData[index].currency||"");document.getElementById("watch-detail-status").textContent="Consultando histórico…";document.getElementById('watch-target-buy').value=watchlistData[index].targetBuyPrice??'';document.getElementById('watch-target-sell').value=watchlistData[index].targetSellPrice??'';document.getElementById('watch-target-up-pct').value=watchlistData[index].targetUpPct??'';document.getElementById('watch-target-down-pct').value=watchlistData[index].targetDownPct??'';renderWatchTargetStatus(watchlistData[index]);renderWatchDetailEvents();renderWatchDetailQuickIndicators();setWatchChartRange("year");loadWatchFundamentals();window.scrollTo({top:0,behavior:"smooth"});}
@@ -5096,7 +5110,7 @@ function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watc
 const ASSET_NEWS_WORKER="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev";
 const ASSET_NEWS_KEY="micartera_r31k0_asset_news_cache_v1";
 let assetNewsItems=JSON.parse(localStorage.getItem(ASSET_NEWS_KEY)||"[]");if(!Array.isArray(assetNewsItems))assetNewsItems=[];
-function showNewsView(){ document.getElementById('portfolio-health-view')?.classList.add('hidden');["dashboard-view","scenario-simulator-view","daily-summary-view","strategies-view","performance-view","risk-analysis-view","financial-calendar-view","benchmark-view","investment-journal-view"].forEach(id=>document.getElementById(id)?.classList.add("hidden"));document.getElementById("watchlist-view").classList.remove("hidden");document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view").classList.remove("hidden");document.getElementById("headerToolbar").classList.add("hidden");document.querySelectorAll("#mainMenu .menu-submenu").forEach(el=>el.classList.remove("open"));renderWatchlist();renderAssetNews();refreshAssetNews(false);document.getElementById("asset-news-view").scrollIntoView({behavior:"smooth",block:"start"});}
+function showNewsView(){ assetNewsReturnToWatchDetail=false; document.getElementById('portfolio-health-view')?.classList.add('hidden');["dashboard-view","scenario-simulator-view","daily-summary-view","strategies-view","performance-view","risk-analysis-view","financial-calendar-view","benchmark-view","investment-journal-view"].forEach(id=>document.getElementById(id)?.classList.add("hidden"));document.getElementById("watchlist-view").classList.remove("hidden");document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view").classList.remove("hidden");document.getElementById("headerToolbar").classList.add("hidden");document.querySelectorAll("#mainMenu .menu-submenu").forEach(el=>el.classList.remove("open"));renderWatchlist();renderAssetNews();refreshAssetNews(false);document.getElementById("asset-news-view").scrollIntoView({behavior:"smooth",block:"start"});}
 function assetNewsSymbols(){const rows=[...(assetsData||[]).map(a=>({symbol:a.ticker||a.symbol,name:a.name||a.companyName||a.ticker||a.symbol,group:"portfolio"})),...(watchlistData||[]).map(a=>({symbol:a.symbol,name:a.name||a.companyName||a.symbol,group:"watchlist"}))];const bySymbol=new Map();for(const item of rows){const symbol=String(item.symbol||"").trim().toUpperCase();if(!symbol)continue;const existing=bySymbol.get(symbol);if(existing){if(!existing.name&&item.name)existing.name=item.name;}else bySymbol.set(symbol,{...item,symbol});}return [...bySymbol.values()];}
 const ASSET_NEWS_READ_KEY="r31k0_asset_news_read_v1";
 function getReadAssetNews(){try{return new Set(JSON.parse(localStorage.getItem(ASSET_NEWS_READ_KEY)||"[]"));}catch(e){return new Set();}}
