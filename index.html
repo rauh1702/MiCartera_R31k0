@@ -4564,25 +4564,31 @@ function openWatchAlertHistory(){
 }
 function closeWatchAlertHistory(){const modal=document.getElementById('watch-alert-history-modal');modal?.classList.add('hidden');modal?.classList.remove('flex');}
 let assetNewsReturnToWatchDetail=false;
+let assetNewsReturnWatchSymbol=null;
 function openWatchAssetNews(){
  const item=watchlistData[watchDetailIndex];if(!item)return;
+ assetNewsReturnWatchSymbol=String(item.symbol||'').trim().toUpperCase();
  showNewsView(true);
  const group=document.getElementById('asset-news-filter'),symbol=document.getElementById('asset-news-symbol');
  if(group)group.value='watchlist';
  updateAssetNewsAssetFilter();
- if(symbol){const wanted=String(item.symbol||'').toUpperCase();symbol.value=[...symbol.options].some(o=>o.value===wanted)?wanted:'all';}
+ if(symbol){const wanted=assetNewsReturnWatchSymbol;symbol.value=[...symbol.options].some(o=>o.value===wanted)?wanted:'all';}
  renderAssetNews();window.scrollTo({top:0,behavior:'smooth'});
 }
 function closeAssetNewsView(){
  document.getElementById('asset-news-view')?.classList.add('hidden');
- if(assetNewsReturnToWatchDetail&&watchDetailIndex!==null&&watchlistData[watchDetailIndex]){
-  document.getElementById('watchlist-view')?.classList.add('hidden');
-  document.getElementById('watch-detail-view')?.classList.remove('hidden');
+ if(assetNewsReturnToWatchDetail&&assetNewsReturnWatchSymbol){
+  const wanted=assetNewsReturnWatchSymbol;
   assetNewsReturnToWatchDetail=false;
-  window.scrollTo({top:0,behavior:'smooth'});
+  assetNewsReturnWatchSymbol=null;
+  showWatchlistView();
+  const index=watchlistData.findIndex(item=>String(item.symbol||'').trim().toUpperCase()===wanted);
+  if(index>=0){openWatchDetail(index);}
+  else{window.scrollTo({top:0,behavior:'smooth'});}
   return;
  }
  assetNewsReturnToWatchDetail=false;
+ assetNewsReturnWatchSymbol=null;
  showDashboardView();
 }
 function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}watchDetailIndex=null;document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view")?.classList.add("hidden");document.getElementById("watchlist-list")?.classList.remove("hidden");document.getElementById("watchlist-empty")?.classList.remove("hidden");}
