@@ -1723,6 +1723,12 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <p id="daily-last-update" class="text-xs text-slate-500 mt-2">Cotizaciones disponibles en la aplicación</p>
                 </div>
             </div>
+            <div id="daily-insights" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Mercado de la cartera</p><p id="daily-breadth" class="mt-2 text-lg font-black text-slate-800">—</p><p id="daily-breadth-detail" class="mt-1 text-xs text-slate-500">Activos en positivo y negativo</p></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Mejor activo</p><p id="daily-best" class="mt-2 text-lg font-black text-emerald-600">—</p><p id="daily-best-detail" class="mt-1 text-xs text-slate-500">Mayor subida porcentual</p></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Peor activo</p><p id="daily-worst" class="mt-2 text-lg font-black text-rose-600">—</p><p id="daily-worst-detail" class="mt-1 text-xs text-slate-500">Mayor caída porcentual</p></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-2 space-y-2 text-sm font-bold text-slate-700"><p>S&P 500: —</p><p>Nasdaq 100: —</p></div><p class="mt-1 text-[10px] text-slate-500">Referencias mediante ETF de la cartera, si están disponibles.</p></div>
+            </div>
             <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-xs text-slate-500 mt-1">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><span id="daily-assets-count" class="text-xs font-bold text-slate-500"></span></div>
                 <div class="overflow-x-auto">
@@ -7999,6 +8005,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function renderDailySummary() {
             const fmt = value => Number(value || 0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
+            const fmtPct = value => (value > 0 ? '+' : '') + Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %';
             const mode = dailySummaryMode;
             const positions = assetsData.map(a => {
                 const qty = Number(a.shares) || 0;
@@ -8026,7 +8033,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('daily-total-eur').textContent = measured.length ? signed(totalGain) : '—';
             document.getElementById('daily-total-eur').className = `text-2xl font-black mt-1 ${totalTone}`;
             document.getElementById('daily-total-pct').textContent = measured.length
-                ? (totalPct === null ? 'Porcentaje no calculable' : `${totalPct > 0 ? '+' : ''}${totalPct.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} %`)
+                ? (totalPct === null ? 'Porcentaje no calculable' : fmtPct(totalPct))
                 : (mode==='daily' ? 'Sin cierres anteriores disponibles' : 'Sin PMP disponible');
             document.getElementById('daily-total-pct').className = `text-sm font-bold mt-1 ${totalPct === null ? 'daily-kpi-neutral' : totalPct > 0 ? 'daily-kpi-positive' : totalPct < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral'}`;
             document.getElementById('daily-assets-count').textContent = mode==='daily'
@@ -8041,6 +8048,28 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 ? 'Variación frente al cierre anterior guardado y convertido a euros. Los activos sin referencia aparecen como «Sin dato» y no se incluyen en el total.'
                 : 'Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.';
             const selector=document.getElementById('daily-summary-mode'); if(selector) selector.value=mode;
+            const insights=document.getElementById('daily-insights');
+            if(insights) insights.classList.toggle('hidden',mode!=='daily');
+            if(mode==='daily') {
+                const winners=measured.filter(x=>x.dailyPct>0).length;
+                const losers=measured.filter(x=>x.dailyPct<0).length;
+                const unchanged=measured.length-winners-losers;
+                const breadth=document.getElementById('daily-breadth');
+                if(breadth) breadth.textContent=`${winners} positivas · ${losers} negativas`;
+                const breadthDetail=document.getElementById('daily-breadth-detail');
+                if(breadthDetail) breadthDetail.textContent=`${unchanged} sin cambios · ${measured.length} con dato`;
+                const ranked=[...measured].sort((a,b)=>b.dailyPct-a.dailyPct);
+                const best=ranked[0], worst=ranked[ranked.length-1];
+                document.getElementById('daily-best').textContent=best?String(best.asset.name||best.asset.ticker||'—'):'—';
+                document.getElementById('daily-best-detail').textContent=best?fmtPct(best.dailyPct)+' · '+signed(best.dailyGain):'Sin datos diarios';
+                document.getElementById('daily-worst').textContent=worst?String(worst.asset.name||worst.asset.ticker||'—'):'—';
+                document.getElementById('daily-worst-detail').textContent=worst?fmtPct(worst.dailyPct)+' · '+signed(worst.dailyGain):'Sin datos diarios';
+                const findReference=(patterns)=>measured.find(x=>patterns.some(re=>re.test(String(x.asset.ticker||'')+' '+String(x.asset.yahooTicker||'')+' '+String(x.asset.name||''))));
+                const sp=findReference([/\\bVUAA\\b/i,/S.?P.?500/i]);
+                const ndx=findReference([/\\bXNAS\\b/i,/NASDAQ.?100/i]);
+                const benchmarkLine=(label,item)=>item?`<p class="flex justify-between gap-2"><span>${label}</span><span class="${item.dailyPct>0?'text-emerald-600':item.dailyPct<0?'text-rose-600':'text-slate-600'}">${fmtPct(item.dailyPct)}</span></p>`:`<p class="flex justify-between gap-2"><span>${label}</span><span class="text-slate-400">Sin dato</span></p>`;
+                document.getElementById('daily-benchmarks').innerHTML=benchmarkLine('S&P 500',sp)+benchmarkLine('Nasdaq 100',ndx);
+            }
             const rows = document.getElementById('daily-summary-rows');
             const empty = document.getElementById('daily-summary-empty');
             if (!positions.length) { rows.innerHTML=''; empty.classList.remove('hidden'); return; }
