@@ -8070,19 +8070,26 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('daily-total-pct').className = `text-sm font-bold mt-1 ${totalPct === null ? 'daily-kpi-neutral' : totalPct > 0 ? 'daily-kpi-positive' : totalPct < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral'}`;
             const historyComparison = document.getElementById('daily-history-comparison');
             if (historyComparison) {
-                const today = typeof localDateISO === 'function' ? localDateISO() : new Date().toISOString().slice(0,10);
-                const previousSnapshot = readPerformanceHistory().filter(point=>point.date<today).slice(-1)[0];
-                if (mode==='daily' && previousSnapshot && Number.isFinite(Number(previousSnapshot.totalProfit))) {
-                    const currentMetrics = getPortfolioPerformanceMetrics();
-                    const accumulatedDelta = Number(currentMetrics.totalProfit||0)-Number(previousSnapshot.totalProfit||0);
-                    const previousLabel = new Date(previousSnapshot.date+'T12:00:00').toLocaleDateString('es-ES');
-                    historyComparison.textContent = 'Resultado acumulado desde el último registro (' + previousLabel + '): ' + (accumulatedDelta>0?'+':'') + fmt(accumulatedDelta);
-                    historyComparison.className = 'text-[10px] sm:text-xs font-semibold mt-1 ' + (accumulatedDelta>0?'text-emerald-700':accumulatedDelta<0?'text-rose-700':'text-slate-600');
-                    historyComparison.title = 'Compara el resultado acumulado de la cartera con el último histórico guardado; no representa exclusivamente la variación de la sesión.';
+                if (mode !== 'daily') {
+                    historyComparison.textContent = '';
+                    historyComparison.style.display = 'none';
                 } else {
-                    historyComparison.textContent = mode==='daily' ? 'Comparación histórica: pendiente de otro registro diario.' : '';
-                    historyComparison.className = mode==='daily' ? 'text-[10px] sm:text-xs font-semibold mt-1 text-slate-500' : 'hidden';
-                    historyComparison.title = 'Se mostrará cuando exista un registro histórico de un día anterior.';
+                    const today = typeof localDateISO === 'function' ? localDateISO() : new Date().toISOString().slice(0,10);
+                    const history = readPerformanceHistory();
+                    const previousSnapshot = history.filter(point=>point.date<today && Number.isFinite(Number(point.totalProfit))).slice(-1)[0];
+                    historyComparison.style.display = 'block';
+                    historyComparison.className = 'text-[10px] sm:text-xs font-semibold mt-1 ' + (previousSnapshot ? 'text-slate-600' : 'text-slate-500');
+                    if (previousSnapshot) {
+                        const currentMetrics = getPortfolioPerformanceMetrics();
+                        const accumulatedDelta = Number(currentMetrics.totalProfit||0)-Number(previousSnapshot.totalProfit||0);
+                        const previousLabel = new Date(previousSnapshot.date+'T12:00:00').toLocaleDateString('es-ES');
+                        historyComparison.textContent = 'Desde el último registro (' + previousLabel + '): ' + (accumulatedDelta>0?'+':'') + fmt(accumulatedDelta);
+                        historyComparison.className = 'text-[10px] sm:text-xs font-semibold mt-1 ' + (accumulatedDelta>0?'text-emerald-700':accumulatedDelta<0?'text-rose-700':'text-slate-600');
+                        historyComparison.title = 'Diferencia del beneficio acumulado frente al último punto histórico guardado. No equivale necesariamente a la variación de una sola sesión.';
+                    } else {
+                        historyComparison.textContent = 'Comparación histórica disponible tras guardar un punto en otro día.';
+                        historyComparison.title = 'Todavía no hay un punto histórico de un día anterior. Guarda un punto diario y la comparación aparecerá en la siguiente fecha.';
+                    }
                 }
             }
             document.getElementById('daily-assets-count').textContent = mode==='daily'
