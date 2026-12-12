@@ -4540,9 +4540,36 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         }
 
         function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}watchDetailIndex=null;document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("watchlist-list")?.classList.remove("hidden");document.getElementById("watchlist-empty")?.classList.remove("hidden");}
-        async function openWatchDetail(index){if(!watchlistData[index])return;watchDetailIndex=index;watchDetailRange="year";document.getElementById("watchlist-list")?.classList.add("hidden");document.getElementById("watchlist-empty")?.classList.add("hidden");document.getElementById("watch-detail-view")?.classList.remove("hidden");document.getElementById("watch-detail-name").textContent=watchlistData[index].name||watchlistData[index].symbol;document.getElementById("watch-detail-symbol").textContent=(watchlistData[index].symbol||"")+" · "+(watchlistData[index].exchange||"")+" · "+(watchlistData[index].currency||"");document.getElementById("watch-detail-status").textContent="Consultando histórico…";document.getElementById('watch-target-buy').value=watchlistData[index].targetBuyPrice??'';document.getElementById('watch-target-sell').value=watchlistData[index].targetSellPrice??'';document.getElementById('watch-target-up-pct').value=watchlistData[index].targetUpPct??'';document.getElementById('watch-target-down-pct').value=watchlistData[index].targetDownPct??'';renderWatchTargetStatus(watchlistData[index]);renderWatchDetailEvents();await setWatchChartRange("year");loadWatchFundamentals();window.scrollTo({top:0,behavior:"smooth"});}
+        async function openWatchDetail(index){if(!watchlistData[index])return;watchDetailIndex=index;watchDetailRange="year";document.getElementById("watchlist-list")?.classList.add("hidden");document.getElementById("watchlist-empty")?.classList.add("hidden");document.getElementById("watch-detail-view")?.classList.remove("hidden");document.getElementById("watch-detail-name").textContent=watchlistData[index].name||watchlistData[index].symbol;document.getElementById("watch-detail-symbol").textContent=(watchlistData[index].symbol||"")+" · "+(watchlistData[index].exchange||"")+" · "+(watchlistData[index].currency||"");document.getElementById("watch-detail-status").textContent="Consultando histórico…";document.getElementById('watch-target-buy').value=watchlistData[index].targetBuyPrice??'';document.getElementById('watch-target-sell').value=watchlistData[index].targetSellPrice??'';document.getElementById('watch-target-up-pct').value=watchlistData[index].targetUpPct??'';document.getElementById('watch-target-down-pct').value=watchlistData[index].targetDownPct??'';renderWatchTargetStatus(watchlistData[index]);renderWatchDetailEvents();setWatchChartRange("year");loadWatchFundamentals();window.scrollTo({top:0,behavior:"smooth"});}
         function setWatchChartRange(range){watchDetailRange=range;document.querySelectorAll(".watch-range-btn").forEach(b=>b.classList.toggle("active",b.dataset.range===range));return loadWatchDetail();}
-        async function fetchWatchHistory(symbol,range){const params={day:"range=1d&interval=5m",week:"range=5d&interval=15m",month:"range=1mo&interval=1d",year:"range=1y&interval=1d"};const target="https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+(params[range]||params.year)+"&_="+Date.now();const errors=[];for(const makeProxyUrl of YAHOO_PROXIES){try{const json=await fetchJsonWithTimeout(makeProxyUrl(target),12000);const result=json.chart?.result?.[0];if(!result)throw new Error(json.chart?.error?.description||"Sin histórico disponible");const quote=result.indicators?.quote?.[0]||{};const timestamps=result.timestamp||[];const closes=quote.close||[];const rows=[];for(let i=0;i<timestamps.length;i++){const close=Number(closes[i]);if(Number.isFinite(close)&&close>0)rows.push({time:timestamps[i],close,volume:Number(quote.volume?.[i])||0});}if(!rows.length)throw new Error("Yahoo no devolvió precios históricos");return {rows,currency:result.meta?.currency||"EUR",meta:result.meta||{}};}catch(e){errors.push(e.message||"Error de conexión");}}throw new Error("No se pudo cargar el histórico: "+errors.join(" · "));}
+        async function fetchWatchHistory(symbol,range){
+ const now=Math.floor(Date.now()/1000),days={day:2,week:8,month:32,year:370},period1=now-(days[range]||370)*86400;
+ const workerBase="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev",errors=[];
+ if(range==="month"||range==="year"){
+  try{
+   const url=workerBase+"/chart?symbol="+encodeURIComponent(symbol)+"&period1="+period1+"&period2="+now+"&_="+Date.now();
+   const json=await fetchJsonWithTimeout(url,20000),result=json.chart?.result?.[0];
+   if(!result)throw new Error(json.chart?.error?.description||json.error||"El Worker no devolvió histórico.");
+   const quote=result.indicators?.quote?.[0]||{},timestamps=result.timestamp||[],closes=quote.close||[],rows=[];
+   for(let i=0;i<timestamps.length;i++){const close=Number(closes[i]);if(Number.isFinite(close)&&close>0)rows.push({time:timestamps[i],close,volume:Number(quote.volume?.[i])||0});}
+   if(!rows.length)throw new Error("El Worker no devolvió precios históricos.");
+   return {rows,currency:result.meta?.currency||"EUR",meta:result.meta||{}};
+  }catch(error){errors.push("Worker: "+(error.message||"error"));}
+ }
+ const params={day:"range=1d&interval=5m",week:"range=5d&interval=15m",month:"range=1mo&interval=1d",year:"range=1y&interval=1d"};
+ const target="https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+(params[range]||params.year)+"&_="+Date.now();
+ for(const makeProxyUrl of YAHOO_PROXIES){
+  try{
+   const json=await fetchJsonWithTimeout(makeProxyUrl(target),10000),result=json.chart?.result?.[0];
+   if(!result)throw new Error(json.chart?.error?.description||"Sin histórico disponible");
+   const quote=result.indicators?.quote?.[0]||{},timestamps=result.timestamp||[],closes=quote.close||[],rows=[];
+   for(let i=0;i<timestamps.length;i++){const close=Number(closes[i]);if(Number.isFinite(close)&&close>0)rows.push({time:timestamps[i],close,volume:Number(quote.volume?.[i])||0});}
+   if(!rows.length)throw new Error("Yahoo no devolvió precios históricos");
+   return {rows,currency:result.meta?.currency||"EUR",meta:result.meta||{}};
+  }catch(error){errors.push(error.message||"Error de conexión");}
+ }
+ throw new Error("No se pudo cargar el histórico: "+errors.join(" · "));
+}
         let watchFundamentalsRequestId=0;
         function yahooRawValue(obj){if(obj==null)return null;if(typeof obj==="number")return obj;if(typeof obj.raw==="number")return obj.raw;if(typeof obj.value==="number")return obj.value;return null;}
         function formatFundamentalNumber(value,decimals=2){return value==null||!Number.isFinite(Number(value))?"No disponible":Number(value).toLocaleString("es-ES",{minimumFractionDigits:decimals,maximumFractionDigits:decimals});}
@@ -4971,43 +4998,66 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         }
 
         async function loadWatchFundamentals(){
-            const item=watchlistData[watchDetailIndex];if(!item)return;
-            const requestId=++watchFundamentalsRequestId,symbol=item.symbol;
-            const status=document.getElementById("watch-fundamentals-status"),button=document.getElementById("watch-fundamentals-refresh");
-            if(status)status.textContent="Descargando fundamentales de "+symbol+"…";if(button)button.disabled=true;
-            const workerBase="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev";
-            try{
-                const url=workerBase+"/fundamentals?symbol="+encodeURIComponent(symbol)+"&_="+Date.now();
-                const json=await fetchJsonWithTimeout(url,20000);
-                const result=json.quoteSummary?.result?.[0];
-                if(!result)throw new Error(json.quoteSummary?.error?.description||json.error||"El servicio no ha devuelto fundamentales para "+symbol);
-                // quoteSummary dejó de ofrecer estados completos; se consultan por fundamentals-timeseries.
-                let financialHistoryError="";
-                try{
-                    const historyUrl=workerBase+"/financial-history?symbol="+encodeURIComponent(symbol)+"&_="+Date.now();
-                    const historyJson=await fetchJsonWithTimeout(historyUrl,30000);
-                    const statements=historyJson.financialHistory?.statements;
-                    if(statements&&typeof statements==="object")Object.assign(result,statements);
-                    else financialHistoryError=historyJson.error||"Yahoo no devolvió series financieras.";
-                }catch(historyError){financialHistoryError=historyError.message||"No se pudo consultar el histórico financiero.";}
-                const rates=await getExchangeRates();
-                if(requestId!==watchFundamentalsRequestId||watchlistData[watchDetailIndex]?.symbol!==symbol)return;
-                const currency=result.price?.currency||result.summaryDetail?.currency||item.currency||"EUR";
-                recordAnalystTargetSnapshot(item,result,currency);
-                renderWatchFundamentals(result,currency,rates);
-                renderWatchFinancialHistory(result,currency,rates);
-                renderWatchFinancialTrendAnalysis(result,currency,rates);
-                const financialStatus=document.getElementById("watch-financial-history-status");
-                if(financialHistoryError&&financialStatus)financialStatus.textContent+=" · Error en fuente de series: "+financialHistoryError;
-                const profile=result.price?.shortName||result.price?.longName||item.name||symbol;
-                if(status)status.textContent="Datos fundamentales recibidos para "+profile+" · Yahoo Finance mediante servicio seguro · consulta: "+new Date().toLocaleString("es-ES")+".";
-            }catch(error){
-                if(status)status.textContent="No se han podido obtener fundamentales: "+(error.message||"servicio no disponible")+". Comprueba que el Worker de Cloudflare esté activo e inténtalo de nuevo.";
-                const host=document.getElementById("watch-fundamentals-content");if(host)host.innerHTML='<div class="lg:col-span-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-amber-100">No se muestran cifras estimadas ni datos inventados. Prueba a actualizar más tarde o consulta los informes oficiales de la empresa.</div>';
-            }finally{if(requestId===watchFundamentalsRequestId&&button)button.disabled=false;}
-        }
-        async function loadWatchDetail(){const item=watchlistData[watchDetailIndex];if(!item)return;const requestId=++watchDetailRequestId;const requestedRange=watchDetailRange;const btn=document.getElementById("watch-detail-refresh");if(btn)btn.disabled=true;const status=document.getElementById("watch-detail-status");if(status)status.textContent="Descargando histórico de "+requestedRange+"…";try{const results=await Promise.all([fetchWatchHistory(item.symbol,requestedRange),getExchangeRates()]);if(requestId!==watchDetailRequestId||watchlistData[watchDetailIndex]!==item)return;const history=results[0],rates=results[1];const values=history.rows.map(r=>({time:r.time,price:convertToEUR(r.close,history.currency,rates),volume:r.volume}));const prices=values.map(x=>x.price);const first=prices[0],last=prices[prices.length-1],high=Math.max(...prices),low=Math.min(...prices);const avgVol=values.reduce((a,b)=>a+b.volume,0)/Math.max(1,values.length);const fmt=n=>Number(n).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:4})+" €";document.getElementById("watch-detail-name").textContent=item.name||item.symbol;document.getElementById("watch-detail-symbol").textContent=item.symbol+" · "+(history.meta.exchangeName||item.exchange||"")+" · "+history.currency;document.getElementById("watch-detail-price").textContent=fmt(last);const pct=first?((last-first)/first)*100:0;const changeEl=document.getElementById("watch-detail-change");changeEl.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% en el periodo";changeEl.className="mt-1 text-sm font-bold "+(pct>=0?"text-emerald-400":"text-rose-400");document.getElementById("watch-detail-time").textContent="Último dato: "+new Date(values[values.length-1].time*1000).toLocaleString("es-ES");document.getElementById("watch-metric-high").textContent=fmt(high);document.getElementById("watch-metric-low").textContent=fmt(low);const ret=document.getElementById("watch-metric-return");ret.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"%";ret.className="mt-1 text-xl font-black "+(pct>=0?"text-emerald-400":"text-rose-400");document.getElementById("watch-metric-volume").textContent=avgVol.toLocaleString("es-ES",{maximumFractionDigits:0});if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}if(typeof Chart==="undefined")throw new Error("No se ha podido cargar Chart.js");const ctx=document.getElementById("watch-detail-chart");watchDetailChart=new Chart(ctx,{type:"line",data:{labels:values.map(x=>new Date(x.time*1000).toLocaleDateString("es-ES",{day:"2-digit",month:"short",hour:(requestedRange==="day"||requestedRange==="week")?"2-digit":undefined,minute:(requestedRange==="day"||requestedRange==="week")?"2-digit":undefined})),datasets:[{label:"Precio (€)",data:prices,borderColor:"#22d3ee",backgroundColor:"rgba(34,211,238,.12)",fill:true,tension:.22,pointRadius:0,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{labels:{color:"#cbd5e1"}},tooltip:{callbacks:{label:c=>" "+fmt(c.parsed.y)}}},scales:{x:{ticks:{color:"#94a3b8",maxTicksLimit:8},grid:{color:"rgba(148,163,184,.12)"}},y:{ticks:{color:"#94a3b8",callback:v=>Number(v).toLocaleString("es-ES")+" €"},grid:{color:"rgba(148,163,184,.12)"}}}}});if(status){const firstDate=new Date(values[0].time*1000).toLocaleDateString("es-ES");const lastDate=new Date(values[values.length-1].time*1000).toLocaleDateString("es-ES");const periodNames={day:"Día",week:"Semana",month:"Mes",year:"Año"};status.textContent="Vista "+(periodNames[requestedRange]||requestedRange)+" · "+values.length+" registros · "+firstDate+" – "+lastDate+". Datos solicitados de nuevo a Yahoo Finance."; }}catch(e){if(status)status.textContent=e.message||"No se pudo cargar el análisis.";console.warn("Error en ficha de seguimiento:",e);}finally{if(btn)btn.disabled=false;}}
-        function removeFromWatchlist(i){if(watchDetailIndex===i)closeWatchDetail();watchlistData.splice(i,1);persistWatchlist();renderWatchlist();}
+ const item=watchlistData[watchDetailIndex];if(!item)return;
+ const requestId=++watchFundamentalsRequestId,symbol=item.symbol,status=document.getElementById("watch-fundamentals-status"),button=document.getElementById("watch-fundamentals-refresh");
+ if(status)status.textContent="Descargando fundamentales de "+symbol+"…";if(button)button.disabled=true;
+ const base="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev";
+ try{
+  const [quoteResult,historyResult,ratesResult]=await Promise.allSettled([
+   fetchJsonWithTimeout(base+"/fundamentals?symbol="+encodeURIComponent(symbol)+"&_="+Date.now(),20000),
+   fetchJsonWithTimeout(base+"/financial-history?symbol="+encodeURIComponent(symbol)+"&_="+Date.now(),30000),
+   getExchangeRates()
+  ]);
+  if(requestId!==watchFundamentalsRequestId||watchlistData[watchDetailIndex]?.symbol!==symbol)return;
+  if(quoteResult.status!=="fulfilled")throw quoteResult.reason||new Error("No se pudieron obtener los fundamentales.");
+  const json=quoteResult.value,result=json.quoteSummary?.result?.[0];
+  if(!result)throw new Error(json.quoteSummary?.error?.description||json.error||"El servicio no ha devuelto fundamentales para "+symbol);
+  let historyError="";
+  if(historyResult.status==="fulfilled"){
+   const statements=historyResult.value.financialHistory?.statements;
+   if(statements&&typeof statements==="object")Object.assign(result,statements);else historyError=historyResult.value.error||"Yahoo no devolvió series financieras.";
+  }else historyError=historyResult.reason?.message||"No se pudo consultar el histórico financiero.";
+  const rates=ratesResult.status==="fulfilled"?ratesResult.value:{},currency=result.price?.currency||result.summaryDetail?.currency||item.currency||"EUR";
+  recordAnalystTargetSnapshot(item,result,currency);
+  renderWatchFundamentals(result,currency,rates);renderWatchFinancialHistory(result,currency,rates);renderWatchFinancialTrendAnalysis(result,currency,rates);
+  const financialStatus=document.getElementById("watch-financial-history-status");
+  if(historyError&&financialStatus)financialStatus.textContent+=" · Error en fuente de series: "+historyError;
+  const profile=result.price?.shortName||result.price?.longName||item.name||symbol;
+  if(status)status.textContent="Datos fundamentales recibidos para "+profile+" · Yahoo Finance mediante servicio seguro · consulta: "+new Date().toLocaleString("es-ES")+".";
+ }catch(error){
+  if(status)status.textContent="No se han podido obtener fundamentales: "+(error.message||"servicio no disponible")+". Comprueba que el Worker de Cloudflare esté activo e inténtalo de nuevo.";
+  const host=document.getElementById("watch-fundamentals-content");if(host)host.innerHTML='<div class="lg:col-span-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-amber-100">No se muestran cifras estimadas ni datos inventados. Prueba a actualizar más tarde o consulta los informes oficiales de la empresa.</div>';
+ }finally{if(requestId===watchFundamentalsRequestId&&button)button.disabled=false;}
+}
+                async function loadWatchDetail(){
+ const item=watchlistData[watchDetailIndex];if(!item)return;
+ const requestId=++watchDetailRequestId,range=watchDetailRange,button=document.getElementById("watch-detail-refresh"),status=document.getElementById("watch-detail-status");
+ if(button)button.disabled=true;if(status)status.textContent="Descargando histórico de "+range+"…";
+ try{
+  const [history,rates]=await Promise.all([fetchWatchHistory(item.symbol,range),getExchangeRates()]);
+  if(requestId!==watchDetailRequestId||watchlistData[watchDetailIndex]!==item)return;
+  const values=history.rows.map(row=>({time:row.time,price:convertToEUR(row.close,history.currency,rates),volume:row.volume}));
+  if(!values.length)throw new Error("No hay registros de precios para el periodo seleccionado.");
+  const prices=values.map(value=>value.price),first=prices[0],last=prices[prices.length-1],high=Math.max(...prices),low=Math.min(...prices),volumes=values.map(value=>value.volume).filter(value=>Number.isFinite(value)&&value>0),avgVol=volumes.length?volumes.reduce((sum,value)=>sum+value,0)/volumes.length:0;
+  const fmt=value=>Number(value).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:4})+" €";
+  document.getElementById("watch-detail-name").textContent=item.name||item.symbol;
+  document.getElementById("watch-detail-symbol").textContent=item.symbol+" · "+(history.meta.exchangeName||item.exchange||"")+" · "+history.currency;
+  document.getElementById("watch-detail-price").textContent=fmt(last);
+  const pct=first?((last-first)/first)*100:0,change=document.getElementById("watch-detail-change");
+  change.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% en el periodo";change.className="mt-1 text-sm font-bold "+(pct>=0?"text-emerald-400":"text-rose-400");
+  document.getElementById("watch-detail-time").textContent="Último dato: "+new Date(values[values.length-1].time*1000).toLocaleString("es-ES");
+  document.getElementById("watch-metric-high").textContent=fmt(high);document.getElementById("watch-metric-low").textContent=fmt(low);
+  const ret=document.getElementById("watch-metric-return");ret.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"%";ret.className="mt-1 text-xl font-black "+(pct>=0?"text-emerald-400":"text-rose-400");
+  document.getElementById("watch-metric-volume").textContent=avgVol?avgVol.toLocaleString("es-ES",{maximumFractionDigits:0}):"No disponible";
+  if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}
+  if(typeof Chart==="undefined")throw new Error("No se ha podido cargar Chart.js");
+  const ctx=document.getElementById("watch-detail-chart");if(!ctx)throw new Error("No se encuentra el espacio del gráfico.");
+  watchDetailChart=new Chart(ctx,{type:"line",data:{labels:values.map(value=>new Date(value.time*1000).toLocaleDateString("es-ES",{day:"2-digit",month:"short",hour:(range==="day"||range==="week")?"2-digit":undefined,minute:(range==="day"||range==="week")?"2-digit":undefined})),datasets:[{label:"Precio (€)",data:prices,borderColor:"#22d3ee",backgroundColor:"rgba(34,211,238,.12)",fill:true,tension:.22,pointRadius:0,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{labels:{color:"#cbd5e1"}},tooltip:{callbacks:{label:context=>" "+fmt(context.parsed.y)}}},scales:{x:{ticks:{color:"#94a3b8",maxTicksLimit:8},grid:{color:"rgba(148,163,184,.12)"}},y:{ticks:{color:"#94a3b8",callback:value=>Number(value).toLocaleString("es-ES")+" €"},grid:{color:"rgba(148,163,184,.12)"}}}}});
+  if(status){const startDate=new Date(values[0].time*1000).toLocaleDateString("es-ES"),endDate=new Date(values[values.length-1].time*1000).toLocaleDateString("es-ES"),names={day:"Día",week:"Semana",month:"Mes",year:"Año"};status.textContent="Vista "+(names[range]||range)+" · "+values.length+" registros · "+startDate+" – "+endDate+". Histórico consultado mediante el servicio seguro de Yahoo cuando está disponible.";}
+ }catch(error){if(status)status.textContent=error.message||"No se pudo cargar el análisis.";console.warn("Error en ficha de seguimiento:",error);}
+ finally{if(button)button.disabled=false;}
+}
+                function removeFromWatchlist(i){if(watchDetailIndex===i)closeWatchDetail();watchlistData.splice(i,1);persistWatchlist();renderWatchlist();}
 
                     document.getElementById('investment-journal-view')?.classList.add('hidden');
 const ASSET_NEWS_WORKER="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev";
