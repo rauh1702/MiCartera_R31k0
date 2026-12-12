@@ -2816,6 +2816,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const lots=[],claims=[],released=[],warnings=[];
             const eps=1e-8;
             const validDate=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d||'')))return false;const x=new Date(d+'T00:00:00Z');return Number.isFinite(x.getTime())&&x.toISOString().slice(0,10)===d;};
+            const tagLot=(lot,tag,lossPerShare,sourceDate)=>{if(tag<=eps)return;const original=lot.qty,untagged=original-tag;if(untagged>eps){lot.qty=tag;lots.push({...lot,qty:untagged,deferredPerShare:0,deferredFrom:''});}lot.deferredPerShare+=lossPerShare;lot.deferredFrom=lot.deferredFrom||sourceDate;};
             const consume=(qty,date)=>{
                 let left=qty,cost=0,releasedLoss=0;
                 while(left>eps&&lots.length){
@@ -2831,7 +2832,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 if(!validDate(date)||!Number.isFinite(qty)||qty<=0||!Number.isFinite(price)||price<0||!Number.isFinite(comm)||comm<0){warnings.push('No se pudo reconstruir el seguimiento fiscal: hay operaciones con datos no válidos.');continue;}
                 if(tx.type==='Compra'){
                     const lot={qty,unitCost:price+comm/qty,date,deferredPerShare:0,deferredFrom:''};lots.push(lot);
-                    claims.filter(c=>c.remaining>eps&&date>=c.saleDate&&date<=c.windowEnd).forEach(c=>{const tagged=Math.min(lot.qty,c.remaining);if(tagged>eps){lot.deferredPerShare+=c.lossPerShare;lot.deferredFrom=lot.deferredFrom||c.saleDate;c.remaining-=tagged;}});
+                    claims.filter(c=>c.remaining>eps&&date>=c.saleDate&&date<=c.windowEnd).forEach(c=>{const tagged=Math.min(lot.qty,c.remaining);if(tagged>eps){tagLot(lot,tagged,c.lossPerShare,c.saleDate);c.remaining-=tagged;}});
                 }else if(tx.type==='Venta'){
                     const used=consume(qty,date);
                     if(used.uncovered>eps){warnings.push('Hay ventas que no quedan cubiertas por compras anteriores; el seguimiento fiscal puede ser incompleto.');continue;}
@@ -2839,7 +2840,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     if(result<-.005){
                         const eligible=lots.filter(l=>l.date>=scenarioAddMonths(date,-2)&&l.date<=date);
                         let remaining=qty,matched=0;
-                        eligible.forEach(l=>{if(remaining<=eps)return;const tag=Math.min(l.qty,remaining);if(tag>eps){l.deferredPerShare+=Math.abs(result)/qty;l.deferredFrom=l.deferredFrom||date;remaining-=tag;matched+=tag;}});
+                        eligible.forEach(l=>{if(remaining<=eps)return;const tag=Math.min(l.qty,remaining);if(tag>eps){tagLot(l,tag,Math.abs(result)/qty,date);remaining-=tag;matched+=tag;}});
                         claims.push({saleDate:date,windowEnd:scenarioAddMonths(date,2),remaining:Math.max(0,qty-matched),lossPerShare:Math.abs(result)/qty,totalLoss:Math.abs(result),matchedPrior:matched});
                     }
                 }else warnings.push('Tipo de operación desconocido en '+date+'.');
