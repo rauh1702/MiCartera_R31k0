@@ -5798,7 +5798,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 if(!tx||typeof tx!=='object'){invalidCount++;warnings.push('Registro #'+(index+1)+': operación vacía o con formato incorrecto.');return;}
                 const date=String(tx.date||''), qty=Number(tx.qty), price=Number(tx.price);
                 const comm=tx.comm===undefined||tx.comm===null||tx.comm===''?0:Number(tx.comm);
-                const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'));
+                const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&
+                    Number.isFinite(Date.parse(date+'T00:00:00Z'))&&
+                    new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
                 const validType=tx.type==='Compra'||tx.type==='Venta', validQty=Number.isFinite(qty)&&qty>0;
                 const validPrice=Number.isFinite(price)&&price>0, validComm=Number.isFinite(comm)&&comm>=0;
                 if(!validDate||!validType||!validQty||!validPrice||!validComm){
@@ -5814,7 +5816,11 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 else runningShares-=qty;
             });
             const storedShares=Number(asset.shares);
-            const sharesMismatch=history.length>0&&Number.isFinite(storedShares)&&Math.abs(storedShares-runningShares)>1e-5;
+            const storedSharesValid=Number.isFinite(storedShares)&&storedShares>=-eps;
+            if(history.length>0&&!storedSharesValid){
+                warnings.push('El saldo guardado de acciones no es un número válido o es negativo.');
+            }
+            const sharesMismatch=history.length>0&&storedSharesValid&&Math.abs(storedShares-runningShares)>1e-5;
             if(sharesMismatch)warnings.push('Diferencia entre el saldo guardado ('+storedShares.toFixed(6)+') y el saldo reconstruido desde el historial ('+runningShares.toFixed(6)+').');
             return {status:warnings.length?'review':'ok',operations:history.length,invalidCount,duplicateCount,oversellCount,reconstructedShares:runningShares,storedShares:Number.isFinite(storedShares)?storedShares:null,sharesMismatch,warnings};
         }
