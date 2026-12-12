@@ -1708,11 +1708,11 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Resumen diario</h2>
                     <p class="text-xs text-slate-500 mt-1">Rentabilidad acumulada o movimiento de la sesión.</p>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <label for="daily-summary-mode" class="text-xs font-bold text-slate-600">Mostrar:</label>
-                    <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" class="rounded-xl border border-slate-300 bg-white text-slate-800 px-3 py-2.5 text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
-                    <button type="button" onclick="refreshDailySummary()" id="daily-summary-refresh" class="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate mr-2"></i>Actualizar cotizaciones</button>
-                    <button type="button" onclick="showDashboardView()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a Mi cartera</button>
+                <div class="flex flex-nowrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 min-w-0">
+                    <label for="daily-summary-mode" class="hidden sm:inline text-xs font-bold text-slate-600">Mostrar:</label>
+                    <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" aria-label="Modo del resumen" class="min-w-0 w-[118px] sm:w-auto rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-800 px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
+                    <button type="button" onclick="refreshDailySummary()" id="daily-summary-refresh" aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate sm:mr-2"></i><span class="hidden sm:inline">Actualizar cotizaciones</span></button>
+                    <button type="button" onclick="showDashboardView()" aria-label="Volver a Mi cartera" title="Volver a Mi cartera" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-arrow-left sm:mr-2"></i><span class="hidden sm:inline">Volver a Mi cartera</span></button>
                 </div>
             </div>
             <div class="grid grid-cols-1 gap-2">
