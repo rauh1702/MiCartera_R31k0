@@ -39,6 +39,7 @@
         .portfolio-quality-dot.ok { background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18),0 0 12px rgba(34,197,94,.55); }
         .portfolio-quality-dot.warning { background:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.18),0 0 12px rgba(245,158,11,.45); }
         .portfolio-quality-dot.pending { background:#94a3b8; }
+        .portfolio-quality-dot.danger { background:#ef4444; box-shadow:0 0 0 3px rgba(239,68,68,.18),0 0 12px rgba(239,68,68,.55); }
         #mainMenu { min-width: 250px; }
         .menu-group { border-bottom: 1px solid rgba(148,163,184,.16); }
         .menu-heading, .menu-item { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 13px; border-radius:10px; font-size:13px; font-weight:700; text-align:left; }
@@ -1709,6 +1710,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <p class="text-xs text-slate-500 mt-1">Rentabilidad acumulada o movimiento de la sesión.</p>
                 </div>
                 <div class="flex flex-nowrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 min-w-0">
+                    <button type="button" id="daily-concentration-indicator" onclick="showDailyConcentrationDetails()" aria-label="Concentración del resultado diario" title="Concentración del resultado diario" class="portfolio-quality-indicator shrink-0"><span id="daily-concentration-dot" class="portfolio-quality-dot pending"></span></button>
                     <label for="daily-summary-mode" class="hidden sm:inline text-xs font-bold text-slate-600">Mostrar:</label>
                     <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" aria-label="Modo del resumen" class="min-w-0 w-[118px] sm:w-auto rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-800 px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
                     <button type="button" onclick="refreshDailySummary()" id="daily-summary-refresh" aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate sm:mr-2"></i><span class="hidden sm:inline">Actualizar cotizaciones</span></button>
@@ -1720,6 +1722,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <p id="daily-total-label" class="text-xs font-bold uppercase text-slate-500">Ganancia / pérdida total desde la compra</p>
                     <p id="daily-total-eur" class="text-xl sm:text-2xl font-black mt-0.5 text-slate-900">—</p>
                     <p id="daily-total-pct" class="text-sm font-bold mt-0.5 text-slate-500">—</p>
+                    <p id="daily-history-comparison" class="hidden text-[10px] sm:text-xs font-semibold mt-1 text-slate-600"></p>
                     <p id="daily-last-update" class="text-[10px] sm:text-xs text-slate-500 mt-1">Cotizaciones disponibles en la aplicación</p>
                 </div>
             </div>
@@ -8004,6 +8007,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             window.scrollTo({top:0,behavior:'smooth'});
         }
         let dailySummaryMode = 'daily';
+        let dailyConcentrationMessage = 'No hay datos suficientes para calcular la concentración del resultado diario.';
+        function showDailyConcentrationDetails() {
+            if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
+        }
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
@@ -8028,6 +8035,26 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const totalGain = measured.reduce((sum,x)=>sum+(mode==='daily'?x.dailyGain:x.gain),0);
             const base = measured.reduce((sum,x)=>sum+(mode==='daily'?Number(x.asset.previousCloseEUR)*x.qty:x.pmp*x.qty),0);
             const totalPct = base > 0 ? totalGain / base * 100 : null;
+            const concentrationButton = document.getElementById('daily-concentration-indicator');
+            const concentrationDot = document.getElementById('daily-concentration-dot');
+            const absoluteMovement = measured.reduce((sum,x)=>sum+Math.abs(Number(x.dailyGain)||0),0);
+            const dominantContribution = [...measured].sort((a,b)=>Math.abs(b.dailyGain)-Math.abs(a.dailyGain))[0];
+            const concentration = absoluteMovement > 0 && dominantContribution ? Math.abs(dominantContribution.dailyGain)/absoluteMovement*100 : null;
+            if (concentrationButton && concentrationDot) {
+                let concentrationClass = 'pending';
+                if (mode !== 'daily') {
+                    dailyConcentrationMessage = 'Cambia a «Variación del día» para consultar la concentración del resultado.';
+                } else if (concentration === null) {
+                    dailyConcentrationMessage = 'No hay movimiento diario suficiente para calcular la concentración.';
+                } else {
+                    concentrationClass = concentration >= 75 ? 'danger' : concentration >= 50 ? 'warning' : 'ok';
+                    const dominantName = String(dominantContribution.asset.name||dominantContribution.asset.ticker||'Activo');
+                    dailyConcentrationMessage = dominantName + ' concentra el ' + concentration.toLocaleString('es-ES',{maximumFractionDigits:1}) + ' % del movimiento absoluto de la cartera (' + fmt(Math.abs(dominantContribution.dailyGain)) + ' sobre ' + fmt(absoluteMovement) + '). ' + (concentration>=75?'Concentración alta.':concentration>=50?'Concentración moderada.':'Resultado relativamente repartido.');
+                }
+                concentrationDot.className = 'portfolio-quality-dot ' + concentrationClass;
+                concentrationButton.title = dailyConcentrationMessage;
+                concentrationButton.setAttribute('aria-label',dailyConcentrationMessage);
+            }
             const totalTone = totalGain > 0 ? 'daily-kpi-positive' : totalGain < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral';
             const signed = value => (value > 0 ? '+' : '') + fmt(value);
             const coverage = positions.length ? Math.round(measured.length / positions.length * 100) : 0;
@@ -8041,6 +8068,23 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 ? (totalPct === null ? 'Porcentaje no calculable' : fmtPct(totalPct))
                 : (mode==='daily' ? 'Sin cierres anteriores disponibles' : 'Sin PMP disponible');
             document.getElementById('daily-total-pct').className = `text-sm font-bold mt-1 ${totalPct === null ? 'daily-kpi-neutral' : totalPct > 0 ? 'daily-kpi-positive' : totalPct < 0 ? 'daily-kpi-negative' : 'daily-kpi-neutral'}`;
+            const historyComparison = document.getElementById('daily-history-comparison');
+            if (historyComparison) {
+                const today = typeof localDateISO === 'function' ? localDateISO() : new Date().toISOString().slice(0,10);
+                const previousSnapshot = readPerformanceHistory().filter(point=>point.date<today).slice(-1)[0];
+                if (mode==='daily' && previousSnapshot && Number.isFinite(Number(previousSnapshot.totalProfit))) {
+                    const currentMetrics = getPortfolioPerformanceMetrics();
+                    const accumulatedDelta = Number(currentMetrics.totalProfit||0)-Number(previousSnapshot.totalProfit||0);
+                    const previousLabel = new Date(previousSnapshot.date+'T12:00:00').toLocaleDateString('es-ES');
+                    historyComparison.textContent = 'Resultado acumulado desde el último registro (' + previousLabel + '): ' + (accumulatedDelta>0?'+':'') + fmt(accumulatedDelta);
+                    historyComparison.className = 'text-[10px] sm:text-xs font-semibold mt-1 ' + (accumulatedDelta>0?'text-emerald-700':accumulatedDelta<0?'text-rose-700':'text-slate-600');
+                    historyComparison.title = 'Compara el resultado acumulado de la cartera con el último histórico guardado; no representa exclusivamente la variación de la sesión.';
+                } else {
+                    historyComparison.textContent = mode==='daily' ? 'Comparación histórica: pendiente de otro registro diario.' : '';
+                    historyComparison.className = mode==='daily' ? 'text-[10px] sm:text-xs font-semibold mt-1 text-slate-500' : 'hidden';
+                    historyComparison.title = 'Se mostrará cuando exista un registro histórico de un día anterior.';
+                }
+            }
             document.getElementById('daily-assets-count').textContent = mode==='daily'
                 ? `${measured.length}/${positions.length} con dato diario`
                 : `${positions.length} posiciones`;
