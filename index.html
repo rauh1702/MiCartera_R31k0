@@ -2818,13 +2818,19 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const lossSales = [];
             let available = 0;
             const eps = 1e-8;
+            const validIsoDate = value => {
+                const d = String(value || '');
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+                const parsed = new Date(d + 'T00:00:00Z');
+                return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === d;
+            };
 
-            ordered.forEach(({tx}) => {
+            ordered.forEach(({tx, index}) => {
                 const qty = Number(tx.qty);
                 const price = Number(tx.price);
                 const comm = Number(tx.comm || 0);
                 const date = String(tx.date || '');
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z'))) {
+                if (!validIsoDate(date)) {
                     warnings.push('Operación con fecha no válida: ' + (date || 'sin fecha') + '.');
                     return;
                 }
@@ -2855,7 +2861,10 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         const allocatedCommission = comm * (coveredQty / qty);
                         const netProceeds = coveredQty * price - allocatedCommission;
                         const profit = netProceeds - cost;
-                        if (profit < -0.005) lossSales.push({date, qty:coveredQty, profit});
+                        if (profit < -0.005) lossSales.push({
+                            date, qty:coveredQty, profit, index,
+                            heldRecentLots:lots.filter(lot => lot.date >= scenarioAddMonths(date, -2) && lot.date <= date).reduce((sum,lot)=>sum+lot.qty,0)
+                        });
                     }
                 } else {
                     warnings.push('Tipo de operación desconocido (' + date + ').');
@@ -2863,13 +2872,15 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             });
 
             lossSales.forEach(loss => {
-                const saleTime = Date.parse(loss.date + 'T00:00:00Z');
-                const nearbyBuy = ordered.some(({tx}) => {
-                    if (tx.type !== 'Compra' || !/^\d{4}-\d{2}-\d{2}$/.test(String(tx.date || ''))) return false;
-                    const delta = Math.abs(Date.parse(tx.date + 'T00:00:00Z') - saleTime);
-                    return delta <= 62 * 86400000;
-                });
-                if (nearbyBuy) warnings.push('Posible recompra de valores homogéneos alrededor de la venta con pérdida del ' + loss.date + '. Revisa la regla antiaplicación: 2 meses para valores cotizados en mercado regulado y 1 año para ciertos valores no cotizados. Es un aviso orientativo, no un ajuste fiscal automático.');
+                const windowEnd = scenarioAddMonths(loss.date, 2);
+                const laterPurchases = ordered
+                    .filter(({tx,index}) => tx.type === 'Compra' && index > loss.index && tx.date >= loss.date && tx.date <= windowEnd)
+                    .reduce((sum,{tx}) => sum + Math.max(0, Number(tx.qty) || 0), 0);
+                const potentiallyMatched = Math.min(loss.qty, loss.heldRecentLots + laterPurchases);
+                if (potentiallyMatched > eps) {
+                    const affectedLoss = Math.abs(loss.profit) * potentiallyMatched / loss.qty;
+                    warnings.push('Venta con pérdida del ' + loss.date + ': hasta ' + potentiallyMatched.toLocaleString('es-ES',{maximumFractionDigits:6}) + ' de ' + loss.qty.toLocaleString('es-ES',{maximumFractionDigits:6}) + ' títulos podrían quedar afectados por compras homogéneas en la ventana de 2 meses. Pérdida potencialmente diferida: ' + affectedLoss.toLocaleString('es-ES',{style:'currency',currency:'EUR'}) + '. Estimación FIFO; verifica que las compras previas sigan en cartera y revisa ventas posteriores.');
+                }
             });
             return {status:warnings.length ? 'review' : 'ok', operations:history.length, warnings};
         }
