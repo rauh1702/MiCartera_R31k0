@@ -5120,7 +5120,28 @@ function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watc
 const ASSET_NEWS_WORKER="https://white-shape-96b7micartera-yahoo-fundamentals.ramon-jara-dominguez.workers.dev";
 const ASSET_NEWS_KEY="micartera_r31k0_asset_news_cache_v1";
 let assetNewsItems=JSON.parse(localStorage.getItem(ASSET_NEWS_KEY)||"[]");if(!Array.isArray(assetNewsItems))assetNewsItems=[];
-function showNewsView(fromWatchDetail=false){ assetNewsReturnToWatchDetail=!!fromWatchDetail; document.getElementById('portfolio-health-view')?.classList.add('hidden');["dashboard-view","scenario-simulator-view","daily-summary-view","strategies-view","performance-view","risk-analysis-view","financial-calendar-view","benchmark-view","investment-journal-view"].forEach(id=>document.getElementById(id)?.classList.add("hidden"));document.getElementById("watchlist-view").classList.remove("hidden");document.getElementById("watchlist-header")?.classList.add("hidden");document.getElementById("watchlist-list")?.classList.add("hidden");document.getElementById("watchlist-empty")?.classList.add("hidden");document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view").classList.remove("hidden");document.getElementById("headerToolbar").classList.add("hidden");document.querySelectorAll("#mainMenu .menu-submenu").forEach(el=>el.classList.remove("open"));renderWatchlist();renderAssetNews();refreshAssetNews(false);document.getElementById("asset-news-view").scrollIntoView({behavior:"smooth",block:"start"});}
+function showNewsView(fromWatchDetail=false){
+ assetNewsReturnToWatchDetail=!!fromWatchDetail;
+ if(!fromWatchDetail){
+  assetNewsReturnWatchSymbol=null;
+  const group=document.getElementById("asset-news-filter"),symbol=document.getElementById("asset-news-symbol");
+  if(group)group.value="all";
+  updateAssetNewsAssetFilter();
+  if(symbol)symbol.value="all";
+ }
+ document.getElementById('portfolio-health-view')?.classList.add('hidden');
+ ["dashboard-view","scenario-simulator-view","daily-summary-view","strategies-view","performance-view","risk-analysis-view","financial-calendar-view","benchmark-view","investment-journal-view"].forEach(id=>document.getElementById(id)?.classList.add("hidden"));
+ document.getElementById("watchlist-view").classList.remove("hidden");
+ document.getElementById("watchlist-header")?.classList.add("hidden");
+ document.getElementById("watchlist-list")?.classList.add("hidden");
+ document.getElementById("watchlist-empty")?.classList.add("hidden");
+ document.getElementById("watch-detail-view")?.classList.add("hidden");
+ document.getElementById("asset-news-view").classList.remove("hidden");
+ document.getElementById("headerToolbar").classList.add("hidden");
+ document.querySelectorAll("#mainMenu .menu-submenu").forEach(el=>el.classList.remove("open"));
+ renderWatchlist();renderAssetNews();refreshAssetNews(false);
+ document.getElementById("asset-news-view").scrollIntoView({behavior:"smooth",block:"start"});
+}
 function assetNewsSymbols(){const rows=[...(assetsData||[]).map(a=>({symbol:a.ticker||a.symbol,name:a.name||a.companyName||a.ticker||a.symbol,group:"portfolio"})),...(watchlistData||[]).map(a=>({symbol:a.symbol,name:a.name||a.companyName||a.symbol,group:"watchlist"}))];const bySymbol=new Map();for(const item of rows){const symbol=String(item.symbol||"").trim().toUpperCase();if(!symbol)continue;const existing=bySymbol.get(symbol);if(existing){if(!existing.name&&item.name)existing.name=item.name;}else bySymbol.set(symbol,{...item,symbol});}return [...bySymbol.values()];}
 const ASSET_NEWS_READ_KEY="r31k0_asset_news_read_v1";
 function getReadAssetNews(){try{return new Set(JSON.parse(localStorage.getItem(ASSET_NEWS_READ_KEY)||"[]"));}catch(e){return new Set();}}
