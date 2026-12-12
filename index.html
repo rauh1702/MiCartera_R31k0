@@ -4577,18 +4577,23 @@ function openWatchAssetNews(){
 }
 function closeAssetNewsView(){
  document.getElementById('asset-news-view')?.classList.add('hidden');
- if(assetNewsReturnToWatchDetail&&assetNewsReturnWatchSymbol){
-  const wanted=assetNewsReturnWatchSymbol;
-  assetNewsReturnToWatchDetail=false;
-  assetNewsReturnWatchSymbol=null;
-  showWatchlistView();
-  const index=watchlistData.findIndex(item=>String(item.symbol||'').trim().toUpperCase()===wanted);
-  if(index>=0){openWatchDetail(index);}
-  else{window.scrollTo({top:0,behavior:'smooth'});}
-  return;
- }
+ const wanted=String(assetNewsReturnWatchSymbol||'').trim().toUpperCase();
+ const cameFromWatchDetail=!!wanted||assetNewsReturnToWatchDetail;
  assetNewsReturnToWatchDetail=false;
  assetNewsReturnWatchSymbol=null;
+ if(cameFromWatchDetail){
+  showWatchlistView();
+  document.getElementById('watchlist-list')?.classList.remove('hidden');
+  document.getElementById('watchlist-empty')?.classList.toggle('hidden',watchlistData.length>0);
+  const index=wanted?watchlistData.findIndex(item=>String(item.symbol||'').trim().toUpperCase()===wanted):watchDetailIndex;
+  if(Number.isInteger(index)&&index>=0&&watchlistData[index]){
+   openWatchDetail(index);
+  }else{
+   document.getElementById('watch-detail-view')?.classList.add('hidden');
+   window.scrollTo({top:0,behavior:'smooth'});
+  }
+  return;
+ }
  showDashboardView();
 }
 function closeWatchDetail(){if(watchDetailChart){watchDetailChart.destroy();watchDetailChart=null;}watchDetailIndex=null;document.getElementById("watch-detail-view")?.classList.add("hidden");document.getElementById("asset-news-view")?.classList.add("hidden");document.getElementById("watchlist-list")?.classList.remove("hidden");document.getElementById("watchlist-empty")?.classList.remove("hidden");}
