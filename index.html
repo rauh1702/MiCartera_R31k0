@@ -1297,6 +1297,23 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             }
         }
 
+
+        /* Resumen diario: tabla compacta y desplazable en móvil, sin una primera columna desproporcionada. */
+        #daily-summary-view .overflow-x-auto { max-width:100%; overflow-x:auto !important; -webkit-overflow-scrolling:touch; }
+        #daily-summary-view table { width:100%; min-width:680px !important; table-layout:fixed; }
+        #daily-summary-view table th:first-child,
+        #daily-summary-view table td:first-child { width:130px; max-width:130px; }
+        #daily-summary-view table th:not(:first-child),
+        #daily-summary-view table td:not(:first-child) { white-space:nowrap; }
+        #daily-summary-view table td:first-child > div:first-child { overflow-wrap:anywhere; white-space:normal; }
+        #daily-summary-view table td:first-child > div:nth-child(2) { overflow-wrap:anywhere; white-space:normal; }
+        @media (max-width:640px) {
+          #daily-summary-view table { min-width:650px !important; font-size:11px; }
+          #daily-summary-view table th:first-child,
+          #daily-summary-view table td:first-child { width:112px; max-width:112px; }
+          #daily-summary-view table th,
+          #daily-summary-view table td { padding:9px 8px !important; }
+        }
 </style>
         <section id="company-deep-dive-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -7975,7 +7992,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             closePortfolioQualityModal();
             window.scrollTo({top:0,behavior:'smooth'});
         }
-        let dailySummaryMode = 'purchase';
+        let dailySummaryMode = 'daily';
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
