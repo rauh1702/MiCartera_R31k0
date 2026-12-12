@@ -837,6 +837,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 </div>
                 <div id="portfolio-quality-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
                 <div id="portfolio-quality-details" class="text-xs text-slate-300 space-y-2"></div>
+                <div id="portfolio-deferred-loss-tracker" class="space-y-2"></div>
                 <p class="text-[10px] leading-relaxed text-slate-500">Diagnóstico local y orientativo. No modifica tus operaciones ni sustituye una revisión fiscal profesional. Los avisos deben comprobarse en la ficha del activo correspondiente.</p>
             </div>
         </section>
@@ -2809,6 +2810,46 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             return tax;
         }
 
+        function buildDeferredLossTracker(asset) {
+            const history=Array.isArray(asset.history)?asset.history:[];
+            const ordered=history.map((tx,index)=>({tx,index})).sort((a,b)=>String(a.tx.date||'').localeCompare(String(b.tx.date||''))||a.index-b.index);
+            const lots=[],claims=[],released=[],warnings=[];
+            const eps=1e-8;
+            const validDate=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d||'')))return false;const x=new Date(d+'T00:00:00Z');return Number.isFinite(x.getTime())&&x.toISOString().slice(0,10)===d;};
+            const consume=(qty,date)=>{
+                let left=qty,cost=0,releasedLoss=0;
+                while(left>eps&&lots.length){
+                    const lot=lots[0],used=Math.min(left,lot.qty);
+                    cost+=used*lot.unitCost;
+                    if(lot.deferredPerShare>0){const amount=used*lot.deferredPerShare;releasedLoss+=amount;released.push({date,amount,qty:used,sourceDate:lot.deferredFrom});lot.deferredPerShare=0;lot.deferredFrom='';}
+                    lot.qty-=used;left-=used;if(lot.qty<=eps)lots.shift();
+                }
+                return {cost,releasedLoss,uncovered:left};
+            };
+            for(const {tx} of ordered){
+                const date=String(tx.date||''),qty=Number(tx.qty),price=Number(tx.price),comm=Number(tx.comm||0);
+                if(!validDate(date)||!Number.isFinite(qty)||qty<=0||!Number.isFinite(price)||price<0||!Number.isFinite(comm)||comm<0){warnings.push('No se pudo reconstruir el seguimiento fiscal: hay operaciones con datos no válidos.');continue;}
+                if(tx.type==='Compra'){
+                    const lot={qty,unitCost:price+comm/qty,date,deferredPerShare:0,deferredFrom:''};lots.push(lot);
+                    claims.filter(c=>c.remaining>eps&&date>=c.saleDate&&date<=c.windowEnd).forEach(c=>{const tagged=Math.min(lot.qty,c.remaining);if(tagged>eps){lot.deferredPerShare+=c.lossPerShare;lot.deferredFrom=lot.deferredFrom||c.saleDate;c.remaining-=tagged;}});
+                }else if(tx.type==='Venta'){
+                    const used=consume(qty,date);
+                    if(used.uncovered>eps){warnings.push('Hay ventas que no quedan cubiertas por compras anteriores; el seguimiento fiscal puede ser incompleto.');continue;}
+                    const result=qty*price-comm-used.cost;
+                    if(result<-.005){
+                        const eligible=lots.filter(l=>l.date>=scenarioAddMonths(date,-2)&&l.date<=date);
+                        let remaining=qty,matched=0;
+                        eligible.forEach(l=>{if(remaining<=eps)return;const tag=Math.min(l.qty,remaining);if(tag>eps){l.deferredPerShare+=Math.abs(result)/qty;l.deferredFrom=l.deferredFrom||date;remaining-=tag;matched+=tag;}});
+                        claims.push({saleDate:date,windowEnd:scenarioAddMonths(date,2),remaining:Math.max(0,qty-matched),lossPerShare:Math.abs(result)/qty,totalLoss:Math.abs(result),matchedPrior:matched});
+                    }
+                }else warnings.push('Tipo de operación desconocido en '+date+'.');
+            }
+            const pending=lots.reduce((sum,l)=>sum+l.qty*l.deferredPerShare,0);
+            const pendingQty=lots.filter(l=>l.deferredPerShare>0).reduce((sum,l)=>sum+l.qty,0);
+            const releasedTotal=released.reduce((sum,x)=>sum+x.amount,0);
+            return {pending,pendingQty,releasedTotal,released,claims,warnings};
+        }
+
         function buildFiscalAudit(asset) {
             const history = Array.isArray(asset.history) ? asset.history : [];
             const ordered = history.map((tx, index) => ({ tx, index }))
@@ -3052,6 +3093,19 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             renderDashboard();
         }
 
+        function renderDeferredLossTracker() {
+            const el=document.getElementById('portfolio-deferred-loss-tracker');if(!el)return;
+            const trackers=assetsData.map(asset=>({asset,result:buildDeferredLossTracker(asset)}));
+            const pending=trackers.reduce((sum,x)=>sum+x.result.pending,0),released=trackers.reduce((sum,x)=>sum+x.result.releasedTotal,0),pendingQty=trackers.reduce((sum,x)=>sum+x.result.pendingQty,0);
+            const fmt=v=>Number(v||0).toLocaleString('es-ES',{style:'currency',currency:'EUR'}),rows=[];
+            trackers.forEach(({asset,result})=>{
+                if(result.pending>0.005)rows.push('<div class="rounded-lg border border-amber-800/50 bg-amber-950/30 p-3"><div class="font-semibold text-amber-100">'+escapeHtml(asset.name||asset.ticker||'Activo')+'</div><div class="mt-1 text-amber-200">Pendiente estimado: '+fmt(result.pending)+' · '+result.pendingQty.toLocaleString('es-ES',{maximumFractionDigits:6})+' títulos</div></div>');
+                result.released.slice(-3).forEach(x=>rows.push('<div class="rounded-lg border border-emerald-800/50 bg-emerald-950/25 p-3 text-emerald-100"><strong>'+escapeHtml(asset.name||asset.ticker||'Activo')+'</strong>: posible integración de '+fmt(x.amount)+' por venta posterior ('+escapeHtml(x.date)+'), vinculada a la pérdida de '+escapeHtml(x.sourceDate)+'.</div>'));
+                result.warnings.forEach(w=>rows.push('<div class="rounded-lg border border-rose-800/50 bg-rose-950/30 p-3 text-rose-100">'+escapeHtml(asset.name||asset.ticker||'Activo')+': '+escapeHtml(w)+'</div>'));
+            });
+            el.innerHTML='<div class="rounded-xl border border-slate-700 bg-slate-800/80 p-3"><div class="text-sm font-bold text-white">Seguimiento de pérdidas pendientes</div><div class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 text-center"><div class="rounded-lg bg-slate-900 p-2"><div class="text-lg font-black text-amber-300">'+fmt(pending)+'</div><div class="text-[10px] text-slate-400">Pendiente estimado</div></div><div class="rounded-lg bg-slate-900 p-2"><div class="text-lg font-black text-emerald-300">'+fmt(released)+'</div><div class="text-[10px] text-slate-400">Posible integración posterior</div></div><div class="rounded-lg bg-slate-900 p-2 col-span-2 sm:col-span-1"><div class="text-lg font-black text-white">'+pendingQty.toLocaleString('es-ES',{maximumFractionDigits:6})+'</div><div class="text-[10px] text-slate-400">Títulos aún afectados</div></div></div></div>'+(rows.length?rows.join(''):'<div class="rounded-lg bg-slate-800/60 p-3 text-xs text-slate-400">No hay pérdidas pendientes detectadas en los históricos disponibles.</div>')+'<p class="text-[10px] text-slate-500">Estimación FIFO orientativa. Reconstruye lotes con las operaciones guardadas; no acredita por sí sola la homogeneidad fiscal ni contempla traspasos, operaciones corporativas, compras en otras cuentas o todos los supuestos legales.</p>';
+        }
+
         function renderPortfolioQualityPanel() {
             const statusEl=document.getElementById('portfolio-quality-status');
             const summaryEl=document.getElementById('portfolio-quality-summary');
@@ -3059,6 +3113,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const dot=document.getElementById('portfolio-quality-dot');
             const modalDot=document.getElementById('portfolio-quality-modal-dot');
             if(!statusEl||!summaryEl||!detailsEl)return;
+            renderDeferredLossTracker();
             let operationWarnings=0, fiscalWarnings=0, checkedOperations=0;
             const details=[];
             assetsData.forEach(asset=>{
