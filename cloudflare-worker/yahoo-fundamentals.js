@@ -107,21 +107,51 @@ async function fetchYahooSession() {
 
 /* Clasificación automática orientativa; no constituye recomendación financiera. */
 function classifyNewsImpact(text) {
-  const value = String(text || "").toLowerCase();
+  // Clasificación orientativa por hechos explícitos, no por palabras genéricas.
+  // Se conservan las tres etiquetas existentes para no romper el frontend.
+  const value = String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "'")
+    .replace(/\s+/g, " ");
+
   const positive = [
-    "beats estimates", "record revenue", "raises guidance", "contract win",
-    "awarded contract", "approval", "partnership", "supera previsiones",
-    "récord de ingresos", "eleva previsiones", "contrato", "aprobación", "alianza"
+    "beats estimates", "beat expectations", "above expectations",
+    "raises guidance", "raises its outlook", "upgrades guidance",
+    "record revenue", "record profit", "contract win", "wins contract",
+    "awarded contract", "secures contract", "receives contract",
+    "fda approves", "regulatory approval granted", "approval granted",
+    "positive phase 3", "successful phase 3", "profit rises",
+    "revenue grows", "supera previsiones", "por encima de lo esperado",
+    "eleva previsiones", "mejora sus previsiones", "gana un contrato",
+    "adjudican un contrato", "se adjudica un contrato",
+    "recibe un contrato", "resultados positivos",
+    "beneficio aumenta", "ingresos record"
   ];
+
   const negative = [
-    "misses estimates", "cuts guidance", "downgrade", "dilution",
-    "share offering", "investigation", "lawsuit", "delay", "loss widens",
-    "incumple previsiones", "recorta previsiones", "ampliación de capital",
-    "investigación", "demanda", "retraso", "pérdidas"
+    "misses estimates", "missed expectations", "below expectations",
+    "cuts guidance", "lowers guidance", "reduces its outlook",
+    "downgrade", "dilution", "share offering", "stock offering",
+    "investigation", "lawsuit", "loss widens", "files for bankruptcy",
+    "bankruptcy filing", "defaults on", "contract cancelled",
+    "loses contract", "failed trial", "trial fails", "rejects application",
+    "revenue falls", "profit drops", "incumple previsiones",
+    "por debajo de lo esperado", "recorta previsiones",
+    "rebaja sus previsiones", "ampliacion de capital",
+    "investigacion", "demanda judicial", "perdidas aumentan",
+    "declara la quiebra", "suspension de pagos", "pierde el contrato",
+    "contrato cancelado", "ensayo clinico fracasa",
+    "fracasa el ensayo", "rechaza la solicitud", "ingresos caen",
+    "beneficio cae"
   ];
-  const positives = positive.filter(word => value.includes(word)).length;
-  const negatives = negative.filter(word => value.includes(word)).length;
-  return positives > negatives ? "positive" : negatives > positives ? "negative" : "neutral";
+
+  const positives = positive.filter(phrase => value.includes(phrase)).length;
+  const negatives = negative.filter(phrase => value.includes(phrase)).length;
+
+  if (positives === negatives) return "neutral";
+  return positives > negatives ? "positive" : "negative";
 }
 
 const NEWS_ALIASES = {
