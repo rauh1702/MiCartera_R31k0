@@ -2816,7 +2816,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const lots=[],claims=[],released=[],warnings=[];
             const eps=1e-8;
             const validDate=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d||'')))return false;const x=new Date(d+'T00:00:00Z');return Number.isFinite(x.getTime())&&x.toISOString().slice(0,10)===d;};
-            const tagLot=(lot,tag,lossPerShare,sourceDate)=>{if(tag<=eps)return;const original=lot.qty,untagged=original-tag;if(untagged>eps){lot.qty=tag;lots.push({...lot,qty:untagged,deferredPerShare:0,deferredFrom:''});}lot.deferredPerShare+=lossPerShare;lot.deferredFrom=lot.deferredFrom||sourceDate;};
+            const tagLot=(lot,tag,lossPerShare,sourceDate)=>{if(tag<=eps)return;const original=lot.qty,untagged=original-tag;if(untagged>eps){lot.qty=tag;lots.splice(lots.indexOf(lot)+1,0,{...lot,qty:untagged,deferredPerShare:0,deferredFrom:''});}lot.deferredPerShare+=lossPerShare;lot.deferredFrom=lot.deferredFrom||sourceDate;};
             const consume=(qty,date)=>{
                 let left=qty,cost=0,releasedLoss=0;
                 while(left>eps&&lots.length){
