@@ -164,66 +164,17 @@ const NEWS_ALIASES = {
 };
 
 function getNewsRelevance(item, symbol, companyName = "") {
-  const title = String(item.title || "").toLowerCase();
-  const body = [item.summary, item.description]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  const dynamicName = String(companyName || "").trim().toLowerCase();
-  const aliases = [...new Set([
-    ...(NEWS_ALIASES[symbol] || []),
-    ...(dynamicName && dynamicName !== symbol.toLowerCase() ? [dynamicName] : [])
-  ])];
-  const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const tickerPattern = new RegExp("(^|[^A-Z0-9])" + escaped + "([^A-Z0-9]|$)", "i");
-
-  const matches = value =>
-    aliases.some(alias => value.includes(alias.toLowerCase())) ||
-    tickerPattern.test(value);
-
-  if (!matches(title) && !matches(body)) return null;
-
-  const OTHER_COMPANY_NAMES = [
-    "unusual machines",
-    "red cat",
-    "aerovironment",
-    "kratos defense",
-    "draganfly",
-    "teledyne",
-    "lockheed martin",
-    "northrop grumman",
-    "elbit systems",
-    "parrot"
-  ];
-
-  const aliasInTitle = aliases.find(alias =>
-    title.includes(alias.toLowerCase())
-  );
-
-  const tickerInTitle = tickerPattern.test(title);
-
-  const position = aliasInTitle
-    ? title.indexOf(aliasInTitle.toLowerCase())
-    : (tickerInTitle ? title.search(tickerPattern) : -1);
-
-  const prefix = position >= 0
-    ? title.slice(0, position).trim()
-    : title;
-
-  const explicitComparison =
-    /\b(vs\.?|versus|compared with)\b/i.test(title);
-
-  const otherCompanyMention = OTHER_COMPANY_NAMES.some(name =>
-    title.includes(name)
-  );
-
-  const direct = position >= 0 &&
-    prefix.length < 24 &&
-    !explicitComparison &&
-    !otherCompanyMention;
-
-  return direct ? "direct" : "related";
+  const normalize = value => " " + String(value || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9.]+/g, " ").trim() + " ";
+  const title = normalize(item.title);
+  const body = normalize([item.summary, item.description].filter(Boolean).join(" "));
+  const dynamicName = normalize(companyName);
+  const aliases = [...new Set([...(NEWS_ALIASES[symbol] || []).map(normalize), ...(dynamicName.trim() && dynamicName !== normalize(symbol) ? [dynamicName] : [])].filter(alias => alias.trim()))];
+  const terms = [...aliases, normalize(symbol)].filter(term => term.trim());
+  const findMention = value => { const positions = terms.map(term => value.indexOf(term)).filter(position => position >= 0); return positions.length ? Math.min(...positions) : -1; };
+  const titlePosition = findMention(title), bodyPosition = findMention(body);
+  if (titlePosition < 0 && bodyPosition < 0) return null;
+  if (titlePosition >= 0) { const comparison = /\\b(vs|versus|compared with|alongside|junto a|frente a)\\b/.test(title); return titlePosition <= 72 && !comparison ? "direct" : "related"; }
+  return "contextual";
 }
 
 async function fetchYahooNews(symbol, companyName = "") {
