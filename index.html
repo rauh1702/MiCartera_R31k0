@@ -1701,12 +1701,12 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         </section>
 
         <!-- Resumen diario: rentabilidad latente frente al PMP -->
-        <section id="daily-summary-view" class="hidden space-y-6">
+        <section id="daily-summary-view" class="hidden space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-cyan-600">Seguimiento de cartera · MiCartera R31k0</p>
                     <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Resumen diario</h2>
-                    <p class="text-sm text-slate-500 mt-1">Alterna entre la rentabilidad acumulada desde la compra y el movimiento de la sesión actual.</p>
+                    <p class="text-xs text-slate-500 mt-1">Rentabilidad acumulada o movimiento de la sesión.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <label for="daily-summary-mode" class="text-xs font-bold text-slate-600">Mostrar:</label>
@@ -1715,12 +1715,12 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                     <button type="button" onclick="showDashboardView()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a Mi cartera</button>
                 </div>
             </div>
-            <div class="grid grid-cols-1 gap-3">
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="grid grid-cols-1 gap-2">
+                <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                     <p id="daily-total-label" class="text-xs font-bold uppercase text-slate-500">Ganancia / pérdida total desde la compra</p>
-                    <p id="daily-total-eur" class="text-2xl font-black mt-1 text-slate-900">—</p>
-                    <p id="daily-total-pct" class="text-sm font-bold mt-1 text-slate-500">—</p>
-                    <p id="daily-last-update" class="text-xs text-slate-500 mt-2">Cotizaciones disponibles en la aplicación</p>
+                    <p id="daily-total-eur" class="text-xl sm:text-2xl font-black mt-0.5 text-slate-900">—</p>
+                    <p id="daily-total-pct" class="text-sm font-bold mt-0.5 text-slate-500">—</p>
+                    <p id="daily-last-update" class="text-[10px] sm:text-xs text-slate-500 mt-1">Cotizaciones disponibles en la aplicación</p>
                 </div>
             </div>
             <div id="daily-insights" class="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
@@ -1729,8 +1729,13 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Peor activo</p><p id="daily-worst" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-rose-600 break-words">—</p><p id="daily-worst-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor caída porcentual</p></div>
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-1.5 sm:mt-2 space-y-1 sm:space-y-2 text-xs sm:text-sm font-bold text-slate-700"><p>S&P 500: —</p><p>Nasdaq 100: —</p></div><p class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">ETF como referencia.</p></div>
             </div>
+            <div id="daily-contribution-strip" class="hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[10px] sm:text-xs">
+                <span class="font-bold text-slate-500">Impacto en euros:</span>
+                <span id="daily-top-contributor" class="font-bold text-emerald-700">Mayor aportación: —</span>
+                <span id="daily-bottom-contributor" class="font-bold text-rose-700">Mayor lastre: —</span>
+            </div>
             <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-xs text-slate-500 mt-1">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><span id="daily-assets-count" class="text-xs font-bold text-slate-500"></span></div>
+                <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2"><span id="daily-data-quality" class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">Datos: —</span><span id="daily-assets-count" class="text-[10px] font-bold text-slate-500"></span></div></div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[760px] text-sm">
                         <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide"><tr><th class="text-left px-4 py-3">Activo</th><th class="text-right px-4 py-3">Variación (€)</th><th class="text-right px-4 py-3">Variación (%)</th><th class="text-right px-4 py-3">Unidades</th><th class="text-right px-4 py-3">PMP</th><th class="text-right px-4 py-3">Precio actual</th></tr></thead>
@@ -8050,6 +8055,13 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const selector=document.getElementById('daily-summary-mode'); if(selector) selector.value=mode;
             const insights=document.getElementById('daily-insights');
             if(insights) insights.classList.toggle('hidden',mode!=='daily');
+            const contributionStrip=document.getElementById('daily-contribution-strip');
+            if(contributionStrip) contributionStrip.classList.toggle('hidden',mode!=='daily');
+            const quality=document.getElementById('daily-data-quality');
+            if(quality) {
+                quality.textContent = mode==='daily' ? (measured.length===positions.length && positions.length ? 'Datos completos' : `Datos parciales · ${measured.length}/${positions.length}`) : `${positions.length} posiciones`;
+                quality.className = 'rounded-full px-2 py-1 text-[10px] font-bold ' + (mode!=='daily' ? 'bg-slate-100 text-slate-600' : measured.length===positions.length && positions.length ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800');
+            }
             if(mode==='daily') {
                 const winners=measured.filter(x=>x.dailyPct>0).length;
                 const losers=measured.filter(x=>x.dailyPct<0).length;
@@ -8069,7 +8081,14 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const ndx=findReference([/\\bXNAS\\b/i,/NASDAQ.?100/i]);
                 const benchmarkLine=(label,item)=>item?`<p class="flex justify-between gap-2"><span>${label}</span><span class="${item.dailyPct>0?'text-emerald-600':item.dailyPct<0?'text-rose-600':'text-slate-600'}">${fmtPct(item.dailyPct)}</span></p>`:`<p class="flex justify-between gap-2"><span>${label}</span><span class="text-slate-400">Sin dato</span></p>`;
                 document.getElementById('daily-benchmarks').innerHTML=benchmarkLine('S&P 500',sp)+benchmarkLine('Nasdaq 100',ndx);
+                const byContribution=[...measured].sort((a,b)=>b.dailyGain-a.dailyGain);
+                const topContribution=byContribution[0], bottomContribution=byContribution[byContribution.length-1];
+                const topEl=document.getElementById('daily-top-contributor'), bottomEl=document.getElementById('daily-bottom-contributor');
+                if(topEl) topEl.textContent=topContribution ? `Mayor aportación: ${String(topContribution.asset.name||topContribution.asset.ticker||'—')} (${signed(topContribution.dailyGain)})` : 'Mayor aportación: —';
+                if(bottomEl) bottomEl.textContent=bottomContribution ? `Mayor lastre: ${String(bottomContribution.asset.name||bottomContribution.asset.ticker||'—')} (${signed(bottomContribution.dailyGain)})` : 'Mayor lastre: —';
             }
+            const qualityBadge=document.getElementById('daily-data-quality');
+            if(qualityBadge && mode==='daily' && !measured.length) { qualityBadge.textContent='Sin datos diarios'; qualityBadge.className='rounded-full bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700'; }
             const rows = document.getElementById('daily-summary-rows');
             const empty = document.getElementById('daily-summary-empty');
             if (!positions.length) { rows.innerHTML=''; empty.classList.remove('hidden'); return; }
