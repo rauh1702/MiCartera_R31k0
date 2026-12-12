@@ -35,20 +35,6 @@ function json(data, status, origin) {
   return new Response(JSON.stringify(data), { status, headers });
 }
 
-/* Protección de consumo: requiere bindings Rate Limiting configurados en Cloudflare. */
-async function checkWorkerRateLimit(env, request, bindingName, scope) {
-  const limiter = env?.[bindingName];
-  if (!limiter || typeof limiter.limit !== "function") return { allowed: false, missing: true };
-  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-  try {
-    const result = await limiter.limit({ key: clientIp + ":" + scope });
-    return { allowed: result?.success === true, missing: false };
-  } catch {
-    // Si falla el control, no se ejecuta una ruta que pueda consumir recursos externos.
-    return { allowed: false, missing: true };
-  }
-}
-
 function getSetCookies(headers) {
   if (typeof headers.getSetCookie === "function") {
     return headers.getSetCookie();
@@ -2201,48 +2187,8 @@ export default {
       return json({ error: "Origen no permitido." }, 403, origin);
     }
 
-    // Los endpoints públicos siguen siendo accesibles desde la app, pero su consumo
-    // queda limitado por IP mediante bindings nativos de Cloudflare.
-    let rateLimitBinding = null;
-    let rateLimitScope = "";
-    if (request.method === "POST" && url.pathname.startsWith("/ai/")) {
-      rateLimitBinding = "AI_RATE_LIMITER";
-      rateLimitScope = "ai";
-    } else if (["/research/company", "/research/search", "/risk-profile"].includes(url.pathname)) {
-      rateLimitBinding = "RESEARCH_RATE_LIMITER";
-      rateLimitScope = "research";
-    } else if (request.method === "POST" && url.pathname === "/refresh") {
-      rateLimitBinding = "REFRESH_RATE_LIMITER";
-      rateLimitScope = "refresh";
-    } else if (
-      (request.method === "POST" && url.pathname === "/symbols") ||
-      (request.method === "GET" && ["/fundamentals", "/chart", "/financial-history", "/quotes", "/tr-quotes"].includes(url.pathname))
-    ) {
-      rateLimitBinding = "DATA_RATE_LIMITER";
-      rateLimitScope = "data";
-    }
-
-    if (rateLimitBinding) {
-      const rate = await checkWorkerRateLimit(env, request, rateLimitBinding, rateLimitScope);
-      if (rate.missing) {
-        return json({
-          error: "Protección de tráfico no configurada o temporalmente no disponible.",
-          code: "RATE_LIMIT_BINDING_UNAVAILABLE",
-          requiredBinding: rateLimitBinding
-        }, 503, origin);
-      }
-      if (!rate.allowed) {
-        const response = json({
-          error: "Has alcanzado el límite temporal de solicitudes. Espera un minuto y vuelve a intentarlo.",
-          code: "RATE_LIMIT_EXCEEDED"
-        }, 429, origin);
-        response.headers.set("Retry-After", "60");
-        return response;
-      }
-    }
-
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "RATE-LIMITED-API-SECURITY-2026-12-12-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-VALUATION-AND-TREND-GUARDRAILS-2026-11-30-v2" }, 200, origin);
     }
 
     /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
@@ -3463,4 +3409,4 @@ export default {
     })());
   }
 };
-// MiCartera R31k0 Worker build: RATE-LIMITED-API-SECURITY-2026-12-12-v1
+// MiCartera R31k0 Worker build: WARREN-QUANTIFIED-CLAIM-GUARDRAILS-2026-11-30-v1
