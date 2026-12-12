@@ -173,7 +173,7 @@ function getNewsRelevance(item, symbol, companyName = "") {
   const findMention = value => { const positions = terms.map(term => value.indexOf(term)).filter(position => position >= 0); return positions.length ? Math.min(...positions) : -1; };
   const titlePosition = findMention(title), bodyPosition = findMention(body);
   if (titlePosition < 0 && bodyPosition < 0) return null;
-  if (titlePosition >= 0) { const comparison = /\\b(vs|versus|compared with|alongside|junto a|frente a)\\b/.test(title); return titlePosition <= 72 && !comparison ? "direct" : "related"; }
+  if (titlePosition >= 0) { const comparison = /\\b(vs|versus|compared with|alongside|junto a|frente a)\\b/.test(title); return titlePosition <= 14 && !comparison ? "direct" : "related"; }
   return "contextual";
 }
 
