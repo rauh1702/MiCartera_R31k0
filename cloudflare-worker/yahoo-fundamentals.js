@@ -1776,6 +1776,7 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
       output=output.replace(/margen neto\s*(?:<|inferior a|por debajo de)\s*3\s*%/gi,"margen neto del "+pct(calculatedMargin));
     }
     const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,100}\d/i.test(output);
+    if(answerHasMargin)output=output.replace(/\s*Ese margen indica[^.!?]*[.!?]?/gi,"");
     const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
     const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
     let addition="";
