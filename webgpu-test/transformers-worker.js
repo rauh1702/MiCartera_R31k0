@@ -11,6 +11,10 @@ self.onmessage = async (event) => {
     try {
       self.postMessage({ type: "log", message: "Inicializando Transformers.js en un hilo de trabajo (Worker)." });
       env.allowLocalModels = false;
+      // Reduce el uso de memoria y evita la creación de varios hilos WASM.
+      // Debe configurarse antes de crear la sesión ONNX.
+      env.backends.onnx.wasm.numThreads = 1;
+      self.postMessage({ type: "log", message: "ONNX Runtime configurado con un solo hilo WASM." });
       generator = await pipeline("text-generation", "onnx-community/Qwen2.5-1.5B-Instruct", {
         dtype: "q4f16",
         device: "wasm",
@@ -28,7 +32,7 @@ self.onmessage = async (event) => {
           }
         }
       });
-      self.postMessage({ type: "loaded", message: "Modelo inicializado correctamente con CPU/WASM en Worker." });
+      self.postMessage({ type: "loaded", message: "Modelo inicializado correctamente con CPU/WASM (un hilo) en Worker." });
     } catch (e) {
       generator = null;
       self.postMessage({ type: "error", message: "FALLO DE CARGA: " + (e.stack || e.message || e) });
