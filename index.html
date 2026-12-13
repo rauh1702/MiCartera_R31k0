@@ -3737,6 +3737,29 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         let warrenSpeechRecognition = null;
         let warrenVoiceFinalText = '';
         let warrenVoiceBaseText = '';
+        let warrenVoiceReplyPending = false;
+        function speakWarrenReply(text) {
+            if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+                showToast('Este navegador no admite lectura en voz alta.', 'fa-volume-xmark');
+                return;
+            }
+            const spokenText = String(text || '')
+                .replace(/https?:\/\/\S+/gi, '')
+                .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                .replace(/[*_#\`>]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!spokenText) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(spokenText);
+            utterance.lang = 'es-ES';
+            utterance.rate = 1;
+            const voices = window.speechSynthesis.getVoices();
+            const spanishVoice = voices.find(voice => /^es(-|_)/i.test(voice.lang) && /españa|spanish|helena|monica|jorge/i.test(voice.name))
+                || voices.find(voice => /^es(-|_)/i.test(voice.lang));
+            if (spanishVoice) utterance.voice = spanishVoice;
+            window.speechSynthesis.speak(utterance);
+        }
         function setWarrenVoiceState(active, message) {
             const button = document.getElementById('warren-mic-button');
             const status = document.getElementById('warren-context-status');
@@ -3805,6 +3828,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 recognition.onend = () => {
                     warrenSpeechRecognition = null;
                     const hasText = !!warrenVoiceFinalText.trim();
+                    if (hasText) warrenVoiceReplyPending = true;
                     setWarrenVoiceState(false, hasText ? 'Dictado añadido. Revísalo y pulsa enviar.' : 'Dictado finalizado.');
                     if (hasText) input.focus();
                 };
@@ -3821,6 +3845,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             if(event)event.preventDefault();if(warrenBusy)return;
             const input=document.getElementById('warren-chat-input'),button=document.getElementById('warren-send-button'),status=document.getElementById('warren-model-status');
             const question=String(input?.value||'').trim();if(!question)return;if(question.length>2500){showToast('La consulta es demasiado larga.','fa-triangle-exclamation');return;}
+            const shouldSpeakReply = warrenVoiceReplyPending;
+            warrenVoiceReplyPending = false;
             warrenMessages.push({role:'user',content:question,at:new Date().toISOString()});warrenMessages=warrenMessages.slice(-40);saveWarrenChat();renderWarrenMessages();if(input)input.value='';
             warrenBusy=true;renderWarrenMessages();if(button){button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';}if(status)status.textContent='WARREN está investigando empresas, fundamentales, noticias y cartera…';
             const contextStatus=document.getElementById('warren-context-status');if(contextStatus)contextStatus.textContent='Consultando fundamentales, SEC EDGAR, noticias y datos de cartera…';
@@ -4009,6 +4035,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 finally{clearTimeout(aiTimer);}
                 const data=await response.json().catch(()=>({}));if(!response.ok){const requestError=new Error(data.error||'Servicio IA HTTP '+response.status);requestError.diagnosticStage=data.diagnosticStage||'';requestError.diagnosticStack=data.diagnosticStack||'';throw requestError;}
                 warrenMessages.push({role:'assistant',content:String(data.answer||'No he recibido una respuesta completa.').trim(),at:data.generatedAt||new Date().toISOString(),model:formatAIModelLabel(data)+(data.fallbackFrom?' · respaldo':''),fallbackNotice:String(data.fallbackNotice||''),providerAttempts:Array.isArray(data.providerAttempts)?data.providerAttempts:[],analysisReview:data.analysisReview||null,sources:Array.isArray(data.sourcesUsed)?data.sourcesUsed:[],sourceLimitations:Array.isArray(data.researchLimitations)?data.researchLimitations:[]});warrenMessages=warrenMessages.slice(-40);saveWarrenChat();renderWarrenMessages();
+                if(shouldSpeakReply) speakWarrenReply(String(data.answer||''));
                 if(status)status.textContent='Respondido · '+formatAIModelLabel(data)+(data.fallbackFrom?' · respaldo utilizado':'');if(contextStatus)contextStatus.textContent='Contexto actualizado: '+new Date(data.generatedAt||Date.now()).toLocaleTimeString('es-ES');
             }catch(error){const diagnostic=[error.diagnosticStage?'Fase servidor: '+error.diagnosticStage:'',error.diagnosticStack?'Traza servidor:\n'+String(error.diagnosticStack).slice(0,1800):'',error.stack?'Traza navegador:\n'+String(error.stack).slice(0,1800):''].filter(Boolean).join('\n\n');warrenMessages.push({role:'assistant',content:'No he podido completar la respuesta: '+error.message+(diagnostic?'\n\n'+diagnostic:'\n\nNo se ha podido obtener la traza técnica.')+'\n\nTu pregunta sigue guardada. Puedes volver a enviarla cuando el servicio esté disponible.',at:new Date().toISOString()});saveWarrenChat();renderWarrenMessages();if(status)status.textContent='No se pudo completar la consulta.';if(contextStatus)contextStatus.textContent='No se pudo actualizar el contexto.';}
             finally{warrenBusy=false;renderWarrenMessages();if(button){button.disabled=false;button.innerHTML='<i class="fa-solid fa-paper-plane"></i>';}document.getElementById('warren-chat-input')?.focus();}
