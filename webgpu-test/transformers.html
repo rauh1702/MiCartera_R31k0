@@ -39,7 +39,7 @@ function startWorker(){
     }
     if(data.type==="result"){
       busy=false;$("test").disabled=false;
-      $("answer").textContent=data.answer;
+      $("answer").textContent="CÁLCULO VERIFICADO POR JAVASCRIPT\n"+(data.calculations?.qoqFormula||"QoQ no disponible")+"\nYoY: "+(data.calculations?.yoyAvailable?"disponible":"NO DISPONIBLE")+"\n\nINTERPRETACIÓN DE LA IA\n"+data.answer;
       setStatus("Prueba completada en "+data.seconds+" segundos.");
       log("Generación completada en "+data.seconds+" segundos.");
     }
