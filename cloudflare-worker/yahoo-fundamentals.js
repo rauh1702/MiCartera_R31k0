@@ -1780,7 +1780,7 @@ async function runWarrenAI(env, options) {
           body:JSON.stringify({
             model:"openai/gpt-oss-120b",
             messages,
-            max_completion_tokens:1300,
+            max_completion_tokens:500,
             temperature:0.2,
             reasoning_effort:"low",
             reasoning_format:"hidden",
@@ -1813,7 +1813,7 @@ async function runWarrenAI(env, options) {
             body:JSON.stringify({
               ...(system?{systemInstruction:{parts:[{text:system}]}}:{}),
               contents,
-              generationConfig:{temperature:0.2,maxOutputTokens:4096}
+              generationConfig:{temperature:0.2,maxOutputTokens:900}
             })
           },
           52000
@@ -1824,6 +1824,27 @@ async function runWarrenAI(env, options) {
         const answer=(candidate?.content?.parts||[]).map(p=>String(p?.text||"")).join("\n").trim();
         if(!answer||candidate.finishReason==="MAX_TOKENS") throw new Error("Gemini no completó la respuesta (finishReason="+String(candidate.finishReason||"no indicado")+", "+answer.length+" caracteres).");
         return {answer,model:"gemini-3.8-flash"};
+      }
+    }
+    },
+    {
+      name:"cloudflare",
+      model:"@cf/meta/llama-3.1-8b-instruct-fast",
+      run:async()=>{
+        if(!env?.AI) throw new Error("Cloudflare Workers AI no está habilitado.");
+        const result=await fetchWithTimeout(
+          "https://workers-ai.invalid",
+          {method:"POST"},
+          1
+        ).catch(()=>null);
+        const generated=await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast",{
+          messages,
+          max_tokens:900,
+          temperature:0.2
+        });
+        const answer=String(generated?.response||generated?.result?.response||"").trim();
+        if(!answer) throw new Error("Cloudflare Workers AI no devolvió contenido.");
+        return {answer,model:"@cf/meta/llama-3.1-8b-instruct-fast"};
       }
     }
   ];
