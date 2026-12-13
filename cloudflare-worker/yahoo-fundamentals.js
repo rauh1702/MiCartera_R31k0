@@ -1755,44 +1755,45 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
     const calculations=item?.audit?.calculations||{};
     const yoy=calculations.revenueYoY||null;
     const qoq=calculations.revenueQoQ||null;
+    const comparison=yoy||qoq;
     const margin=calculations.latestPeriodMargins?.netMarginPct??calculations.latestQuarterMargins?.netMarginPct??null;
-    const hasRevenueComparison=Boolean(yoy||qoq);
-    // Sin dos periodos comparables, no se permite afirmar que los ingresos crecen, caen o se desaceleran.
-    if(!hasRevenueComparison){
-      output=output.replace(/[^.!?\\n]*(?:desaceleraci[oó]n|ca[ií]da|descenso|bajada|crecimiento|aumento)[^.!?\\n]*(?:ingresos|ventas|facturaci[oó]n)[^.!?\\n]*[.!?]?/gi,
-        "Con los datos disponibles no puede concluirse una subida o desaceleración de los ingresos. ");
-      output=output.replace(/[^.!?\\n]*(?:ingresos|ventas|facturaci[oó]n)[^.!?\\n]*(?:desaceleraci[oó]n|ca[ií]da|descenso|bajada|crecimiento|aumento)[^.!?\\n]*[.!?]?/gi,
-        "Con los datos disponibles no puede concluirse una subida o desaceleración de los ingresos. ");
+    if(items.length===1){
+      // El liderazgo es una afirmación comparativa: se neutraliza si no hay evidencia de cuota/posición relativa.
+      output=output.replace(/\b(?:mantiene|conserva|tiene|ostenta)\s+(?:una\s+)?posición de liderazgo en\s+([^,.;]+)/gi,"compite en $1");
+      output=output.replace(/\bposición de liderazgo\b/gi,"presencia en el sector");
+      output=output.replace(/\bliderazgo tecnológico\b/gi,"desarrollo tecnológico");
+      output=output.replace(/\b(?:liderazgo|líderes?)\b/gi,"papel");
+      if(!comparison){
+        // Sustituye solo la afirmación de tendencia, sin borrar el resto del análisis ni cifras.
+        output=output.replace(/\b(?:la\s+)?(?:ligera\s+)?(?:desaceleración|caída|descenso|bajada|crecimiento|aumento)\s+(?:de|en)\s+(?:los\s+)?ingresos(?:\s+(?:sugiere|indica|apunta a|demuestra|confirma|refleja)[^,;.!?]*)?/gi,"una variación de ingresos no demostrada");
+        output=output.replace(/\b(?:los\s+)?ingresos\s+(?:han\s+)?(?:crecido|aumentado|caído|descendido|se\s+desaceleran|se\s+han\s+desacelerado)[^,;.!?]*/gi,"la evolución de los ingresos no puede establecerse");
+      }
     }
-    // El liderazgo es una afirmación comparativa: si no se ha aportado comparación verificable, se neutraliza.
-    output=output.replace(/(?:mantiene|conserva|tiene|ostenta|es) una? posici[oó]n de liderazgo(?:\s+en)?/gi,"opera en");
-    output=output.replace(/(?:es|sigue siendo|contin[uú]a siendo) (?:el|la) (?:l[ií]der|referente dominante) (?:mundial )?(?:del|de la|en el|en la)?/gi,"compite en");
-    output=output.replace(/liderazgo(?:\s+global|\s+mundial)?(?:\s+en)?/gi,"actividad");
     if(!latest||!latest.currency)continue;
     const revenue=latest.revenue,netIncome=latest.netIncome;
-    const hasRevenue=hasNumber(revenue),hasProfit=hasNumber(netIncome);
-    const calculatedMargin=hasRevenue&&Number(revenue)>0&&hasProfit?Number(netIncome)/Number(revenue)*100:null;
-    const trustedMargin=hasNumber(margin)?Number(margin):calculatedMargin;
-    if(hasNumber(trustedMargin)){
-      // Sustituye umbrales vagos (<3%, inferior al 3%) por el margen calculado del periodo.
-      output=output.replace(/margen neto\\s*(?:<|inferior a|por debajo de)\\s*3\\s*%/gi,"margen neto del "+pct(trustedMargin));
+    const calculatedMargin=hasNumber(margin)?Number(margin):(hasNumber(revenue)&&Number(revenue)>0&&hasNumber(netIncome)?Number(netIncome)/Number(revenue)*100:null);
+    if(hasNumber(calculatedMargin)){
+      output=output.replace(/margen neto\s*(?:<|inferior a|por debajo de)\s*3\s*%/gi,"margen neto del "+pct(calculatedMargin));
     }
-    const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\\n.!?]{0,100}\\d/i.test(output);
-    const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\\n.!?]{0,100}\\d/i.test(output);
-    const answerHasMargin=/(?:margen neto|net margin)[^\\n.!?]{0,100}\\d/i.test(output);
-    const facts=[];
-    // El margen es más útil para interpretar rentabilidad; no repetimos ingresos y beneficio si ya aparecen.
-    if(hasNumber(trustedMargin)&&!answerHasMargin)facts.push("margen neto aproximado del "+pct(trustedMargin));
-    if(!facts.length&&hasRevenue&&!answerHasRevenue)facts.push("ingresos de "+money(revenue,latest.currency));
-    if(!facts.length&&hasProfit&&!answerHasProfit)facts.push("beneficio neto de "+money(netIncome,latest.currency));
-    if(facts.length){
-      const period=latest.periodEnd?" ("+String(latest.periodEnd)+")":"";
-      const addition="En el periodo"+period+", "+facts.join(" y ")+".";
-      const heading=/(\\*\\*Opinión\\*\\*|\\*\\*Fortalezas(?: y riesgos| \/ Riesgos)?\\*\\*|#{1,3}\\s*(?:Opinión|Fortalezas)|\\bOpinión\\s*:)/i.exec(output);
+    const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,100}\d/i.test(output);
+    const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
+    const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
+    let addition="";
+    if(hasNumber(calculatedMargin)&&!answerHasMargin){
+      addition="El margen neto calculado para "+(latest.periodEnd||"el último periodo disponible")+" fue del "+pct(calculatedMargin)+".";
+    }else if(!answerHasMargin&&hasNumber(revenue)&&hasNumber(netIncome)){
+      addition="En "+(latest.periodEnd||"el último periodo disponible")+", los ingresos fueron "+money(revenue,latest.currency)+" y el beneficio neto "+money(netIncome,latest.currency)+".";
+    }else if(!answerHasRevenue&&hasNumber(revenue)){
+      addition="Los ingresos del periodo "+(latest.periodEnd||"disponible")+" fueron "+money(revenue,latest.currency)+".";
+    }else if(!answerHasProfit&&hasNumber(netIncome)){
+      addition="El beneficio neto del periodo "+(latest.periodEnd||"disponible")+" fue "+money(netIncome,latest.currency)+".";
+    }
+    if(addition){
+      const heading=/(\*\*Opinión\*\*|\*\*Fortalezas(?: y riesgos| \/ Riesgos)?\*\*|#{1,3}\s*(?:Opinión|Fortalezas)|\bOpinión\s*:)/i.exec(output);
       let insertAt=-1;
       if(heading){
         const bodyStart=heading.index+heading[0].length;
-        const nextHeading=/\\n\\s*(?:\\*\\*[^*]+\\*\\*|#{1,3}\\s*[^\\n]+)/g;
+        const nextHeading=/\n\s*(?:\*\*[^*]+\*\*|#{1,3}\s*[^\n]+)/g;
         nextHeading.lastIndex=bodyStart;
         const next=nextHeading.exec(output);
         const section=output.slice(bodyStart,next?next.index:output.length);
@@ -1805,12 +1806,9 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
       }
       output=(output.slice(0,insertAt).trimEnd()+" "+addition+output.slice(insertAt)).trim();
     }
-    // Añade la comparación concreta solo si existe; nunca deduce tendencias de un trimestre aislado.
-    const comparison=yoy||qoq;
     if(comparison&&!/(?:interanual|intertrimestral|respecto al trimestre anterior|respecto al mismo trimestre)/i.test(output)){
       const label=yoy?"interanual ("+String(yoy.fromLabel||yoy.priorPeriod)+" a "+String(yoy.toLabel||yoy.currentPeriod)+")":"trimestral ("+String(qoq.fromLabel||qoq.from)+" a "+String(qoq.toLabel||qoq.to)+")";
-      const comparisonSentence=" La variación de ingresos "+label+" fue del "+Number(comparison.changePct).toFixed(1).replace(".",",")+"%.";
-      output=output.trim()+comparisonSentence;
+      output=output.trim()+" La variación de ingresos "+label+" fue del "+Number(comparison.changePct).toFixed(1).replace(".",",")+"%.";
     }
   }
   return output;
