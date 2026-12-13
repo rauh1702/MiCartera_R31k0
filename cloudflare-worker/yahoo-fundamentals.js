@@ -2599,6 +2599,9 @@ export default {
         q=q.replace(/^(?:(?:por favor|oye|warren|me puedes|puedes|quiero|necesito|hazme|haz|realiza|prepara)\s+)*(?:(?:un|una)\s+)?(?:an[aá]lisis|an[aá]liza|analizar|investiga|investigar|busca|buscar|compara|comparar|estudia|estudiar|revisa|revisar|dime|h[aá]blame de|qu[eé] opinas de|que opinas de|qu[eé] me puedes decir de|que me puedes decir de|dime algo de|dime sobre|informaci[oó]n sobre|informacion sobre|que sabes de|qu[eé] sabes de)\s*/i,"");
         q=q.replace(/^(?:de|sobre|acerca de|la empresa|la compa[nñ][ií]a|las acciones de|acciones de|la acci[oó]n de|la accion de|las acciones|el ticker)\s+/i,"");
         q=q.replace(/\s+(?:y dime|y analiza|y analiza si|y dime si|y comprueba|y revisa|para ver|para saber|si tiene|si merece|si es|con potencial|a fondo|en profundidad|sus fundamentales|su potencial|si invertir)\b[\s\S]*$/i,"");
+        // Elimina calificadores de intención que no forman parte del nombre de la empresa.
+        // Ej.: «Tesla como inversión» debe resolverse como «Tesla», no como una frase de tres tokens.
+        q=q.replace(/\s+(?:como\s+(?:una?\s+)?(?:inversi[oó]n|acci[oó]n|empresa|compa[nñ][ií]a|negocio|activo|oportunidad(?:\s+de\s+inversi[oó]n)?)|en calidad de\s+(?:inversi[oó]n|acci[oó]n|empresa)|para\s+(?:invertir|comprar|mi cartera)|a\s+(?:largo|medio|corto)\s+plazo|en bolsa)\b[\s\S]*$/i,"");
         q=q.replace(/[¿?¡!.,;:]+$/g,"").trim();
         return q.slice(0,100)||String(value||"").trim().slice(0,100);
       };
