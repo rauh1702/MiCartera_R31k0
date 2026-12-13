@@ -1744,8 +1744,8 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
  const items=Array.isArray(researchItems)?researchItems:[];
  const blocks=[];
  const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
- const money=(value,currency="USD")=>{
-  if(!hasNumber(value))return null;
+ const money=(value,currency)=>{
+  if(!hasNumber(value)||!currency)return null;
   try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
   catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
  };
@@ -1765,11 +1765,11 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
   if(facts.length<2&&margin&&hasNumber(margin.netMarginPct)&&!alreadyMentions(/margen neto[^\n.!?]{0,80}\d/i))facts.push("margen neto: "+pct(margin.netMarginPct));
   if(facts.length<2&&!currency){const qoq=calc.revenueQoQ;if(qoq&&hasNumber(qoq.changePct)&&!alreadyMentions(/ingresos trimestrales[^\n.!?]{0,80}\d/i))facts.push("variación trimestral de ingresos: "+pct(qoq.changePct));}
   const balance=audit.periods?.latestBalance;
-  if(balance?.cash!=null)facts.push("caja: "+money(balance.cash,currency));
-  if(balance?.debt!=null)facts.push("deuda: "+money(balance.debt,currency));
+  if(facts.length<2&&currency&&balance?.cash!=null)facts.push("caja: "+money(balance.cash,currency));
+  if(facts.length<2&&currency&&balance?.debt!=null)facts.push("deuda: "+money(balance.debt,currency));
   const cashPeriods=Array.isArray(calc.cashFlowPeriods)?calc.cashFlowPeriods:[];
   const cash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
-  if(cash?.freeCashFlow!=null)facts.push("flujo de caja libre: "+money(cash.freeCashFlow,currency));
+  if(facts.length<2&&currency&&cash?.freeCashFlow!=null)facts.push("flujo de caja libre: "+money(cash.freeCashFlow,currency));
   if(!facts.length)continue;
   const period=latest?.periodEnd?" · periodo "+String(latest.periodEnd):"";
   blocks.push("**Referencia financiera · "+String(item.name||item.symbol||"Empresa")+period+":** "+facts.slice(0,2).join(" · ")+".");
