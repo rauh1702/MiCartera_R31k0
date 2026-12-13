@@ -1544,6 +1544,8 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    ["operatingCashFlow","totalCashFromOperatingActivities","freeCashFlow","capitalExpenditures","capitalExpenditure"].some(k=>hasNumeric(row?.[k]))
   ));
  });
+ const hasComparableMarginEvidence=audits.some(a=>Array.isArray(a?.calculations?.marginComparisons)&&a.calculations.marginComparisons.length>1)||items.some(item=>["quarterlyIncome","annualIncome"].some(key=>{const rows=item?.fundamentals?.[key];return Array.isArray(rows)&&rows.filter(row=>hasNumeric(row?.totalRevenue)&&hasNumeric(row?.netIncome??row?.netIncomeToCommon)).length>1;}));
+ const hasComparableExpenseEvidence=items.some(item=>["quarterlyIncome","annualIncome"].some(key=>{const rows=item?.fundamentals?.[key];return Array.isArray(rows)&&rows.filter(row=>["totalOperatingExpenses","totalExpenses","costOfRevenue","costOfGoodsSold","researchDevelopment"].some(k=>hasNumeric(row?.[k]))).length>1;}));
  const hasHistoricalLossEvidence=audits.some(a=>Array.isArray(a?.calculations?.netIncomeComparisons)&&a.calculations.netIncomeComparisons.length>0)||
   items.some(item=>["quarterlyIncome","annualIncome"].some(key=>{const rows=item?.fundamentals?.[key];return Array.isArray(rows)&&rows.filter(row=>hasNumeric(row?.netIncome)||hasNumeric(row?.netIncomeToCommon)).length>1;}));
  const hasValuationEvidence=items.some(item=>{
@@ -1588,10 +1590,18 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
    const numericTokens=[...sentence.matchAll(/\d[\d.,]*/g)].map(m=>m[0]);
    const unsupportedNumber=numericTokens.some(token=>!hasContextNumber(token));
    const unsupportedFinancialStrength=/(?:situación financiera|balance|solidez financiera).{0,70}\b(?:sólida|saneada|robusta|fuerte|excelente)\b/i.test(sentence)&&!hasBalanceField("debt");
+    const unsupportedCashGeneration=/(?:alta|elevada|gran|fuerte|sólida)\s+(?:capacidad\s+de\s+)?generación\s+de\s+caja|capacidad\s+(?:alta|elevada|fuerte|sólida)\s+para\s+generar\s+(?:caja|efectivo)|generador\s+de\s+caja/i.test(sentence)&&!hasCashFlowEvidence;
+    const unsupportedCashPosition=/(?:base|posición|reservas?|saldo|nivel)\s+(?:de\s+)?(?:efectivo|caja|tesorería).{0,55}\b(?:robust|sólid|elevad|ampli|holgad|fuerte|abundant)|\b(?:efectivo|caja|tesorería)\s+(?:robust|sólid|elevad|ampli|holgad|fuerte|abundant)/i.test(sentence)&&!hasBalanceField("cash");
+    const unsupportedManageableDebt=/(?:deuda|endeudamiento).{0,55}\b(?:manejable|controlada|asumible|moderada|contenido|baja|reducida)\b/i.test(sentence)&&(!hasBalanceField("debt")||!hasBalanceField("cash"));
+    const unsupportedCostCausality=/(?:costes|costos|materias primas|logística|gastos operativos|inversión en software).{0,100}(?:erosion|presion|reduc|merm|explic|provoc|lastran).{0,70}(?:rentabilidad|margen|beneficio)|(?:erosion|presion|reduc|merm|lastran).{0,70}(?:rentabilidad|margen|beneficio).{0,70}(?:costes|costos|materias primas|logística|gastos operativos|software)/i.test(sentence)&&!(hasComparableMarginEvidence&&hasComparableExpenseEvidence);
    const unsupportedRevenueTrend=/(?:crecimiento\s+(?:significativo|impresionante|constante|sostenido|fuerte)|ha\s+crecido|ha\s+aumentado|aumento\s+de|incremento\s+de).{0,140}(?:demanda|ventas|producci[oó]n|ingresos|facturaci[oó]n|negocio|(?:en\s+)?(?:los\s+)?[uú]ltimos\s+a[nñ]os|hist[oó]ricamente)/i.test(sentence)&&!audits.some(a=>a?.calculations?.revenueYoY);
    if(unsupportedWirelessCharging){unsupportedFinanceCodes.add("unsupported_product_technology_claim_removed");return false;}
    if(debtClaim&&!hasBalanceField("debt")){unsupportedFinanceCodes.add("unsupported_debt_claim_removed");return false;}
    if(cashFlowClaim&&!hasCashFlowEvidence){unsupportedFinanceCodes.add("unsupported_cash_flow_claim_removed");return false;}
+    if(unsupportedCashGeneration){unsupportedFinanceCodes.add("unsupported_cash_generation_claim_removed");return false;}
+    if(unsupportedCashPosition){unsupportedFinanceCodes.add("unsupported_cash_position_claim_removed");return false;}
+    if(unsupportedManageableDebt){unsupportedFinanceCodes.add("unsupported_manageable_debt_claim_removed");return false;}
+    if(unsupportedCostCausality){unsupportedFinanceCodes.add("unsupported_cost_causality_claim_removed");return false;}
    if(historicalLossClaim&&!hasHistoricalLossEvidence){unsupportedFinanceCodes.add("unsupported_historical_loss_claim_removed");return false;}
    if(unsupportedValuation&&!hasValuationEvidence){unsupportedFinanceCodes.add("unsupported_valuation_claim_removed");return false;}
    if(unsupportedUpside){unsupportedFinanceCodes.add("unsupported_upside_claim_removed");return false;}
@@ -1608,6 +1618,10 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
  if(unsupportedFinanceCodes.has("unsupported_product_technology_claim_removed"))warnings.push({code:"unsupported_product_technology_claim_removed",severity:"medium",message:"Se retiró una afirmación concreta sobre tecnología de producto que no aparece respaldada en la investigación."});
  if(unsupportedFinanceCodes.has("unsupported_debt_claim_removed"))warnings.push({code:"unsupported_debt_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre deuda o endeudamiento porque esta consulta no contiene una cifra de deuda verificable. Esto no implica que la empresa no tenga deuda."});
  if(unsupportedFinanceCodes.has("unsupported_cash_flow_claim_removed"))warnings.push({code:"unsupported_cash_flow_claim_removed",severity:"high",message:"Se retiraron afirmaciones sobre generación o consumo de caja porque no hay flujos de efectivo con periodo verificable."});
+  if(unsupportedFinanceCodes.has("unsupported_cash_generation_claim_removed"))warnings.push({code:"unsupported_cash_generation_claim_removed",severity:"high",message:"Se retiró una afirmación sobre capacidad de generación de caja porque no hay flujos de efectivo verificables."});
+  if(unsupportedFinanceCodes.has("unsupported_cash_position_claim_removed"))warnings.push({code:"unsupported_cash_position_claim_removed",severity:"high",message:"Se retiró una afirmación sobre una posición de efectivo robusta porque no hay datos de caja verificables."});
+  if(unsupportedFinanceCodes.has("unsupported_manageable_debt_claim_removed"))warnings.push({code:"unsupported_manageable_debt_claim_removed",severity:"high",message:"Se retiró una valoración de deuda manejable porque faltan datos verificables de deuda y caja."});
+  if(unsupportedFinanceCodes.has("unsupported_cost_causality_claim_removed"))warnings.push({code:"unsupported_cost_causality_claim_removed",severity:"medium",message:"Se retiró una explicación causal sobre costes y rentabilidad porque no hay series comparables de márgenes y gastos que la demuestren."});
  if(unsupportedFinanceCodes.has("unsupported_historical_loss_claim_removed"))warnings.push({code:"unsupported_historical_loss_claim_removed",severity:"high",message:"Se retiró una afirmación de pérdidas históricas recurrentes porque no hay una serie comparable que la respalde."});
  if(unsupportedFinanceCodes.has("unsupported_valuation_claim_removed"))warnings.push({code:"unsupported_valuation_claim_removed",severity:"medium",message:"Se retiró una conclusión sobre precio caro o valoración elevada porque faltan múltiplos o referencias de valoración."});
  if(unsupportedFinanceCodes.has("unsupported_upside_claim_removed"))warnings.push({code:"unsupported_upside_claim_removed",severity:"medium",message:"Se retiró una afirmación de potencial de revalorización que no estaba apoyada por una valoración o comparación de precio."});
