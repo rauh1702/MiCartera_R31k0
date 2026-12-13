@@ -3390,31 +3390,27 @@ export default {
               ticker:String(p.ticker||"").toUpperCase(),
               pesoPct:portfolioTotalEUR?Number((Number(p.marketValueEUR)/portfolioTotalEUR*100).toFixed(2)):null
             }));
-          const stockActionPattern=/\\b(reducir|reduzca|reducción|reduciría|vender|venta|vendería|recortar|recorte|deshacer(?:se)? de|salir de)\\b/i;
+          const stockActionPattern=/\b(reducir|reduzca|reducción|reduciría|vender|venta|vendería|recortar|recorte|deshacer(?:se)? de|salir de)\b/i;
           const materialConcentrationPct=20;
-          const lines=guardedAnswer.split("\\n");
+          const lines=guardedAnswer.split("\n");
           const keptLines=[];
           for(const line of lines){
+            const lowerLine=line.toLowerCase();
             const mentionedStocks=individualPositions.filter(p=>
-              (p.ticker&&new RegExp("\\b"+p.ticker.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")+"\\b","i").test(line)) ||
-              (p.nombre&&p.nombre.length>=4&&line.toLowerCase().includes(p.nombre.toLowerCase()))
+              (p.ticker&&lowerLine.includes(p.ticker.toLowerCase())) ||
+              (p.nombre&&p.nombre.length>=4&&lowerLine.includes(p.nombre.toLowerCase()))
             );
             const recommendsReduction=stockActionPattern.test(line);
             if(recommendsReduction&&mentionedStocks.length){
               const materiallyConcentrated=mentionedStocks.filter(p=>
                 Number.isFinite(p.pesoPct)&&p.pesoPct>=materialConcentrationPct
               );
-              if(!materiallyConcentrated.length){
-                // No se recomienda vender/reducir una acción sin concentración individual material.
-                continue;
-              }
+              if(!materiallyConcentrated.length)continue;
               let revisedLine=line;
               for(const stock of materiallyConcentrated){
-                if(!new RegExp("\\d+(?:[.,]\\d+)?\\s*%").test(revisedLine)){
-                  revisedLine=revisedLine.replace(
-                    new RegExp(stock.ticker?"("+stock.ticker.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")+")":"("+stock.nombre.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")+")","i"),
-                    "$1 (representa el "+stock.pesoPct.toFixed(2).replace(".",",")+"% de la cartera; la propuesta se basa en concentración)"
-                  );
+                if(!/\d+(?:[.,]\d+)?\s*%/.test(revisedLine)){
+                  const stockLabel=stock.ticker||stock.nombre;
+                  revisedLine=revisedLine.replace(stockLabel,stockLabel+" (representa el "+stock.pesoPct.toFixed(2).replace(".",",")+"% de la cartera; propuesta basada en concentración)");
                 }
               }
               keptLines.push(revisedLine);
@@ -3422,7 +3418,7 @@ export default {
               keptLines.push(line);
             }
           }
-          guardedAnswer=keptLines.join("\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+          guardedAnswer=keptLines.join("\n").replace(/\n{3,}/g,"\n\n").trim();
 
           const individualPct=Number(portfolioAnalysis.distribucion?.acciones_individuales?.pesoPct)||0;
           const unclassifiedPct=Number(portfolioAnalysis.distribucion?.sin_clasificar?.pesoPct)||0;
@@ -3437,19 +3433,19 @@ export default {
                 : largestPosition&&Number(largestPosition.pesoPct)>=materialConcentrationPct
                   ? "La principal debilidad es la concentración en "+largestPosition.nombre+": representa el "+Number(largestPosition.pesoPct).toFixed(2).replace(".",",")+"% del valor total."
                   : "Con los valores disponibles no aparece una desviación clara frente al objetivo; conviene mantener las aportaciones previstas a ETF y vigilar la concentración por posición.";
-          const brokenDiagnosis=/La mayor debilidad de la cartera es la\\s*(?=\\n|$)/i;
+          const brokenDiagnosis=/La mayor debilidad de la cartera es la\s*(?=\n|$)/i;
           if(brokenDiagnosis.test(guardedAnswer)){
-            guardedAnswer=guardedAnswer.replace(brokenDiagnosis,deterministicWeakness+"\\n");
+            guardedAnswer=guardedAnswer.replace(brokenDiagnosis,deterministicWeakness+"\n");
           }
           // No entregar una última línea manifiestamente cortada por límite de generación.
-          const answerLines=guardedAnswer.split("\\n");
+          const answerLines=guardedAnswer.split("\n");
           const lastNonEmpty=answerLines.map((line,index)=>({line,index})).filter(x=>x.line.trim()).pop();
-          if(lastNonEmpty&&/(?:\\b(?:la|el|los|las|un|una|de|del|con|para|por|que|y|o|en|a)\\s*)$/i.test(lastNonEmpty.line.trim())&&
+          if(lastNonEmpty&&/(?:\b(?:la|el|los|las|un|una|de|del|con|para|por|que|y|o|en|a)\s*)$/i.test(lastNonEmpty.line.trim())&&
              !/[.!?…:]$/.test(lastNonEmpty.line.trim())){
-            answerLines[lastNonEmpty.index]=lastNonEmpty.line.replace(/\\s+\\S+\\s*$/,"").trim();
-            guardedAnswer=answerLines.join("\\n").trim();
+            answerLines[lastNonEmpty.index]=lastNonEmpty.line.replace(/\s+\S+\s*$/,"").trim();
+            guardedAnswer=answerLines.join("\n").trim();
           }
-          if(!guardedAnswer)guardedAnswer=deterministicWeakness+"\\n\\nRecomendación: mantén las aportaciones periódicas a los ETF de tu estrategia y revisa todas las acciones individuales por su tesis de negocio, peso y riesgo, no por su rentabilidad pasada.";
+          if(!guardedAnswer)guardedAnswer=deterministicWeakness+"\n\nRecomendación: mantén las aportaciones periódicas a los ETF de tu estrategia y revisa todas las acciones individuales por su tesis de negocio, peso y riesgo, no por su rentabilidad pasada.";
         }
         const sourcesUsed=[];
         for(const item of research){
