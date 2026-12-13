@@ -3178,10 +3178,22 @@ export default {
         const portfolioPositions=positions.filter(p=>Number.isFinite(Number(p.marketValueEUR))&&Number(p.marketValueEUR)>0);
         const portfolioTotalEUR=portfolioPositions.reduce((sum,p)=>sum+Number(p.marketValueEUR),0);
         const classifyPortfolioAsset=p=>{
-          const label=[p.type,p.category].filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+          const label=String(p.type||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
           if(/\b(etf|fondo|indexado|index fund)\b/.test(label))return "ETF";
           if(/\b(etc|materia prima|commodit|metales?|oro|plata)\b/.test(label))return "materias_primas";
           if(/\b(accion(?:es)?|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
+          const isin=String(p.isin||"").toUpperCase().replace(/\s/g,"");
+          const ticker=String(p.ticker||"").toUpperCase().replace(/\s/g,"");
+          const known={
+            "SE0003917798":"acciones_individuales","US68236F1030":"acciones_individuales","US68236H2040":"acciones_individuales",
+            "US69012T3059":"acciones_individuales","ES0118594417":"acciones_individuales","US28657F1030":"acciones_individuales",
+            "IE00BFMXXD54":"ETF","IE00BG0J4C88":"ETF","IE00BMFKG444":"ETF",
+            "IE00B4ND3602":"materias_primas","IE00B4NCWG09":"materias_primas"
+          };
+          if(known[isin])return known[isin];
+          if(["SIVE.ST","SIVE","ONDS","OTLK","IDR.MC","IDR","9HA"].includes(ticker))return "acciones_individuales";
+          if(["VUAA.MI","VUAA","L0CK.DE","L0CK","XNAS.MI","XNAS"].includes(ticker))return "ETF";
+          if(["PPFB.DE","SGLN.L","SSLN","PPFD"].includes(ticker))return "materias_primas";
           return "sin_clasificar";
         };
         const portfolioGroups={ETF:0,acciones_individuales:0,materias_primas:0,sin_clasificar:0};
@@ -3310,7 +3322,7 @@ export default {
          const contextBrief={
           fecha:context.generatedAt||context.updatedAt||null,
           pregunta:cleanMessages[cleanMessages.length-1]?.content||"",
-          cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,analisisDeterminista:portfolioAnalysis,posiciones:positions.slice(0,15)}:undefined,
+          cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,analisisDeterminista:portfolioAnalysis,posiciones:[...positions].sort((a,b)=>(Number(b.marketValueEUR)||0)-(Number(a.marketValueEUR)||0)).slice(0,40)}:undefined,
           investigacion:research.map(x=>({
             ticker:x.symbol,empresa:x.name||x.companyName,estado:x.status,
             identidad:x.identity?{validada:x.identity.validated??x.identity.valid,nombre:x.identity.companyName}:null,
@@ -3327,9 +3339,11 @@ export default {
         const system=[
           ...(portfolioOnlyIntent?[
             "ANÁLISIS DE CARTERA: empieza por la distribución REAL calculada en analisisDeterminista. Usa los pesos y valores facilitados; no los estimes visualmente ni confundas pérdida monetaria con peso o riesgo.",
-            "CONTRASTE DE ESTRATEGIA: el objetivo del usuario es aproximadamente 80% ETF y 20% acciones individuales, con materias primas aparte. Compara la distribución real con ese objetivo; señala desviaciones cuantificadas solo si la clasificación disponible permite hacerlo. Si hay activos sin clasificar, dilo brevemente y no los fuerces a una categoría.",
+            "CONTRASTE DE ESTRATEGIA: el objetivo del usuario es aproximadamente 80% ETF y 20% acciones individuales, con materias primas aparte. Compara la distribución real con ese objetivo; señala desviaciones cuantificadas solo si la clasificación disponible permite hacerlo. Si hay activos sin clasificar, dilo brevemente y no los fuerces a una categoría. Si la mayor parte del valor está sin clasificar, está PROHIBIDO afirmar que casi todo son acciones individuales o small-caps.",
+            "REGLA DE CLASIFICACIÓN: usa primero el tipo del activo y, si falta, las equivalencias verificadas por ISIN/ticker que aparecen en el resumen. La categoría sectorial (DEFENSA, TECH, BIOTECH, INDICES, METALES) no es el tipo de instrumento y no basta por sí sola para clasificarlo.",
+            "REGLA DE APORTACIONES: el usuario prioriza las aportaciones periódicas a ETF y no quiere reforzar ahora sus acciones individuales. No recomiendes aumentar INDRA ni otras acciones individuales por haber dado resultado positivo. No conviertas una posición ganadora en una recomendación de compra automática.",
             "DIAGNÓSTICO: identifica la debilidad principal por su impacto en la cartera: concentración por activo, exceso de acciones individuales frente al objetivo, solapamiento entre ETF, concentración sectorial/geográfica, volatilidad o falta de diversificación. Prioriza lo que los datos demuestran; no afirmes concentración sectorial si faltan categorías fiables.",
-            "RECOMENDACIONES: propone como máximo tres cambios concretos, ordenados por impacto y coherentes con el horizonte largo y aportaciones periódicas del usuario. Distingue ajustes mediante nuevas aportaciones de ventas. No recomiendes vender una posición solo porque esté en pérdidas ni añadas bonos, ETF de dividendos u otros productos por defecto. Respeta que la parte ETF es el núcleo patrimonial y las acciones individuales son una parte de mayor riesgo.",
+            "RECOMENDACIONES: propone como máximo tres cambios concretos, ordenados por impacto y coherentes con el horizonte largo y aportaciones periódicas del usuario. Prioriza dirigir nuevas aportaciones a los ETF elegidos antes que proponer ventas. Distingue ajustes mediante nuevas aportaciones de ventas. No recomiendes vender una posición solo porque esté en pérdidas ni añadas bonos, ETF de dividendos u otros productos por defecto. Respeta que la parte ETF es el núcleo patrimonial y las acciones individuales son una parte de mayor riesgo.",
             "CONTROL DE DATOS: si faltan valores de mercado, clasificación, objetivo o datos actuales, limita solo esa conclusión. No inventes posiciones ni porcentajes. No confundas ETF temático con acción individual ni materias primas con ETF."
           ]:[]),
           "Eres WARREN, analista de inversión independiente. Responde en español de España, con criterio propio, claridad y naturalidad.",
