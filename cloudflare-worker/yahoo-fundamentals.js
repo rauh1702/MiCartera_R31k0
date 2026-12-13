@@ -3376,9 +3376,63 @@ export default {
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
         const generalGuardrails=applyGeneralFinancialGuardrails(answer,research);
         // Los avisos deterministas siguen disponibles en analysisReview, pero no ensucian la respuesta conversacional.
-        const guardedAnswer=String(generalGuardrails.answer||answer)
+        let guardedAnswer=String(generalGuardrails.answer||answer)
           .replace(/\n{0,2}### Revisión de coherencia financiera[\s\S]*$/i,"")
           .trim();
+
+        // Controles deterministas exclusivos del análisis global de cartera.
+        // Evitan recomendaciones de venta sin peso verificable y reparan diagnósticos truncados.
+        if(portfolioOnlyIntent){
+          const ondasPosition=portfolioTopPositions.find(p=>
+            String(p.ticker||"").toUpperCase()==="ONDS" ||
+            /\bONDAS\b/i.test(String(p.nombre||""))
+          );
+          const ondasWeight=ondasPosition&&Number.isFinite(Number(ondasPosition.pesoPct))
+            ?Number(ondasPosition.pesoPct):null;
+          const recommendsOndasReduction=/\b(ondas)\b/i.test(guardedAnswer)&&
+            /\b(reducir|reduzca|reducción|reduciría|vender|venta|recortar|recorte)\b/i.test(guardedAnswer);
+
+          if(recommendsOndasReduction){
+            if(ondasWeight===null||ondasWeight<20){
+              guardedAnswer=guardedAnswer.split("\n").filter(line=>
+                !(/\bONDAS\b/i.test(line)&&/\b(reducir|reduzca|reducción|reduciría|vender|venta|recortar|recorte)\b/i.test(line))
+              ).join("\n").replace(/\n{3,}/g,"\n\n").trim();
+            }else{
+              guardedAnswer=guardedAnswer.split("\n").map(line=>
+                /\bONDAS\b/i.test(line)&&/\b(reducir|reduzca|reducción|reduciría|vender|venta|recortar|recorte)\b/i.test(line)&&
+                !/\d+(?:[.,]\d+)?\s*%/.test(line)
+                  ? line.replace(/(ONDAS)/i,"$1 (representa el "+ondasWeight.toFixed(2).replace(".",",")+"% de la cartera; la propuesta se basa en concentración)")
+                  : line
+              ).join("\n");
+            }
+          }
+
+          const etfPct=Number(portfolioAnalysis.distribucion?.ETF?.pesoPct)||0;
+          const individualPct=Number(portfolioAnalysis.distribucion?.acciones_individuales?.pesoPct)||0;
+          const unclassifiedPct=Number(portfolioAnalysis.distribucion?.sin_clasificar?.pesoPct)||0;
+          const largest=portfolioTopPositions[0];
+          const deterministicWeakness=individualPct>20
+            ? "La principal debilidad es el peso de las acciones individuales: "+individualPct.toFixed(2).replace(".",",")+"% de la cartera, por encima del objetivo orientativo del 20%."
+            : largest&&Number(largest.pesoPct)>=20
+              ? "La principal debilidad es la concentración en "+largest.nombre+": representa el "+Number(largest.pesoPct).toFixed(2).replace(".",",")+"% del valor de la cartera."
+              : unclassifiedPct>=20
+                ? "La principal limitación del diagnóstico es que el "+unclassifiedPct.toFixed(2).replace(".",",")+"% de la cartera está sin clasificar; no sería fiable atribuirle una debilidad por tipo de activo."
+                : "Con los valores disponibles no aparece una desviación clara frente al objetivo; conviene mantener las aportaciones previstas a ETF y vigilar la concentración por posición.";
+          const brokenDiagnosis=/La mayor debilidad de la cartera es la\s*(?=\n|$)/i;
+          if(brokenDiagnosis.test(guardedAnswer)){
+            guardedAnswer=guardedAnswer.replace(brokenDiagnosis,deterministicWeakness+"\n");
+          }
+          // No entregar una última línea manifiestamente cortada por límite de generación.
+          const answerLines=guardedAnswer.split("\n");
+          const lastNonEmpty=answerLines.map((line,index)=>({line,index})).filter(x=>x.line.trim()).pop();
+          if(lastNonEmpty&&/(?:\b(?:la|el|los|las|un|una|de|del|con|para|por|que|y|o|en|a)\s*)$/i.test(lastNonEmpty.line.trim())&&
+             !/[.!?…:]$/.test(lastNonEmpty.line.trim())){
+            answerLines[lastNonEmpty.index]=lastNonEmpty.line.replace(/\s+\S+\s*$/,"").trim();
+            guardedAnswer=answerLines.join("\n").trim();
+          }
+          // Si el filtrado deja una respuesta vacía, se conserva un diagnóstico breve basado en cálculos.
+          if(!guardedAnswer)guardedAnswer=deterministicWeakness+"\n\nRecomendación: mantén las aportaciones periódicas a los ETF de tu estrategia y revisa las acciones individuales por su tesis de negocio, no por su rentabilidad pasada.";
+        }
         const sourcesUsed=[];
         for(const item of research){
           if(item.investorRelations?.status==="available"&&item.investorRelations.url&&/^https:\/\//i.test(item.investorRelations.url)){
