@@ -3254,7 +3254,7 @@ export default {
         const questionKey=normalizeResearchLabel(currentQuestion);
         const queryTokens=new Set(questionKey.split(/\s+/).filter(t=>t.length>=4));
         const matchesCurrentQuestion=x=>{
-          const aliases=[x?.symbol,x?.ticker,x?.name,x?.companyName,x?.sec?.companyName,x?.sec?.identity?.companyName,x?.fundamentals?.profile?.longName,x?.fundamentals?.profile?.name].filter(Boolean).map(v=>normalizeResearchLabel(String(v)));
+          const aliases=[x?.symbol,x?.ticker,x?.name,x?.companyName,x?.identity?.requestedName,x?.identity?.returnedName,x?.identity?.companyName,x?.identity?.legalName,x?.quoteSearchIdentity?.requestedName,x?.quoteSearchIdentity?.returnedName,x?.quoteSearchIdentity?.companyName,x?.requestAudit?.requestedName,x?.sec?.companyName,x?.sec?.identity?.companyName,x?.fundamentals?.profile?.longName,x?.fundamentals?.profile?.name].filter(Boolean).map(v=>normalizeResearchLabel(String(v)));
           return aliases.some(alias=>{
             if(!alias)return false;
             if((" "+questionKey+" ").includes(" "+alias+" "))return true;
