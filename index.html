@@ -3755,8 +3755,8 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             utterance.lang = 'es-ES';
             utterance.rate = 1;
             const voices = window.speechSynthesis.getVoices();
-            const spanishVoice = voices.find(voice => /^es(-|_)/i.test(voice.lang) && /españa|spanish|helena|monica|jorge/i.test(voice.name))
-                || voices.find(voice => /^es(-|_)/i.test(voice.lang));
+            const spanishMaleVoice = voices.find(voice => /^es(-|_)/i.test(voice.lang) && /jorge|pablo|diego|alvaro|álvaro|miguel|carlos|juan|antonio|daniel|raul|raúl|male|mascul/i.test(voice.name));
+            const spanishVoice = spanishMaleVoice || voices.find(voice => /^es(-|_)/i.test(voice.lang));
             if (spanishVoice) utterance.voice = spanishVoice;
             window.speechSynthesis.speak(utterance);
         }
