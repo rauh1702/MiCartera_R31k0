@@ -23,7 +23,7 @@ function setStatus(message, bad=false){
 }
 function startWorker(){
   if(worker)return worker;
-  worker=new Worker("./transformers-worker.js?v=2",{type:"module"});
+  worker=new Worker("./transformers-worker.js?v=3",{type:"module"});
   worker.onmessage=(event)=>{
     const data=event.data||{};
     if(data.type==="log") log(data.message);
