@@ -1825,7 +1825,6 @@ async function runWarrenAI(env, options) {
         if(!answer||candidate.finishReason==="MAX_TOKENS") throw new Error("Gemini no completó la respuesta (finishReason="+String(candidate.finishReason||"no indicado")+", "+answer.length+" caracteres).");
         return {answer,model:"gemini-3.8-flash"};
       }
-    }
     },
     {
       name:"cloudflare",
@@ -1859,7 +1858,7 @@ async function runWarrenAI(env, options) {
         providerAttempts:attempts,
         qualityTier:usedFallback?"standard":"preferred",
         ...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),
-        ...(usedFallback?{fallbackNotice:"AVISO: Groq no ha podido completar esta consulta. WARREN ha utilizado Gemini como motor de respaldo."}:{})
+        ...(usedFallback?{fallbackNotice:"AVISO: Groq no ha podido completar esta consulta. WARREN ha utilizado "+(provider.name==="gemini"?"Gemini":"Cloudflare Workers AI")+" como motor de respaldo."}:{})
       };
     }catch(error){
       const message=String(error?.message||error).slice(0,500);
