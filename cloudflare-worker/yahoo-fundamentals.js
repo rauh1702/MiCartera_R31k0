@@ -1844,6 +1844,7 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
  */
 async function runWarrenAI(env, options) {
   const messages=Array.isArray(options?.messages)?options.messages:[];
+  const images=Array.isArray(options?.images)?options.images:[];
   const attempts=[];
   const failures=[];
   const providers=[
@@ -1879,9 +1880,15 @@ async function runWarrenAI(env, options) {
       run:async()=>{
         if(!env?.GEMINI_API_KEY) throw new Error("Falta el Secret GEMINI_API_KEY.");
         const system=String(messages.find(m=>m.role==="system")?.content||"");
-        const contents=messages.filter(m=>m.role!=="system").map(m=>({
+        const conversationMessages=messages.filter(m=>m.role!=="system");
+        let lastUserIndex=-1;
+        conversationMessages.forEach((m,i)=>{if(m.role==="user")lastUserIndex=i;});
+        const contents=conversationMessages.map((m,i)=>({
           role:m.role==="assistant"?"model":"user",
-          parts:[{text:String(m.content||"")}]
+          parts:[
+            {text:String(m.content||"")},
+            ...(images.length&&i===lastUserIndex?images.map(image=>({inlineData:{mimeType:image.mimeType,data:image.data}})):[])
+          ]
         }));
         const response=await fetchWithTimeout(
           "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
@@ -1937,6 +1944,12 @@ async function runWarrenAI(env, options) {
       }
     }
   ];
+  // Las consultas con imágenes requieren visión: se envían exclusivamente a Gemini.
+  // No se pasan imágenes a motores de texto ni se permite una respuesta que finja haberlas visto.
+  if(images.length){
+    const visionProvider=providers.find(provider=>provider.name==="gemini");
+    providers.splice(0,providers.length,...(visionProvider?[visionProvider]:[]));
+  }
   for(const provider of providers){
     const started=Date.now();
     try{
@@ -1945,13 +1958,14 @@ async function runWarrenAI(env, options) {
       const qualityAudit=validateWarrenResponseQuality(deduped.answer,messages);
       if(qualityAudit.status!=="passed") throw new Error("La respuesta no superó el control básico de calidad: "+qualityAudit.issues.join(", "));
       attempts.push({provider:provider.name,status:"success",durationMs:Date.now()-started,model:generated.model,qualityAudit,duplicateParagraphsRemoved:deduped.removed});
-      const usedFallback=provider.name!=="groq";
+      const usedFallback=!images.length&&provider.name!=="groq";
       return {
         response:deduped.answer,
         model:generated.model,
         provider:provider.name,
         providerAttempts:attempts,
-        qualityTier:usedFallback?"standard":"preferred",
+        qualityTier:images.length?"visual":(usedFallback?"standard":"preferred"),
+        ...(images.length?{imagesAnalyzed:images.length}:{}),
         ...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),
         ...(usedFallback?{fallbackNotice:"AVISO: Groq no ha podido completar esta consulta. WARREN ha utilizado "+(provider.name==="gemini"?"Gemini":provider.name==="openrouter"?"OpenRouter gratuito":"Cloudflare Workers AI")+" como motor de respaldo."}:{})
       };
@@ -3257,9 +3271,21 @@ export default {
     if (url.pathname === "/ai/warren-chat" && request.method === "POST") {
       try {
         const raw = await request.text();
-        if (!raw || raw.length > 96000) return json({ error: "La consulta o el contexto superan el límite máximo de 96 KB." }, 413, origin);
+        if (!raw || raw.length > 5600000) return json({ error: "La consulta, el contexto y las imágenes superan el límite máximo permitido." }, 413, origin);
         const data = JSON.parse(raw), context = data?.context;
         const messages = Array.isArray(data?.messages) ? data.messages : [];
+        const rawImages=Array.isArray(data?.images)?data.images:[];
+        if(rawImages.length>4)return json({error:"Puedes adjuntar hasta 4 imágenes por consulta."},400,origin);
+        let imagePayloadSize=0;
+        const images=rawImages.map((image,index)=>{
+          const mimeType=String(image?.mimeType||"").toLowerCase();
+          const encoded=String(image?.data||"");
+          if(!["image/jpeg","image/png","image/webp"].includes(mimeType))throw new Error("La imagen "+(index+1)+" tiene un formato no compatible.");
+          if(!encoded||encoded.length>1250000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw new Error("La imagen "+(index+1)+" no contiene datos válidos o supera el tamaño permitido.");
+          imagePayloadSize+=encoded.length;
+          return {mimeType,data:encoded};
+        });
+        if(imagePayloadSize>5000000)return json({error:"El conjunto de imágenes supera el tamaño máximo permitido."},413,origin);
         if (!context || typeof context !== "object") return json({ error: "No se ha recibido el contexto financiero de MiCartera." }, 400, origin);
         if (!messages.length || messages.length > 14) return json({ error: "El historial de conversación no es válido." }, 400, origin);
         const cleanMessages = messages.filter(m => m && ["user","assistant"].includes(m.role) && typeof m.content === "string").slice(-4).map((m,i,a) => ({ role:m.role, content:m.content.slice(-(i===a.length-1?1200:650)) }));
@@ -3593,6 +3619,7 @@ export default {
             "CONTROL DE DATOS: si faltan valores de mercado, clasificación, objetivo o datos actuales, limita solo esa conclusión. No inventes posiciones ni porcentajes. No confundas ETF temático con acción individual ni materias primas con ETF."
           ]:[]),
           "Eres WARREN, analista de inversión independiente. Responde en español de España, con criterio propio, claridad y naturalidad.",
+          "IMÁGENES: cuando el usuario adjunte fotografías o capturas, examina directamente su contenido visual y relaciónalo con su pregunta. Describe solo lo que realmente se ve; lee cifras y textos con cautela, señala si son ilegibles y no inventes datos que no aparezcan. En capturas de broker distingue valor, variación, número de títulos, precio medio y resultado; no supongas que todos los datos están visibles. En gráficos describe lo observable, pero no presentes patrones como certezas ni deduzcas precios futuros. Si hay varias imágenes, relaciónalas entre sí. Si una imagen no permite concluir algo, dilo con claridad.",
           "OBJETIVO: responde a la pregunta con criterio propio. En una opinión general, explica qué te convence del negocio, qué te preocupa y cuál es tu lectura final. No hagas una auditoría contable ni una descripción promocional de la empresa.",
           "FORMATO: en consultas generales, máximo 120-150 palabras y tres apartados breves: «Qué me convence», «Qué me preocupa» y «Mi lectura». En cada apartado ve al motivo, no a una lista de características. No repitas la pregunta ni añadas avisos técnicos o una sección de seguimiento salvo que sea realmente útil.",
           "HECHOS Y OPINIÓN: separa expresamente los hechos disponibles de tu interpretación. Presenta como hecho solo lo respaldado por el contexto (incluye periodo cuando sea una cifra); introduce las valoraciones con fórmulas como «mi lectura», «esto puede indicar» o «el riesgo que veo». No conviertas una inferencia razonable en un dato demostrado, pero tampoco evites opinar cuando los datos permitan hacerlo. No confundas magnitudes: beneficio neto y margen neto son resultados contables, no demuestran generación de caja; solo el flujo de caja permite valorar esta última. No deduzcas caja, deuda, solvencia o capacidad de financiación si esos datos no están disponibles.",
@@ -3610,7 +3637,7 @@ export default {
           contextJson
         ].join("\n");
         // WARREN usa su propio cerebro; no entra en el enrutador IA compartido.
-        const result = await runWarrenAI(env, { messages:[{role:"system",content:system},...cleanMessages], max_tokens:1300 });
+        const result = await runWarrenAI(env, { messages:[{role:"system",content:system},...cleanMessages], images, max_tokens:1300 });
         const answer = String(result?.response || result?.result?.response || "").trim().slice(0,11000);
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
         const generalGuardrails=applyGeneralFinancialGuardrails(answer,research);
