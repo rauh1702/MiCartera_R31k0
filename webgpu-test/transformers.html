@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prueba Transformers.js — MiCartera</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui;background:#10151d;color:#e8edf5}body{margin:0;padding:20px;max-width:850px;margin:auto}h1{font-size:1.5rem}.muted{color:#aab6c6;line-height:1.5}.card{background:#1a2431;border:1px solid #344255;border-radius:14px;padding:16px;margin:14px 0}.row{display:flex;gap:10px;flex-wrap:wrap}button,select{background:#26384d;color:white;border:1px solid #50647e;border-radius:9px;padding:11px 14px;font:inherit}button:disabled{opacity:.45}.primary{background:#176b54}#log,#answer{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c1118;padding:12px;border-radius:9px;max-height:300px;overflow:auto}#answer{line-height:1.5;min-height:50px}progress{width:100%;height:14px}.good{color:#7ee0ad}.bad{color:#ff9b9b}
+</style></head><body>
+<h1>Prueba alternativa: Transformers.js</h1>
+<p class="muted">Esta prueba utiliza un motor diferente de WebLLM y un modelo ONNX de Hugging Face. No modifica MiCartera ni utiliza una API de inferencia. Los archivos del modelo se descargan desde Hugging Face y se ejecutan localmente en este navegador.</p>
+<div class="card"><h2>1. Configuración</h2>
+<p class="muted">Modelo: Qwen2.5 0.5B Instruct, cuantización Q4. Dispositivo: WebGPU. Si falla, probaremos CPU/WASM en otra iteración.</p>
+<div class="row"><button id="load" class="primary">Descargar e iniciar modelo</button><button id="test" disabled>Ejecutar prueba financiera</button></div><progress id="progress" max="100" value="0"></progress><p id="status" class="muted">Modelo no cargado.</p></div>
+<div class="card"><h2>2. Respuesta del modelo</h2><div id="answer">Esperando a que se cargue el modelo.</div></div>
+<div class="card"><h2>3. Registro técnico</h2><div id="log">Esperando…</div></div>
+<p class="muted">La descarga inicial requiere Internet. La inferencia posterior se ejecuta en el dispositivo. Si Chrome cierra la pestaña o pierde el contexto gráfico, la prueba puede interrumpirse.</p>
+<script type="module">
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+const $=id=>document.getElementById(id);let generator=null,busy=false;
+function log(s){$("log").textContent=new Date().toLocaleTimeString()+" — "+s+"\n"+$("log").textContent}
+$("load").onclick=async()=>{
+ if(busy)return;busy=true;$("load").disabled=true;$("test").disabled=true;$("progress").value=0;
+ try{
+  log("Importando Transformers.js 3.8.1");
+  env.allowLocalModels=false;
+  generator=await pipeline("text-generation","onnx-community/Qwen2.5-0.5B-Instruct",{
+   dtype:"q4",device:"webgpu",
+   progress_callback:p=>{
+    if(p.status==="progress"&&p.total){const v=Math.round(p.loaded/p.total*100);$("progress").value=v;$("status").textContent="Descargando "+(p.file||"modelo")+" ("+v+"%)"}
+    else if(p.status==="initiate"){$("status").textContent="Preparando "+(p.file||"archivos")+"…"}
+    else if(p.status==="done"){log("Descargado: "+(p.file||"archivo"))}
+   }
+  });
+  $("status").innerHTML="<span class='good'>Modelo inicializado correctamente con WebGPU.</span>";$("test").disabled=false;log("Pipeline listo. Modelo Qwen2.5-0.5B-Instruct Q4 en WebGPU.");
+ }catch(e){generator=null;$("status").innerHTML="<span class='bad'>Error al cargar: "+(e.message||e)+"</span>";log("FALLO DE CARGA: "+(e.stack||e))}
+ finally{busy=false;$("load").disabled=false}
+};
+$("test").onclick=async()=>{
+ if(!generator||busy)return;busy=true;$("test").disabled=true;$("answer").textContent="Generando respuesta…";const start=performance.now();
+ const messages=[
+  {role:"system",content:"Eres un analista financiero prudente. Responde en español. Distingue QoQ (trimestre contra trimestre anterior) de YoY (mismo trimestre del año anterior). Calcula solo con datos suministrados y declara qué no puede concluirse."},
+  {role:"user",content:"Datos: ingresos del trimestre actual 28.046 millones USD; ingresos del trimestre anterior 28.236 millones USD; beneficio neto actual 787 millones USD. No tenemos ingresos del mismo trimestre del año anterior, deuda, caja ni flujo de caja.\n1) Calcula variación QoQ. 2) ¿Puedes calcular YoY? 3) ¿Puedes concluir que la situación financiera es sólida? 4) ¿Qué datos faltan para valorar la empresa? No inventes."}
+ ];
+ try{
+  const out=await generator(messages,{max_new_tokens:300, do_sample:false});
+  const text=out?.[0]?.generated_text;
+  let answer="";
+  if(Array.isArray(text)){answer=text.slice(messages.length).map(x=>x.content||"").join("\n")}
+  else if(typeof text==="string"){answer=text}
+  else{answer=JSON.stringify(out)}
+  $("answer").textContent=answer||JSON.stringify(out);
+  log("Generación completada en "+((performance.now()-start)/1000).toFixed(1)+" segundos.");
+ }catch(e){$("answer").textContent="Error de generación: "+(e.message||e);log("FALLO DE GENERACIÓN: "+(e.stack||e))}
+ finally{busy=false;$("test").disabled=!generator}
+};
+</script></body></html>
