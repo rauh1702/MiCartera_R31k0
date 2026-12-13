@@ -1703,61 +1703,38 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
  const blocks=[];
  const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
  const money=(value,currency="USD")=>{
-  if(!hasNumber(value))return "No disponible";
-  const n=Number(value);
-  return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(n);
+  if(!hasNumber(value))return null;
+  try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
+  catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
  };
- const pct=value=>{
-  if(!hasNumber(value))return "No disponible";
-  const n=Number(value);
-  return (n>0?"+":"")+n.toFixed(2).replace(".",",")+" %";
- };
+ const pct=value=>hasNumber(value)?((Number(value)>0?"+":"")+Number(value).toFixed(1).replace(".",",")+" %"):null;
  for(const item of items.slice(0,2)){
   const audit=item?.audit;
   if(!audit)continue;
   const latest=audit.periods?.latestIncome||null;
   const calc=audit.calculations||{};
   const margin=calc.latestPeriodMargins||calc.latestQuarterMargins||null;
-  const currency=latest?.currency||"USD";
-  const lines=["### Datos financieros extraídos de la auditoría · "+String(item.name||item.symbol||"Empresa")];
-  if(latest){
-   lines.push("- **Ingresos ("+String(latest.periodType||"periodo no especificado")+" · "+String(latest.periodEnd||"fecha no disponible")+"):** "+money(latest.revenue,currency));
-   lines.push("- **Beneficio neto:** "+money(latest.netIncome,currency));
-   lines.push("- **Fuente:** "+String(latest.source||"Yahoo Finance")+"; dato del proveedor, no verificado independientemente.");
-  }else{
-   lines.push("- **Ingresos y beneficio neto:** no disponibles en la auditoría financiera recibida.");
-  }
-  if(margin&&hasNumber(margin.netMarginPct))lines.push("- **Margen neto calculado:** "+pct(margin.netMarginPct)+" (beneficio neto / ingresos del mismo periodo).");
-  const qoq=calc.revenueQoQ;
-  if(qoq&&hasNumber(qoq.changePct)&&qoq.from&&qoq.to&&qoq.fromLabel&&qoq.toLabel){
-   lines.push("- **Ingresos QoQ:** "+pct(qoq.changePct)+" ("+qoq.fromLabel+" → "+qoq.toLabel+").");
-  }else if(audit.sourceCoverage?.incomeBasis==="quarterly"){
-   lines.push("- **Ingresos QoQ:** no calculable; no hay dos trimestres naturales consecutivos con datos comparables.");
-  }
+  const currency=latest?.currency||audit.periods?.latestBalance?.currency||"USD";
+  const facts=[];
+  if(latest?.revenue!=null)facts.push("Ingresos "+String(latest.periodEnd||"último periodo")+": "+money(latest.revenue,currency));
+  if(latest?.netIncome!=null)facts.push("beneficio neto: "+money(latest.netIncome,currency));
+  if(margin&&hasNumber(margin.netMarginPct))facts.push("margen neto: "+pct(margin.netMarginPct));
   const yoy=calc.revenueYoY;
-  if(yoy&&Number.isFinite(Number(yoy.changePct))&&yoy.priorPeriod&&yoy.currentPeriod){
-   lines.push("- **Ingresos YoY:** "+pct(yoy.changePct)+" ("+String(yoy.priorPeriod)+" → "+String(yoy.currentPeriod)+").");
-  }else{
-   lines.push("- **Ingresos YoY:** no evaluable; falta el mismo trimestre del año anterior.");
-  }
+  if(yoy&&hasNumber(yoy.changePct))facts.push("ingresos interanuales: "+pct(yoy.changePct));
+  const qoq=calc.revenueQoQ;
+  if(qoq&&hasNumber(qoq.changePct))facts.push("ingresos trimestrales: "+pct(qoq.changePct));
   const balance=audit.periods?.latestBalance;
-  if(balance){
-   const balanceParts=[];
-   if(hasNumber(balance.cash))balanceParts.push("caja "+money(balance.cash,currency));
-   if(hasNumber(balance.debt))balanceParts.push("deuda "+money(balance.debt,currency));
-   if(hasNumber(balance.netDebt))balanceParts.push("deuda neta "+money(balance.netDebt,currency));
-   lines.push("- **Balance ("+String(balance.periodEnd||"fecha no disponible")+"):** "+(balanceParts.length?balanceParts.join(" · "):"caja y deuda no disponibles en la auditoría.")+".");
-  }else lines.push("- **Balance:** caja y deuda no disponibles en la auditoría.");
+  if(balance?.cash!=null)facts.push("caja: "+money(balance.cash,currency));
+  if(balance?.debt!=null)facts.push("deuda: "+money(balance.debt,currency));
   const cashPeriods=Array.isArray(calc.cashFlowPeriods)?calc.cashFlowPeriods:[];
-  const usableCash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
-  if(usableCash)lines.push("- **Flujos de caja ("+String(usableCash.periodStart||"inicio no disponible")+" → "+String(usableCash.periodEnd||"fin no disponible")+"):** CFO "+money(usableCash.operatingCashFlow,currency)+" · FCF "+money(usableCash.freeCashFlow,currency)+".");
-  else lines.push("- **Flujos de caja:** no disponibles con periodo verificable.");
-  lines.push("- **Cobertura SEC:** "+(audit.sourceCoverage?.secDynamic?"acceso dinámico disponible":"sin acceso dinámico en esta consulta")+"; esto no demuestra que la empresa carezca de informes oficiales.");
-  blocks.push(lines.join("\n"));
+  const cash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
+  if(cash?.freeCashFlow!=null)facts.push("flujo de caja libre: "+money(cash.freeCashFlow,currency));
+  if(!facts.length)continue;
+  const period=latest?.periodEnd?" · periodo "+String(latest.periodEnd):"";
+  blocks.push("**Datos financieros disponibles · "+String(item.name||item.symbol||"Empresa")+period+":** "+facts.slice(0,4).join(" · ")+".");
  }
  return blocks.length?String(answer||"").trim()+"\n\n"+blocks.join("\n\n"):String(answer||"").trim();
 }
-
 
 /*
  * Cerebro independiente de WARREN.
@@ -3553,8 +3530,7 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        const detailedFinancialIntent=/\b(cifras|datos financieros|fundamentales|resultados trimestrales|ingresos|beneficio neto|margen|balance|deuda|caja|flujo de caja|cash flow|valoración|valoracion|auditoría|auditoria|compara resultados)\b/i.test(lastQuestion);
-        const finalAnswer=detailedFinancialIntent
+        const finalAnswer=researchIntent
           ? appendDeterministicFinancialFacts(guardedAnswer,research)
           : guardedAnswer;
         return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v13",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
