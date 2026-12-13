@@ -1742,39 +1742,40 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
 
 function appendDeterministicFinancialFacts(answer,researchItems) {
  const items=Array.isArray(researchItems)?researchItems:[];
- const blocks=[];
+ let output=String(answer||"").trim();
  const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
  const money=(value,currency)=>{
   if(!hasNumber(value)||!currency)return null;
   try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
   catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
  };
- const pct=value=>hasNumber(value)?((Number(value)>0?"+":"")+Number(value).toFixed(1).replace(".",",")+" %"):null;
  for(const item of items.slice(0,2)){
-  const audit=item?.audit;
-  if(!audit)continue;
-  const latest=audit.periods?.latestIncome||null;
-  const calc=audit.calculations||{};
-  const margin=calc.latestPeriodMargins||calc.latestQuarterMargins||null;
-  const currency=latest?.currency||audit.periods?.latestBalance?.currency||null;
+  const latest=item?.audit?.periods?.latestIncome||null;
+  if(!latest)continue;
+  const currency=latest.currency||null;
+  if(!currency)continue;
+  const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\\n.!?]{0,100}\\d/i.test(output);
+  const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\\n.!?]{0,100}\\d/i.test(output);
   const facts=[];
-  const answerText=String(answer||"");
-  const alreadyMentions=pattern=>pattern.test(answerText);
-  if(latest?.revenue!=null&&currency&&!alreadyMentions(/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i))facts.push("ingresos: "+money(latest.revenue,currency));
-  if(latest?.netIncome!=null&&currency&&!alreadyMentions(/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i))facts.push("beneficio neto: "+money(latest.netIncome,currency));
-  if(facts.length<2&&margin&&hasNumber(margin.netMarginPct)&&!alreadyMentions(/margen neto[^\n.!?]{0,80}\d/i))facts.push("margen neto: "+pct(margin.netMarginPct));
-  if(facts.length<2&&!currency){const qoq=calc.revenueQoQ;if(qoq&&hasNumber(qoq.changePct)&&!alreadyMentions(/ingresos trimestrales[^\n.!?]{0,80}\d/i))facts.push("variación trimestral de ingresos: "+pct(qoq.changePct));}
-  const balance=audit.periods?.latestBalance;
-  if(facts.length<2&&currency&&balance?.cash!=null)facts.push("caja: "+money(balance.cash,currency));
-  if(facts.length<2&&currency&&balance?.debt!=null)facts.push("deuda: "+money(balance.debt,currency));
-  const cashPeriods=Array.isArray(calc.cashFlowPeriods)?calc.cashFlowPeriods:[];
-  const cash=cashPeriods.find(p=>p.periodType!=="duration_not_verifiable"&&(p.operatingCashFlow!=null||p.freeCashFlow!=null));
-  if(facts.length<2&&currency&&cash?.freeCashFlow!=null)facts.push("flujo de caja libre: "+money(cash.freeCashFlow,currency));
+  if(hasNumber(latest.revenue)&&!answerHasRevenue)facts.push("ingresos de "+money(latest.revenue,currency));
+  if(hasNumber(latest.netIncome)&&!answerHasProfit)facts.push("beneficio neto de "+money(latest.netIncome,currency));
   if(!facts.length)continue;
-  const period=latest?.periodEnd?" · periodo "+String(latest.periodEnd):"";
-  blocks.push("**Referencia financiera · "+String(item.name||item.symbol||"Empresa")+period+":** "+facts.slice(0,2).join(" · ")+".");
+  const period=latest.periodEnd?" en el periodo "+String(latest.periodEnd):" en el último periodo disponible";
+  const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
+   ? " El beneficio representa una parte reducida del volumen de ingresos, por lo que la rentabilidad merece atención."
+   : "";
+  const sentence="Los datos financieros disponibles sitúan "+String(item.name||item.symbol||"la empresa")+period+": "+facts.join(" y ")+".";
+  const addition=sentence+interpretation;
+  // Integrar la evidencia en el primer bloque argumental, sin crear un apéndice o ficha de cifras.
+  const paragraphs=output.split(/\\n\\s*\\n/);
+  if(paragraphs.length>1){
+   paragraphs[0]=paragraphs[0].trim()+" "+addition;
+   output=paragraphs.join("\\n\\n");
+  }else{
+   output=(output+" "+addition).trim();
+  }
  }
- return blocks.length?String(answer||"").trim()+"\n\n"+blocks.join("\n\n"):String(answer||"").trim();
+ return output;
 }
 
 /*
@@ -3524,7 +3525,8 @@ export default {
           "PRECISIÓN: no afirmes que una acción está cara, barata, inflada, infravalorada o que ofrece potencial de subida sin una referencia de valoración razonable y datos suficientes. Si no hay múltiplos, comparables, flujo de caja u otra referencia, di que no puedes juzgar el atractivo del precio; no lo sustituyas por una frase tajante. No uses «líder», «monopolio», «dominio», «ventaja competitiva» ni «márgenes superiores» como hechos sin evidencia concreta y comparativa. No atribuyas barreras de entrada o fidelidad de clientes por simple intuición. Evita adjetivos contundentes que los datos no sostienen.",
           "RIESGOS: identifica al menos un riesgo empresarial concreto y relevante cuando sea posible: presión competitiva o de precios, concentración de clientes/proveedores, dependencia de un producto o mercado, ejecución industrial, regulación, ciclo de demanda, márgenes, deuda o dilución. Basa el riesgo en información disponible o preséntalo claramente como inferencia razonada; no inventes problemas específicos ni recurras a frases vacías como «la competencia y la regulación» sin explicar su mecanismo.",
           "DATOS: para cifras concretas utiliza solo evidencia recibida. Ausente significa no disponible, nunca cero. QoQ compara con el periodo anterior; YoY exige el mismo periodo del año anterior. No afirmes que una empresa carece de informes porque falle una consulta SEC, Yahoo o IR. Un fallo de acceso es una limitación de esta consulta, no de la empresa.",
-          "USO DE FUNDAMENTALES: cuando haya datos verificados, incorpora como máximo DOS cifras que realmente ayuden a juzgar el negocio (normalmente ingresos y beneficio neto, o ingresos y margen neto), siempre con periodo y moneda contable. No hagas una ficha de datos ni enumeres todas las métricas. Si ya has citado esas cifras en el análisis, no las repitas al final. No ignores los datos auditados para sustituirlos por generalidades. Si falta un dato o su moneda no está verificada, omítelo.",
+          "USO DE FUNDAMENTALES: cuando haya datos verificados, incorpora como máximo DOS cifras que realmente ayuden a juzgar el negocio (normalmente ingresos y beneficio neto, o ingresos y margen neto), siempre con periodo y moneda contable. No hagas una ficha de datos ni enumeres todas las métricas. Si ya has citado esas cifras en el análisis, no las repitas. No ignores los datos auditados para sustituirlos por generalidades. Interpreta qué dicen esas cifras sobre rentabilidad, crecimiento o capacidad económica, sin atribuir tendencias a un único periodo.",
+          "INTEGRACIÓN OBLIGATORIA: las cifras financieras deben aparecer dentro del razonamiento, junto a la afirmación que ayudan a evaluar; nunca añadas al final un bloque separado titulado «Referencia financiera» ni una lista de cifras sin interpretación. Si dispones de ingresos y beneficio neto del mismo periodo, explica brevemente qué revela el beneficio respecto al volumen de ingresos. Si el modelo no los incorpora, intégralos en el primer bloque argumental sin repetir cifras ya mencionadas. Si falta un dato o su moneda no está verificada, omítelo.",
           "PRECIO OBSERVADO: la cotización recibida sirve como referencia de mercado, no demuestra que la acción esté barata o cara. No menciones un precio exacto salvo que el usuario pregunte por la cotización o sea imprescindible para responder; nunca confundas precio por acción con valoración. Si faltan múltiplos o una referencia razonable, explica que no puedes juzgar el precio pagado.",
           "COMPARACIONES PARCIALES: si se solicitan dos o más empresas y solo algunas tienen identidad y datos suficientes, no bloquees toda la respuesta. Analiza la empresa con evidencia validada y explica brevemente qué falta de la otra. No inventes métricas, ventajas ni conclusiones sobre la empresa sin datos; compara únicamente aspectos que puedas respaldar y deja la comparación fundamental como parcial.",
           "TESIS DE INVERSIÓN: en análisis de empresas, no te limites a describir la compañía. Responde con razonamiento causal a tres cuestiones: (1) qué hace realmente atractivo su negocio y qué mecanismo podría sostener esa ventaja; (2) qué podría hacer que decepcionara, explicando cómo ese riesgo afectaría a ingresos, márgenes, crecimiento o posición competitiva; (3) qué tendría que ocurrir para que la acción fuese una buena inversión al precio actual. No rellenes con eslóganes corporativos como marca, innovación, patentes, escala o integración vertical: explica su efecto económico concreto o no los presentes como ventajas decisivas.",
