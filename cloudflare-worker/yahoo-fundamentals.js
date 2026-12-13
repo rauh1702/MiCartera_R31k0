@@ -3282,76 +3282,7 @@ export default {
              }],deterministicReview:{version:"warren-preflight-v2",assetsChecked:research.length,checks:evidenceStatus,warnings:[]}}
            },200,origin);
          }
-         const contextLite={generatedAt:context.generatedAt||context.updatedAt,researchRouting:context.researchRouting||null,portfolioSummary:context.portfolioSummary||context.summary||null,totals:context.totals||null,positions,health:context.health||context.healthSummary||null,recentPerformanceSnapshots:(context.recentPerformanceSnapshots||[]).slice(-3),recentNews:(context.recentNews||[]).slice(-3),strategies:(context.strategies||[]).slice(-4),journal:(context.journal||[]).slice(-3),externalResearch:research,marketSearch:context.marketSearch||null};
-        let contextJson=JSON.stringify(contextLite);
-        if(contextJson.length>6200){contextLite.externalResearch=research.map(x=>({...x,fundamentals:x.fundamentals?{price:x.fundamentals.price,financialData:x.fundamentals.financialData,quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),marketCapitalization:x.fundamentals.marketCapitalization}:null,investorRelations:x.investorRelations?{status:x.investorRelations.status,url:x.investorRelations.url,ixbrlFacts:(x.investorRelations.ixbrlFacts||[]).slice(0,60),documentsDiscovered:x.investorRelations.documentsDiscovered,documentsAttempted:x.investorRelations.documentsAttempted,documentsReviewed:x.investorRelations.documentsReviewed,documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,reviewStatus:d.reviewStatus,contentType:d.contentType,extractedChars:d.extractedChars,excerpts:(d.excerpts||[]).slice(0,3).map(t=>String(t).slice(0,380)),ixbrl:d.ixbrl?{factsParsed:d.ixbrl.factsParsed,relevantFacts:(d.ixbrl.relevantFacts||[]).slice(0,45)}:null,note:d.note})),error:x.investorRelations.error,statusCode:x.investorRelations.statusCode}:null,sec:x.sec?{cik:x.sec.cik,companyName:x.sec.companyName,alternativeAccess:x.sec.alternativeAccess||null,alternativeFilingReview:x.sec.alternativeFilingReview||null,identity:x.sec.identity,shareCountComparison:x.sec.shareCountComparison,capitalStructure:x.sec.capitalStructure,facts:x.sec.facts,filings:(x.sec.filings||[]).slice(0,4),filingReview:{reviewedAt:x.sec.filingReview?.reviewedAt,documentsReviewed:x.sec.filingReview?.documentsReviewed,documentsWithRelevantLanguage:x.sec.filingReview?.documentsWithRelevantLanguage,documents:(x.sec.filingReview?.documents||[]).slice(0,2)}}:null,news:(x.news||[]).slice(0,1),sources:(x.sources||[]).slice(0,3),limitations:(x.limitations||[]).slice(0,4)}));contextJson=JSON.stringify(contextLite);}
-        if(contextJson.length>9000){contextLite.recentPerformanceSnapshots=[];contextLite.recentNews=[];contextLite.strategies=[];contextLite.journal=[];contextJson=JSON.stringify(contextLite);}
-        // Compactación estricta de último recurso: conserva cartera y señales de evidencia,
-        // pero evita que un expediente extenso bloquee toda la conversación.
-        if(contextJson.length>10500){
-          const minimalResearch=research.slice(0,2).map(x=>({
-            symbol:x.symbol,name:x.name,companyName:x.companyName,status:x.status,
-            identity:x.identity?{valid:x.identity.valid,validated:x.identity.validated,symbol:x.identity.symbol,companyName:x.identity.companyName,reason:x.identity.reason}:null,
-            requestAudit:x.requestAudit?{endpoint:x.requestAudit.endpoint,httpStatus:x.requestAudit.httpStatus,httpOk:x.requestAudit.httpOk,responseStatus:x.requestAudit.responseStatus,attemptCount:x.requestAudit.attemptCount,finalError:x.requestAudit.finalError||null}:null,
-            audit:x.audit?{
-              version:x.audit.version,status:x.audit.status,statusDetail:x.audit.statusDetail,
-              warnings:(x.audit.warnings||[]).slice(0,8),
-              officialYoY:x.audit.officialYoY||null,
-              periods:x.audit.periods||null,calculations:x.audit.calculations?{revenueYoY:x.audit.calculations.revenueYoY,revenueQoQ:x.audit.calculations.revenueQoQ,latestPeriodMargins:x.audit.calculations.latestPeriodMargins||x.audit.calculations.latestQuarterMargins,balanceSheetDebtToCash:x.audit.calculations.balanceSheetDebtToCash,cashFlowPeriods:(x.audit.calculations.cashFlowPeriods||[]).slice(0,4)}:null,
-              corporateEvents:(x.audit.corporateEvents||[]).slice(0,6),
-              sourceCoverage:x.audit.sourceCoverage||null
-            }:null,
-            investorRelations:x.investorRelations?{
-              status:x.investorRelations.status,url:x.investorRelations.url,
-              documents:(x.investorRelations.documents||[]).slice(0,3).map(d=>({title:d.title,url:d.url,form:d.form,date:d.date,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,2).map(t=>String(t).slice(0,260))})),
-              error:x.investorRelations.error,statusCode:x.investorRelations.statusCode
-            }:null,
-            researchGeneratedAt:x.researchGeneratedAt,
-            fundamentals:x.fundamentals?{
-              price:x.fundamentals.price,
-              financialData:x.fundamentals.financialData?Object.fromEntries(Object.entries(x.fundamentals.financialData).slice(0,12)):null,
-              quarterlyIncome:(x.fundamentals.quarterlyIncome||[]).slice(0,2),
-              annualIncome:(x.fundamentals.annualIncome||[]).slice(0,2),
-              quarterlyBalance:(x.fundamentals.quarterlyBalance||[]).slice(0,1),
-              annualBalance:(x.fundamentals.annualBalance||[]).slice(0,1),
-              quarterlyCashFlow:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1),
-              annualCashFlow:(x.fundamentals.annualCashFlow||[]).slice(0,1),
-              marketCapitalization:x.fundamentals.marketCapitalization
-            }:null,
-            sec:x.sec?{
-              cik:x.sec.cik,companyName:x.sec.companyName,
-              shareCountComparison:x.sec.shareCountComparison,
-              capitalStructure:x.sec.capitalStructure,
-              access:x.sec.access?{companyFacts:{ok:x.sec.access.companyFacts?.ok},submissions:{ok:x.sec.access.submissions?.ok}}:null,
-              facts:Object.fromEntries(Object.entries(x.sec.facts||{}).filter(([k])=>/Revenue|OperatingIncome|NetIncome|CashAndCash|ShortTermInvestments|LongTermDebt|SharesOutstanding|Warrants|Convertible|StockIssued/i.test(k)).slice(0,8).map(([k,v])=>[k,{label:v?.label||k,unit:v?.unit||null,values:(v?.values||[]).slice(0,3).map(z=>({start:z.start||null,end:z.end||null,filed:z.filed||null,form:z.form||null,value:z.value}))}])),
-              filings:(x.sec.filings||[]).slice(0,3).map(f=>({form:f.form,date:f.date,reportDate:f.reportDate,filed:f.filed,url:f.url,reviewStatus:f.reviewStatus})),
-              filingReview:x.sec.filingReview?{
-                documentsAttempted:x.sec.filingReview.documentsAttempted,
-                documentsReviewed:x.sec.filingReview.documentsReviewed,
-                documentsWithRelevantLanguage:x.sec.filingReview.documentsWithRelevantLanguage,
-                documents:(x.sec.filingReview.documents||[]).slice(0,2).map(d=>({form:d.form,date:d.date,reviewStatus:d.reviewStatus,excerpts:(d.excerpts||[]).slice(0,1).map(t=>String(t).slice(0,180))}))
-              }:null
-            }:null,
-            sources:(x.sources||[]).slice(0,3),
-            limitations:(x.limitations||[]).slice(0,5)
-          }));
-          contextLite.positions=positions.map(p=>({
-            name:String(p.name||"").slice(0,55),ticker:p.ticker,isin:p.isin,
-            shares:p.shares,marketValueEUR:p.marketValueEUR,investedEUR:p.investedEUR,
-            unrealizedProfitEUR:p.unrealizedProfitEUR,realizedProfitEUR:p.realizedProfitEUR,
-            currentPrice:p.currentPrice,pmp:p.pmp
-          }));
-          contextLite.externalResearch=minimalResearch;
-          contextLite.portfolioSummary=typeof contextLite.portfolioSummary==="string"?contextLite.portfolioSummary.slice(0,900):contextLite.portfolioSummary;
-          contextLite.totals=compactWarrenEvidence(contextLite.totals,0);
-          contextLite.health=null;contextLite.recentPerformanceSnapshots=[];
-          contextLite.recentNews=[];contextLite.strategies=[];contextLite.journal=[];
-          contextLite.marketSearch=null;
-          contextJson=JSON.stringify(contextLite);
-        }
-        // Si un proveedor devuelve un objeto excepcionalmente grande, reducir solo los detalles
-        // textuales, nunca rechazar una consulta válida por el tamaño del expediente.
-        const contextBrief={
+         const contextBrief={
           fecha:context.generatedAt||context.updatedAt||null,
           pregunta:cleanMessages[cleanMessages.length-1]?.content||"",
           cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,posiciones:positions.slice(0,15)}:undefined,
