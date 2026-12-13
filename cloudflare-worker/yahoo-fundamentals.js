@@ -3328,7 +3328,53 @@ export default {
             ticker:x.symbol,empresa:x.name||x.companyName,estado:x.status,
             identidad:x.identity?{validada:x.identity.validated??x.identity.valid,nombre:x.identity.companyName}:null,
             auditoria:x.audit?{estado:x.audit.status,avisos:(x.audit.warnings||[]).slice(0,4),calculos:x.audit.calculations?{yoy:x.audit.calculations.revenueYoY,qoq:x.audit.calculations.revenueQoQ,margenes:x.audit.calculations.latestPeriodMargins||x.audit.calculations.latestQuarterMargins,deudaCaja:x.audit.calculations.balanceSheetDebtToCash,flujos:(x.audit.calculations.cashFlowPeriods||[]).slice(0,2)}:null,eventos:(x.audit.corporateEvents||[]).slice(0,3)}:null,
-            fundamentales:x.fundamentals?{precio:x.fundamentals.price,datosClave:x.fundamentals.financialData?Object.fromEntries(Object.entries(x.fundamentals.financialData).slice(0,8)):null,ingresos:(x.fundamentals.quarterlyIncome||[]).slice(0,2),balance:(x.fundamentals.quarterlyBalance||[]).slice(0,1)}:null,
+            fundamentales:x.fundamentals?{
+              precio:x.fundamentals.price,
+              perfil:{
+                sector:x.fundamentals.profile?.sector||null,
+                industria:x.fundamentals.profile?.industry||null,
+                descripcion:String(x.fundamentals.profile?.longBusinessSummary||"").slice(0,520)
+              },
+              mercado:{
+                capitalizacion:x.fundamentals.price?.marketCap??x.fundamentals.summaryDetail?.marketCap??null,
+                valorEmpresa:x.fundamentals.keyStatistics?.enterpriseValue??null,
+                moneda:x.fundamentals.price?.currency||x.fundamentals.financialCurrency||null
+              },
+              valoracion:{
+                PERHistorico:x.fundamentals.summaryDetail?.trailingPE??null,
+                PERPrevisto:x.fundamentals.summaryDetail?.forwardPE??null,
+                precioVentas:x.fundamentals.summaryDetail?.priceToSalesTrailing12Months??null,
+                precioValorContable:x.fundamentals.keyStatistics?.priceToBook??null,
+                EVVentas:x.fundamentals.keyStatistics?.enterpriseToRevenue??null,
+                EVEbitda:x.fundamentals.keyStatistics?.enterpriseToEbitda??null
+              },
+              rentabilidad:{
+                crecimientoIngresos:x.fundamentals.financialData?.revenueGrowth??null,
+                crecimientoBeneficio:x.fundamentals.financialData?.earningsGrowth??null,
+                margenBruto:x.fundamentals.financialData?.grossMargins??null,
+                margenOperativo:x.fundamentals.financialData?.operatingMargins??null,
+                margenNeto:x.fundamentals.financialData?.profitMargins??null,
+                ROE:x.fundamentals.financialData?.returnOnEquity??null,
+                ROA:x.fundamentals.financialData?.returnOnAssets??null
+              },
+              balance:{
+                caja:x.fundamentals.financialData?.totalCash??null,
+                deuda:x.fundamentals.financialData?.totalDebt??null,
+                ratioCorriente:x.fundamentals.financialData?.currentRatio??null,
+                deudaCapital:x.fundamentals.financialData?.debtToEquity??null
+              },
+              flujos:{
+                flujoOperativo:x.fundamentals.financialData?.operatingCashflow??null,
+                flujoLibre:x.fundamentals.financialData?.freeCashflow??null
+              },
+              ingresos:(x.fundamentals.quarterlyIncome||[]).slice(0,2),
+              balancePeriodico:(x.fundamentals.quarterlyBalance||[]).slice(0,1),
+              flujoPeriodico:(x.fundamentals.quarterlyCashFlow||[]).slice(0,1)
+            }:null,
+            periodosVerificados:x.audit?.periods?{
+              ultimoResultado:x.audit.periods.latestIncome||null,
+              ultimoBalance:x.audit.periods.latestBalance||null
+            }:null,
             documentos:x.investorRelations?{estado:x.investorRelations.status,revisados:x.investorRelations.documentsReviewed,items:(x.investorRelations.documents||[]).slice(0,2).map(d=>({titulo:d.title,fecha:d.date,estado:d.reviewStatus,extractos:(d.excerpts||[]).slice(0,1).map(t=>String(t).slice(0,220))}))}:null,
             sec:x.sec?{empresa:x.sec.companyName,filings:(x.sec.filings||[]).slice(0,2).map(f=>({form:f.form,fecha:f.date,periodo:f.reportDate})),extractos:(x.sec.filingReview?.documents||[]).slice(0,2).flatMap(d=>(d.excerpts||[]).slice(0,1).map(t=>String(t).slice(0,220)))}:null,
             noticias:(x.news||[]).slice(0,2).map(n=>({titular:n.title,resumen:String(n.summary||"").slice(0,260),fecha:n.publishedAt,url:n.url})),limitaciones:(x.limitations||[]).slice(0,3)
@@ -3336,7 +3382,7 @@ export default {
           noticiasMercado:(context.marketSearch?.news||[]).slice(0,3).map(n=>({titular:n.title,fuente:n.publisher,fecha:n.publishedAt,url:n.link}))
         };
         let contextJson=JSON.stringify(contextBrief);
-        if(contextJson.length>4200)contextJson=contextJson.slice(0,4200)+"…[contexto reducido]";
+        if(contextJson.length>6200)contextJson=contextJson.slice(0,6200)+"…[contexto reducido]";
         const system=[
           ...(portfolioOnlyIntent?[
             "ANÁLISIS DE CARTERA: empieza por la distribución REAL calculada en analisisDeterminista. Usa los pesos y valores facilitados; no los estimes visualmente ni confundas pérdida monetaria con peso o riesgo.",
