@@ -3435,21 +3435,31 @@ export default {
                   : "Con los valores disponibles no aparece una desviación clara frente al objetivo; conviene mantener las aportaciones previstas a ETF y vigilar la concentración por posición.";
           // La debilidad principal se calcula con pesos reales, no con afirmaciones sectoriales genéricas del modelo.
           // Sustituye la introducción hasta el primer punto numerado.
-          const firstRecommendation=guardedAnswer.search(/(?:^|\\n)\\s*1[.)]\\s*/);
+          const firstRecommendation=guardedAnswer.search(/(?:^|\n)\s*1[.)]\s*/);
           if(firstRecommendation>=0){
-            guardedAnswer=deterministicWeakness+"\\n\\n"+guardedAnswer.slice(firstRecommendation).replace(/^\\s*1[.)]\\s*/,"1. ");
+            guardedAnswer=deterministicWeakness+"\n\n"+guardedAnswer.slice(firstRecommendation).replace(/^\s*1[.)]\s*/,"1. ");
           }else{
-            const firstLineEnd=guardedAnswer.indexOf("\\n");
-            guardedAnswer=firstLineEnd>=0?deterministicWeakness+"\\n"+guardedAnswer.slice(firstLineEnd+1):deterministicWeakness;
+            const firstLineEnd=guardedAnswer.indexOf("\n");
+            guardedAnswer=firstLineEnd>=0?deterministicWeakness+"\n"+guardedAnswer.slice(firstLineEnd+1):deterministicWeakness;
           }
           // Elimina frases idénticas repetidas por motores débiles, especialmente Cloudflare.
           const seenPortfolioSentences=new Set();
-          guardedAnswer=guardedAnswer.split(/(?<=[.!?])\\s+/).filter(sentence=>{
-            const key=sentence.toLowerCase().replace(/[^\\p{L}\\p{N}%]+/gu," ").trim();
+          guardedAnswer=guardedAnswer.split(/(?<=[.!?])\s+/).filter(sentence=>{
+            const key=sentence.toLowerCase().replace(/[^\p{L}\p{N}%]+/gu," ").trim();
             if(!key||seenPortfolioSentences.has(key))return false;
             seenPortfolioSentences.add(key);
             return true;
-          }).join(" ").replace(/\\s+(?=\\d+[.)]\\s)/g,"\\n");
+          }).join(" ").replace(/\s+(?=\d+[.)]\s)/g,"\n");
+          // Si el modelo no aporta ninguna medida concreta, completar con la estrategia acordada.
+          const hasActionableRecommendation=/(?:^|\n)\s*\d+[.)]\s*[^\n]{8,}/.test(guardedAnswer)&&
+            /\b(aportaciones|aportes|ETF|reducir|reduciría|rebalancear|mantener|priorizar)\b/i.test(guardedAnswer);
+          if(!hasActionableRecommendation){
+            guardedAnswer=deterministicWeakness+
+              "\n\nQué cambiaría:"+
+              "\n1. Dirigir las nuevas aportaciones a los ETF de tu plan vigente, sin aumentar las posiciones individuales."+
+              "\n2. Reducir progresivamente el peso conjunto de las acciones individuales mediante decisiones selectivas, no ventas automáticas."+
+              "\n3. Revisar cada acción por su negocio, perspectivas, riesgos y peso real; no vender únicamente porque esté en pérdidas.";
+          }
           // No entregar una última línea manifiestamente cortada por límite de generación.
           const answerLines=guardedAnswer.split("\n");
           const lastNonEmpty=answerLines.map((line,index)=>({line,index})).filter(x=>x.line.trim()).pop();
