@@ -43,12 +43,12 @@ self.onmessage = async (event) => {
     busy = true;
     try {
       const messages = [
-        { role: "system", content: "Eres un analista financiero prudente. Responde en español. Distingue QoQ (trimestre contra trimestre anterior) de YoY (mismo trimestre del año anterior). Calcula solo con datos suministrados y declara qué no puede concluirse." },
-        { role: "user", content: "Datos: ingresos del trimestre actual 28.046 millones USD; ingresos del trimestre anterior 28.236 millones USD; beneficio neto actual 787 millones USD. No tenemos ingresos del mismo trimestre del año anterior, deuda, caja ni flujo de caja.\n1) Calcula variación QoQ. 2) ¿Puedes calcular YoY? 3) ¿Puedes concluir que la situación financiera es sólida? 4) ¿Qué datos faltan para valorar la empresa? No inventes." }
+        { role: "system", content: "Eres un analista financiero. Responde en español, de forma breve y ordenada. Sigue exactamente las definiciones: QoQ porcentual = (ingresos del trimestre actual - ingresos del trimestre inmediatamente anterior) / ingresos del trimestre inmediatamente anterior × 100. YoY = comparación con el mismo trimestre del año anterior; nunca uses el trimestre inmediatamente anterior para calcular YoY. No confundas diferencia absoluta con porcentaje. No inventes datos. Si falta un dato, responde NO DISPONIBLE y explica cuál falta. Distingue hechos, cálculos y conclusiones." },
+        { role: "user", content: "DATOS (millones USD): ingresos Q actual = 28.046; ingresos Q inmediatamente anterior = 28.236; beneficio neto Q actual = 787. No se proporcionan ingresos del mismo trimestre del año anterior, deuda, efectivo/caja ni flujo de caja.\n\nResponde con estos cuatro apartados y no añadas otros:\n1. QoQ porcentual: escribe la operación completa usando (28.046 - 28.236) / 28.236 × 100 y da el resultado en %.\n2. YoY: indica si se puede calcular. Si no, di que falta el ingreso del mismo trimestre del año anterior. No calcules una división con el trimestre anterior.\n3. Solidez financiera: indica si puede concluirse con estos datos. No afirmes que la empresa es sólida o insolvente sin balance y flujos de caja.\n4. Datos que faltan para valorar: enumera deuda, caja, flujo de caja, evolución interanual y métricas de valoración/ precio actual con fecha.\nSé preciso y no inventes ninguna cifra." }
       ];
       const start = performance.now();
       self.postMessage({ type: "status", message: "Generando en segundo plano. La página debería seguir respondiendo; puede tardar varios minutos." });
-      const out = await generator(messages, { max_new_tokens: 96, do_sample: false });
+      const out = await generator(messages, { max_new_tokens: 220, do_sample: false, repetition_penalty: 1.08 });
       const generated = out?.[0]?.generated_text;
       let answer = "";
       if (Array.isArray(generated)) answer = generated.slice(messages.length).map(x => x.content || "").join("\n");
