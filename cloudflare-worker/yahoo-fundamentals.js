@@ -1832,11 +1832,6 @@ async function runWarrenAI(env, options) {
       model:"@cf/meta/llama-3.1-8b-instruct-fast",
       run:async()=>{
         if(!env?.AI) throw new Error("Cloudflare Workers AI no está habilitado.");
-        const result=await fetchWithTimeout(
-          "https://workers-ai.invalid",
-          {method:"POST"},
-          1
-        ).catch(()=>null);
         const generated=await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast",{
           messages,
           max_tokens:900,
