@@ -3629,7 +3629,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 .replace(/(\d)\s+\.(?=\s*\d)/g,'$1.')
                 .replace(/(\d)\.(?:\s+)(?=\d)/g,'$1.')
                 .replace(/[ \t]+(?=#{1,4}\s)/g,'\n')
-                .replace(/^(#{1,4}\s+(?:\d+[.)]\s*)?(?:Veredicto inicial|Veredicto y condiciones de seguimiento|Resultados recientes y calidad del negocio|Situación financiera y balance|Valoración(?:\s*:[^\n]{0,80})?|Principales catalizadores(?:\s*\([^\n)]*\))?|Riesgos principales))\s+(?=\S)/gim,'$1\n')
+                .replace(/^(#{1,4}\s+(?:\d+[.)]\s*)?(?:Veredicto inicial|Veredicto y condiciones de seguimiento|Resultados recientes y calidad del negocio|Situación financiera y balance|Valoración(?:\s*:\s*prima estratosférica sobre el negocio actual)?|Principales catalizadores(?:\s*\([^\n)]*\))?|Riesgos principales))\s+(?=\S)/gim,'$1\n')
                 .replace(/[ \t]+(?:-{3,}|_{3,})[ \t]*/g,'\n---\n')
                 .replace(/\n{3,}/g,'\n\n');
             const lines=normalized.split('\n');let i=0,section=null;
