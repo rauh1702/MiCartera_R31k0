@@ -3736,6 +3736,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
         function startNewWarrenChat(){if(warrenBusy)return;if(warrenMessages.length&&!confirm('¿Empezar una conversación nueva? El chat actual se sustituirá en este dispositivo.'))return;warrenMessages=[];saveWarrenChat();renderWarrenMessages();document.getElementById('warren-model-status').textContent='Nueva conversación';document.getElementById('warren-chat-input')?.focus();}
         let warrenSpeechRecognition = null;
         let warrenVoiceFinalText = '';
+        let warrenVoiceBaseText = '';
         function setWarrenVoiceState(active, message) {
             const button = document.getElementById('warren-mic-button');
             const status = document.getElementById('warren-context-status');
@@ -3768,6 +3769,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                 const recognition = new SpeechRecognition();
                 warrenSpeechRecognition = recognition;
                 warrenVoiceFinalText = '';
+                warrenVoiceBaseText = input.value.trim();
                 recognition.lang = 'es-ES';
                 recognition.continuous = false;
                 recognition.interimResults = true;
@@ -3780,7 +3782,7 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
                         if (event.results[i].isFinal) warrenVoiceFinalText += transcript;
                         else interim += transcript;
                     }
-                    const base = input.value.trim();
+                    const base = warrenVoiceBaseText;
                     const dictated = warrenVoiceFinalText.trim();
                     input.value = [base, dictated].filter(Boolean).join(base && dictated ? ' ' : '');
                     if (interim) {
