@@ -3192,7 +3192,11 @@ export default {
          const researchIntent=!portfolioOnlyIntent&&/\b(analiza|analizar|investiga|investigar|compara|comparar|acciones|accion|acción|empresa|cotizaci|fundamental|resultados|ingresos|ventas|deuda|liquidez|flujo de caja|diluci|contratos|backlog|noticias|sector|etf|ticker|bolsa|mercado|inversi[oó]n|perspectivas|atractivo|merece la pena|qué opinas|que opinas|qué tal|que tal)\b/i.test(lastQuestion);
          const routing=context.researchRouting||{};
          const marketSearch=context.marketSearch||null;
-         const noResolvedMarketTarget=routing.method==="market_search"&&Boolean(marketSearch)&&
+         // Una búsqueda externa sin resultados no debe bloquear opiniones cualitativas
+         // sobre una empresa nombrada explícitamente (p. ej. «¿Qué opinas de Tesla?»).
+         // Solo exigimos resolución de mercado cuando la pregunta depende de datos actuales.
+         const requiresLiveMarketResolution=/\\b(cotizaci[oó]n actual|precio actual|precio de hoy|cu[aá]nto cotiza|a cu[aá]nto cotiza|variaci[oó]n de hoy|noticias de hoy|noticias recientes|[uú]ltimas noticias|precio en tiempo real)\\b/i.test(lastQuestion);
+         const noResolvedMarketTarget=requiresLiveMarketResolution&&routing.method==="market_search"&&Boolean(marketSearch)&&
            !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
            !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
          const fundamentalIntent=/\b(analiza|analizar|análisis|fundamental|resultados|ingresos|ventas|balance|deuda|liquidez|flujo de caja|diluci[oó]n|valoraci[oó]n|valorar)\b/i.test(lastQuestion);
