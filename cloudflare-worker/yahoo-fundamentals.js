@@ -1741,45 +1741,53 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
 }
 
 function appendDeterministicFinancialFacts(answer,researchItems) {
- const items=Array.isArray(researchItems)?researchItems:[];
- let output=String(answer||"").trim();
- const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
- const money=(value,currency)=>{
-  if(!hasNumber(value)||!currency)return null;
-  try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
-  catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
- };
- const pct=value=>Number(value).toFixed(1).replace(".",",")+" %";
- for(const item of items.slice(0,2)){
-  const latest=item?.audit?.periods?.latestIncome||null;
-  if(!latest)continue;
-  const currency=latest.currency||null;
-  if(!currency)continue;
-  const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
-  const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
-  const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,80}\d/i.test(output);
-  const facts=[];
-  if(hasNumber(latest.revenue)&&!answerHasRevenue)facts.push("ingresos de "+money(latest.revenue,currency));
-  if(hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)&&!answerHasMargin){
-   facts.push("margen neto aproximado del "+pct(Number(latest.netIncome)/Number(latest.revenue)*100));
-  }else if(hasNumber(latest.netIncome)&&!answerHasProfit){
-   facts.push("beneficio neto de "+money(latest.netIncome,currency));
+  const items=Array.isArray(researchItems)?researchItems:[];
+  let output=String(answer||"").trim();
+  const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+  const money=(value,currency)=>{
+    if(!hasNumber(value)||!currency)return null;
+    try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
+    catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
+  };
+  const pct=value=>Number(value).toFixed(1).replace(".",",")+" %";
+  for(const item of items.slice(0,2)){
+    const latest=item?.audit?.periods?.latestIncome||null;
+    if(!latest||!latest.currency)continue;
+    const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
+    const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
+    const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,80}\d/i.test(output);
+    const facts=[];
+    if(hasNumber(latest.revenue)&&!answerHasRevenue)facts.push("ingresos de "+money(latest.revenue,latest.currency));
+    if(hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)&&!answerHasMargin){
+      facts.push("margen neto aproximado del "+pct(Number(latest.netIncome)/Number(latest.revenue)*100));
+    }else if(hasNumber(latest.netIncome)&&!answerHasProfit){
+      facts.push("beneficio neto de "+money(latest.netIncome,latest.currency));
+    }
+    if(!facts.length)continue;
+    const period=latest.periodEnd?" ("+String(latest.periodEnd)+")":" (último periodo disponible)";
+    const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
+      ?" Ese margen indica cuánto beneficio neto quedó por cada euro ingresado en ese periodo; un único trimestre no permite afirmar una tendencia."
+      :"";
+    const addition="El dato financiero disponible"+period+" es: "+facts.join(" y ")+".";
+    // Insertar en el bloque Opinión para que el dato forme parte del razonamiento, no de un apéndice.
+    const heading=/(\*\*Opinión\*\*|#{1,3}\s*Opinión|\bOpinión\s*:)/i.exec(output);
+    let insertAt=-1;
+    if(heading){
+      const bodyStart=heading.index+heading[0].length;
+      const nextHeading=/\n\s*(?:\*\*[^*]+\*\*|#{1,3}\s*[^\n]+)/g;
+      nextHeading.lastIndex=bodyStart;
+      const next=nextHeading.exec(output);
+      const section=output.slice(bodyStart,next?next.index:output.length);
+      const sentence=/(?:[^.!?]+[.!?])/.exec(section);
+      insertAt=sentence?bodyStart+sentence.index+sentence[0].length:bodyStart;
+    }
+    if(insertAt<0){
+      const sentence=/(?:[^.!?]+[.!?])/.exec(output);
+      insertAt=sentence?sentence.index+sentence[0].length:output.length;
+    }
+    output=(output.slice(0,insertAt).trimEnd()+" "+addition+interpretation+output.slice(insertAt)).trim();
   }
-  if(!facts.length)continue;
-  const period=latest.periodEnd?" en el periodo "+String(latest.periodEnd):" en el último periodo disponible";
-  const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
-   ? " Ese margen refleja la rentabilidad neta de ese periodo; por sí solo no demuestra que sea una tendencia estable."
-   : "";
-  const addition="Los datos financieros disponibles sitúan a "+String(item.name||item.symbol||"la empresa")+period+": "+facts.join(" y ")+".";
-  const paragraphs=output.split(/\n\s*\n/);
-  if(paragraphs.length>1){
-   paragraphs[0]=paragraphs[0].trim()+" "+addition+interpretation;
-   output=paragraphs.join("\n\n");
-  }else{
-   output=(output+" "+addition+interpretation).trim();
-  }
- }
- return output;
+  return output;
 }
 
 /*
@@ -3319,11 +3327,26 @@ export default {
         // otra cotización del mismo emisor si es la única que devuelve datos financieros.
         const uniqueExternalResearch=issuerGroups.map(g=>{
           const primary=g.canonical||g.evidence, evidence=g.evidence||g.canonical;
+          const primaryFundamentals=primary.fundamentals||{};
+          const evidenceFundamentals=evidence.fundamentals||{};
+          // Reutilizar fundamentales del mismo emisor sin mezclar la cotización de otro instrumento (p. ej. CDR en CAD).
+          const evidenceFinancialData={...(evidenceFundamentals.financialData||{})};
+          for(const key of Object.keys(evidenceFinancialData)){
+            if(key!=="financialCurrency"&&/(^currency$|price|target|recommendation|analyst|market.?cap|shares.?outstanding)/i.test(key))delete evidenceFinancialData[key];
+          }
+          const mergedFundamentals=evidence.fundamentals?{
+            ...evidenceFundamentals,
+            price:primaryFundamentals.price||null,
+            summaryDetail:primaryFundamentals.summaryDetail||{},
+            keyStatistics:primaryFundamentals.keyStatistics||{},
+            financialData:evidenceFinancialData,
+            marketCapitalization:primaryFundamentals.marketCapitalization??null
+          }:primary.fundamentals||null;
           return {
             ...primary,
             status:evidence.status||primary.status,
             audit:evidence.audit||primary.audit,
-            fundamentals:evidence.fundamentals||primary.fundamentals,
+            fundamentals:mergedFundamentals,
             investorRelations:evidence.investorRelations||primary.investorRelations,
             sec:(evidence.sec?.facts&&Object.keys(evidence.sec.facts).length?evidence.sec:primary.sec)||evidence.sec||primary.sec,
             requestAudit:evidence.requestAudit||primary.requestAudit,
@@ -3526,7 +3549,7 @@ export default {
           "OBJETIVO: responde primero a lo que pregunta el usuario. Si pregunta «qué opinas» o pide una opinión general, ofrece una valoración real del negocio: qué te convence, qué te preocupa y cuál es tu conclusión. No conviertas una opinión general en una auditoría contable.",
           "BREVEDAD: en consultas generales, máximo 120-150 palabras. Usa como mucho tres apartados breves: opinión, fortalezas/riesgos y conclusión. No repitas la pregunta ni añadas listas de datos, avisos técnicos o una sección de qué vigilar salvo que aporte valor. No conviertas el análisis en una ficha financiera.",
           "CRITERIO: ofrece una opinión propia, incluso crítica o negativa cuando proceda. No confundas una buena empresa con una buena inversión: calidad del negocio, precio pagado y atractivo de la acción son juicios distintos. Puedes inferir sobre modelo de negocio, competencia, ventajas, ejecución y perspectivas, pero identifica esas valoraciones como análisis, no como hechos. No inventes acontecimientos recientes, cifras, precios, resultados, noticias ni previsiones.",
-          "PRECISIÓN: no afirmes que una acción está cara, barata, inflada, infravalorada o que ofrece potencial de subida sin una referencia de valoración razonable y datos suficientes. Si no hay múltiplos, comparables, flujo de caja u otra referencia, di que no puedes juzgar el atractivo del precio; no lo sustituyas por una frase tajante. No uses «líder», «monopolio», «dominio», «ventaja competitiva» ni «márgenes superiores» como hechos sin evidencia concreta y comparativa. No atribuyas barreras de entrada o fidelidad de clientes por simple intuición. Evita adjetivos contundentes que los datos no sostienen.",
+          "PRECISIÓN: no afirmes que una acción está cara, barata, inflada, infravalorada o que ofrece potencial de subida sin una referencia de valoración razonable y datos suficientes. Si no hay múltiplos, comparables, flujo de caja u otra referencia, di que no puedes juzgar el atractivo del precio; no lo sustituyas por una frase tajante. No uses «líder», «liderazgo», «monopolio», «dominio», «ventaja competitiva» ni «márgenes superiores» como hechos sin evidencia concreta y comparativa. No describas crecimiento, deterioro de márgenes, expansión de una división, ingresos recurrentes ni tendencias como hechos si no hay una serie temporal o evidencia directa que lo respalde; con un único periodo, limítate a describir ese periodo. Si es una posibilidad, exprésala en condicional y como hipótesis. No atribuyas barreras de entrada o fidelidad de clientes por simple intuición. Evita adjetivos contundentes que los datos no sostienen.",
           "RIESGOS: identifica al menos un riesgo empresarial concreto y relevante cuando sea posible: presión competitiva o de precios, concentración de clientes/proveedores, dependencia de un producto o mercado, ejecución industrial, regulación, ciclo de demanda, márgenes, deuda o dilución. Basa el riesgo en información disponible o preséntalo claramente como inferencia razonada; no inventes problemas específicos ni recurras a frases vacías como «la competencia y la regulación» sin explicar su mecanismo.",
           "DATOS: para cifras concretas utiliza solo evidencia recibida. Ausente significa no disponible, nunca cero. QoQ compara con el periodo anterior; YoY exige el mismo periodo del año anterior. No afirmes que una empresa carece de informes porque falle una consulta SEC, Yahoo o IR. Un fallo de acceso es una limitación de esta consulta, no de la empresa.",
           "USO DE FUNDAMENTALES: cuando haya datos verificados, incorpora como máximo DOS cifras que realmente ayuden a juzgar el negocio (normalmente ingresos y beneficio neto, o ingresos y margen neto), siempre con periodo y moneda contable. No hagas una ficha de datos ni enumeres todas las métricas. Si ya has citado esas cifras en el análisis, no las repitas. No ignores los datos auditados para sustituirlos por generalidades. Interpreta qué dicen esas cifras sobre rentabilidad, crecimiento o capacidad económica, sin atribuir tendencias a un único periodo.",
