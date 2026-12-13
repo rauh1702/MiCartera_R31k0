@@ -1765,7 +1765,7 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
       output=output.replace(/\b(?:liderazgo|líderes?)\b/gi,"papel");
       if(!comparison){
         // Sustituye solo la afirmación de tendencia, sin borrar el resto del análisis ni cifras.
-        output=output.replace(/\b(?:la\s+)?(?:ligera\s+)?(?:desaceleración|caída|descenso|bajada|crecimiento|aumento)\s+(?:de|en)\s+(?:los\s+)?ingresos(?:\s+(?:sugiere|indica|apunta a|demuestra|confirma|refleja)[^,;.!?]*)?/gi,"una variación de ingresos no demostrada");
+        output=output.replace(/\b(?:la\s+)?(?:ligera\s+)?(?:desaceleración|caída|descenso|bajada|crecimiento|aumento)\s+(?:de|en)\s+(?:los\s+)?ingresos(?:\s+(?:sugiere|indica|apunta a|demuestra|confirma|refleja)[^,;.!?]*)?/gi,"la falta de datos comparables sobre ingresos");
         output=output.replace(/\b(?:los\s+)?ingresos\s+(?:han\s+)?(?:crecido|aumentado|caído|descendido|se\s+desaceleran|se\s+han\s+desacelerado)[^,;.!?]*/gi,"la evolución de los ingresos no puede establecerse");
       }
     }
