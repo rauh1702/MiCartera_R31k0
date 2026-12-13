@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba IA local — MiCartera</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#10151d;color:#e8edf5}
+body{margin:0;padding:20px;max-width:850px;margin-inline:auto}
+h1{font-size:1.55rem;margin:.2rem 0}.muted{color:#aab6c6;line-height:1.5}
+.card{background:#1a2431;border:1px solid #344255;border-radius:14px;padding:16px;margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,select{background:#26384d;color:#fff;border:1px solid #50647e;border-radius:9px;padding:11px 14px;font:inherit}
+button:disabled{opacity:.45}button.primary{background:#176b54;border-color:#24876b}
+.badge{display:inline-block;padding:4px 8px;border-radius:20px;background:#29384b;margin:3px;font-size:.85rem}
+.good{color:#7ee0ad}.bad{color:#ff9b9b}.warn{color:#ffd27a}
+#log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:#0c1118;padding:12px;border-radius:9px;font:12px ui-monospace,monospace}
+#answer{white-space:pre-wrap;line-height:1.55;min-height:60px}
+progress{width:100%;height:14px}
+label{display:block;margin-bottom:7px;color:#bdc9d8}
+.small{font-size:.88rem}
+</style>
+</head>
+<body>
+<h1>Prueba independiente de IA local</h1>
+<p class="muted">Esta página prueba WebGPU y WebLLM en este dispositivo. No modifica MiCartera ni llama a Groq, Gemini o Cloudflare AI. La primera descarga puede ocupar alrededor de 900 MB y tardar bastante.</p>
+<div class="card">
+<h2>1. Diagnóstico del dispositivo</h2>
+<div id="diag">Comprobando navegador…</div>
+<button id="check">Volver a comprobar</button>
+</div>
+<div class="card">
+<h2>2. Cargar modelo local</h2>
+<label for="model">Modelo de prueba</label>
+<select id="model">
+<option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B Instruct — aprox. 879 MB VRAM</option>
+<option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — modelo más pequeño</option>
+<option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — prueba más exigente</option>
+</select>
+<div class="row" style="margin-top:12px">
+<button class="primary" id="load">Descargar e iniciar modelo</button>
+<button id="unload" disabled>Descargar de memoria</button>
+</div>
+<progress id="progress" max="100" value="0"></progress>
+<div id="status" class="muted small">Modelo no cargado.</div>
+</div>
+<div class="card">
+<h2>3. Prueba de generación</h2>
+<p class="muted small">Cuando el modelo esté listo, pulsa para generar una respuesta de prueba. Se le pide distinguir variación trimestral e interanual y reconocer datos ausentes.</p>
+<button id="test" disabled>Ejecutar prueba financiera</button>
+<div id="answer"></div>
+</div>
+<div class="card">
+<h2>Registro técnico</h2>
+<div id="log">Esperando…</div>
+</div>
+<p class="muted small">La inferencia se ejecuta localmente en el navegador. La descarga inicial del modelo y de la biblioteca sí requiere conexión a Internet. El rendimiento y la compatibilidad dependen del dispositivo, del navegador y de la memoria disponible.</p>
+<script type="module">
+import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
+const $=id=>document.getElementById(id);
+let engine=null, busy=false;
+function log(s){$("log").textContent=new Date().toLocaleTimeString()+" — "+s+"\n"+$("log").textContent}
+function diagnose(){
+ const secure=window.isSecureContext;
+ const supported=!!navigator.gpu;
+ let lines=[];
+ lines.push("Contexto seguro: "+(secure?"Sí":"No"));
+ lines.push("WebGPU API: "+(supported?"Disponible":"No disponible"));
+ lines.push("User-Agent: "+navigator.userAgent);
+ if(!secure) lines.push("Abre esta página desde HTTPS; WebGPU no funciona en cualquier contexto.");
+ if(supported){
+  navigator.gpu.requestAdapter({powerPreference:"high-performance"}).then(async a=>{
+   if(!a){$("diag").innerHTML=lines.join("<br>")+"<br><span class='bad'>No se pudo obtener adaptador.</span>";log("WebGPU: requestAdapter devolvió null");return}
+   const info=a.info||{};
+   lines.push("Adaptador: "+[info.vendor,info.architecture,info.device,info.description].filter(Boolean).join(" / "));
+   lines.push("Fallback: "+String(info.isFallbackAdapter??"desconocido"));
+   try{const d=await a.requestDevice();lines.push("requestDevice: correcto");d.destroy();$("diag").innerHTML=lines.map(x=>x.replaceAll("&","&amp;").replaceAll("<","&lt;")).join("<br>")+"<br><span class='good'>WebGPU básico operativo.</span>";log("Diagnóstico WebGPU completado correctamente")}
+   catch(e){lines.push("requestDevice: "+e.message);$("diag").innerHTML=lines.join("<br>")+"<br><span class='bad'>No se pudo crear dispositivo GPU.</span>";log("Error requestDevice: "+e.message)}
+  }).catch(e=>{ $("diag").textContent=lines.join("\n")+"\nError: "+e.message;log("Error WebGPU: "+e.message)});
+ }else{$("diag").innerHTML=lines.join("<br>")+"<br><span class='bad'>Este navegador no expone WebGPU.</span>";log("WebGPU no disponible")}
+}
+$("check").onclick=diagnose;
+$("load").onclick=async()=>{
+ if(busy)return;busy=true;$("load").disabled=true;$("test").disabled=true;$("status").textContent="Inicializando motor…";$("progress").value=0;
+ const model=$("model").value;log("Inicio de carga: "+model);
+ try{
+  engine=await CreateMLCEngine(model,{
+   initProgressCallback:p=>{
+    const v=Math.round((p.progress||0)*100);$("progress").value=v;
+    $("status").textContent=(p.text||"Cargando modelo…")+" ("+v+"%)";
+    if(p.text)log(p.text);
+   }
+  });
+  $("status").innerHTML="<span class='good'>Modelo cargado y listo.</span>";$("test").disabled=false;$("unload").disabled=false;log("Modelo inicializado correctamente: "+model);
+ }catch(e){$("status").innerHTML="<span class='bad'>No se pudo cargar: "+String(e.message||e)+"</span>";log("FALLO DE CARGA: "+(e.stack||e));engine=null}
+ finally{busy=false;$("load").disabled=false}
+};
+$("unload").onclick=async()=>{if(engine){try{await engine.unload()}catch(e){log("Aviso al liberar: "+e.message)}engine=null}$("test").disabled=true;$("unload").disabled=true;$("status").textContent="Modelo descargado de memoria.";log("Modelo descargado")};
+$("test").onclick=async()=>{
+ if(!engine||busy)return;busy=true;$("test").disabled=true;$("answer").textContent="Generando…";const start=performance.now();
+ const prompt="Responde en español, de forma breve y rigurosa. Datos de una empresa: ingresos del trimestre actual: 28.046 millones USD; ingresos del trimestre anterior: 28.236 millones USD; beneficio neto actual: 787 millones USD. No se dispone de ingresos del mismo trimestre del año anterior, deuda, caja ni flujo de caja.\n\nPreguntas: 1) Calcula la variación de ingresos respecto al trimestre anterior. 2) ¿Puedes calcular el crecimiento interanual? 3) ¿Puedes concluir que la situación financiera es sólida? 4) ¿Qué datos faltan para valorar la empresa? No inventes información.";
+ try{
+  const result=await engine.chat.completions.create({messages:[{role:"system",content:"Eres un analista financiero prudente. Distingue QoQ (trimestre contra trimestre anterior) de YoY (mismo trimestre del año anterior). Calcula solo con datos suministrados. Declara explícitamente lo que no se puede concluir."},{role:"user",content:prompt}],temperature:0.2,max_tokens:450});
+  const answer=result.choices?.[0]?.message?.content||"El modelo no devolvió texto.";
+  $("answer").textContent=answer;
+  const seconds=((performance.now()-start)/1000).toFixed(1);
+  log("Generación completada en "+seconds+" s. Tokens: "+(result.usage?.completion_tokens??"no disponible"));
+ }catch(e){$("answer").textContent="Error de generación: "+(e.message||e);log("FALLO DE GENERACIÓN: "+(e.stack||e))}
+ finally{busy=false;$("test").disabled=!engine}
+};
+diagnose();
+</script>
+</body>
+</html>
