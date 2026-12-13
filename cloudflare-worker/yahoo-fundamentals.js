@@ -3181,7 +3181,7 @@ export default {
           const label=[p.type,p.category].filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
           if(/\b(etf|fondo|indexado|index fund)\b/.test(label))return "ETF";
           if(/\b(etc|materia prima|commodit|metales?|oro|plata)\b/.test(label))return "materias_primas";
-          if(/\b(accion|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
+          if(/\b(accion(?:es)?|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
           return "sin_clasificar";
         };
         const portfolioGroups={ETF:0,acciones_individuales:0,materias_primas:0,sin_clasificar:0};
