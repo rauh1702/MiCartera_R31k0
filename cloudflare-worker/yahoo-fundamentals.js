@@ -3433,10 +3433,23 @@ export default {
                 : largestPosition&&Number(largestPosition.pesoPct)>=materialConcentrationPct
                   ? "La principal debilidad es la concentración en "+largestPosition.nombre+": representa el "+Number(largestPosition.pesoPct).toFixed(2).replace(".",",")+"% del valor total."
                   : "Con los valores disponibles no aparece una desviación clara frente al objetivo; conviene mantener las aportaciones previstas a ETF y vigilar la concentración por posición.";
-          const brokenDiagnosis=/La mayor debilidad de la cartera es la\s*(?=\n|$)/i;
-          if(brokenDiagnosis.test(guardedAnswer)){
-            guardedAnswer=guardedAnswer.replace(brokenDiagnosis,deterministicWeakness+"\n");
+          // La debilidad principal se calcula con pesos reales, no con afirmaciones sectoriales genéricas del modelo.
+          // Sustituye la introducción hasta el primer punto numerado.
+          const firstRecommendation=guardedAnswer.search(/(?:^|\\n)\\s*1[.)]\\s*/);
+          if(firstRecommendation>=0){
+            guardedAnswer=deterministicWeakness+"\\n\\n"+guardedAnswer.slice(firstRecommendation).replace(/^\\s*1[.)]\\s*/,"1. ");
+          }else{
+            const firstLineEnd=guardedAnswer.indexOf("\\n");
+            guardedAnswer=firstLineEnd>=0?deterministicWeakness+"\\n"+guardedAnswer.slice(firstLineEnd+1):deterministicWeakness;
           }
+          // Elimina frases idénticas repetidas por motores débiles, especialmente Cloudflare.
+          const seenPortfolioSentences=new Set();
+          guardedAnswer=guardedAnswer.split(/(?<=[.!?])\\s+/).filter(sentence=>{
+            const key=sentence.toLowerCase().replace(/[^\\p{L}\\p{N}%]+/gu," ").trim();
+            if(!key||seenPortfolioSentences.has(key))return false;
+            seenPortfolioSentences.add(key);
+            return true;
+          }).join(" ").replace(/\\s+(?=\\d+[.)]\\s)/g,"\\n");
           // No entregar una última línea manifiestamente cortada por límite de generación.
           const answerLines=guardedAnswer.split("\n");
           const lastNonEmpty=answerLines.map((line,index)=>({line,index})).filter(x=>x.line.trim()).pop();
