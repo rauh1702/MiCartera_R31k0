@@ -1749,30 +1749,34 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
   try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
   catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
  };
+ const pct=value=>Number(value).toFixed(1).replace(".",",")+" %";
  for(const item of items.slice(0,2)){
   const latest=item?.audit?.periods?.latestIncome||null;
   if(!latest)continue;
   const currency=latest.currency||null;
   if(!currency)continue;
-  const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\\n.!?]{0,100}\\d/i.test(output);
-  const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\\n.!?]{0,100}\\d/i.test(output);
+  const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
+  const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
+  const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,80}\d/i.test(output);
   const facts=[];
   if(hasNumber(latest.revenue)&&!answerHasRevenue)facts.push("ingresos de "+money(latest.revenue,currency));
-  if(hasNumber(latest.netIncome)&&!answerHasProfit)facts.push("beneficio neto de "+money(latest.netIncome,currency));
+  if(hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)&&!answerHasMargin){
+   facts.push("margen neto aproximado del "+pct(Number(latest.netIncome)/Number(latest.revenue)*100));
+  }else if(hasNumber(latest.netIncome)&&!answerHasProfit){
+   facts.push("beneficio neto de "+money(latest.netIncome,currency));
+  }
   if(!facts.length)continue;
   const period=latest.periodEnd?" en el periodo "+String(latest.periodEnd):" en el último periodo disponible";
   const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
-   ? " El beneficio representa una parte reducida del volumen de ingresos, por lo que la rentabilidad merece atención."
+   ? " Ese margen refleja la rentabilidad neta de ese periodo; por sí solo no demuestra que sea una tendencia estable."
    : "";
-  const sentence="Los datos financieros disponibles sitúan "+String(item.name||item.symbol||"la empresa")+period+": "+facts.join(" y ")+".";
-  const addition=sentence+interpretation;
-  // Integrar la evidencia en el primer bloque argumental, sin crear un apéndice o ficha de cifras.
-  const paragraphs=output.split(/\\n\\s*\\n/);
+  const addition="Los datos financieros disponibles sitúan a "+String(item.name||item.symbol||"la empresa")+period+": "+facts.join(" y ")+".";
+  const paragraphs=output.split(/\n\s*\n/);
   if(paragraphs.length>1){
-   paragraphs[0]=paragraphs[0].trim()+" "+addition;
-   output=paragraphs.join("\\n\\n");
+   paragraphs[0]=paragraphs[0].trim()+" "+addition+interpretation;
+   output=paragraphs.join("\n\n");
   }else{
-   output=(output+" "+addition).trim();
+   output=(output+" "+addition+interpretation).trim();
   }
  }
  return output;
