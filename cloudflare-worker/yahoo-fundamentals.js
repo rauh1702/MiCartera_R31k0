@@ -3276,15 +3276,17 @@ export default {
         const messages = Array.isArray(data?.messages) ? data.messages : [];
         const rawImages=Array.isArray(data?.images)?data.images:[];
         if(rawImages.length>4)return json({error:"Puedes adjuntar hasta 4 imágenes por consulta."},400,origin);
-        let imagePayloadSize=0;
-        const images=rawImages.map((image,index)=>{
-          const mimeType=String(image?.mimeType||"").toLowerCase();
-          const encoded=String(image?.data||"");
-          if(!["image/jpeg","image/png","image/webp"].includes(mimeType))throw new Error("La imagen "+(index+1)+" tiene un formato no compatible.");
-          if(!encoded||encoded.length>1250000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw new Error("La imagen "+(index+1)+" no contiene datos válidos o supera el tamaño permitido.");
-          imagePayloadSize+=encoded.length;
-          return {mimeType,data:encoded};
-        });
+        let imagePayloadSize=0,images=[];
+        try{
+          images=rawImages.map((image,index)=>{
+            const mimeType=String(image?.mimeType||"").toLowerCase();
+            const encoded=String(image?.data||"");
+            if(!["image/jpeg","image/png","image/webp"].includes(mimeType))throw new Error("La imagen "+(index+1)+" tiene un formato no compatible.");
+            if(!encoded||encoded.length>1250000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw new Error("La imagen "+(index+1)+" no contiene datos válidos o supera el tamaño permitido.");
+            imagePayloadSize+=encoded.length;
+            return {mimeType,data:encoded};
+          });
+        }catch(imageError){return json({error:String(imageError?.message||"Las imágenes no son válidas.")},400,origin);}
         if(imagePayloadSize>5000000)return json({error:"El conjunto de imágenes supera el tamaño máximo permitido."},413,origin);
         if (!context || typeof context !== "object") return json({ error: "No se ha recibido el contexto financiero de MiCartera." }, 400, origin);
         if (!messages.length || messages.length > 14) return json({ error: "El historial de conversación no es válido." }, 400, origin);
