@@ -3290,7 +3290,7 @@ export default {
         };
         // Normaliza el nombre del emisor eliminando también envoltorios de cotización como CDR CAD Hedged.
         // Así, TSLA y TSLA.TO se reconocen como valores del mismo emisor Tesla.
-        const issuerNameKey=x=>normalizeResearchLabel(x?.sec?.companyName||x?.sec?.identity?.companyName||x?.companyName||x?.name||x?.fundamentals?.profile?.longName||x?.fundamentals?.profile?.name||"").replace(/\b(new york re|nasdaq|nyse|adr|ads|cdr|cad|hedged|depositary receipt|depositary shares|ordinary shares|incorporated|corporation|corp|company|limited|ltd|plc|n v|nv|s a|sa|ag|se|holdings?)\b/g," ").replace(/\s+/g," ").trim();
+        const issuerNameKey=x=>normalizeResearchLabel(x?.sec?.companyName||x?.sec?.identity?.companyName||x?.companyName||x?.name||x?.fundamentals?.profile?.longName||x?.fundamentals?.profile?.name||"").replace(/\b(new york re|nasdaq|nyse|adr|ads|cdr|cad|hedged|depositary receipt|depositary shares|ordinary shares|inc|incorporated|corporation|corp|company|limited|ltd|plc|n v|nv|s a|sa|ag|se|holdings?)\b/g," ").replace(/\s+/g," ").trim();
         const issuerCik=x=>String(x?.sec?.cik||x?.sec?.identity?.cik||"").replace(/\D/g,"").replace(/^0+/,"");
         const issuerScore=x=>(x?.identity?.validated||x?.identity?.valid?5:0)+(x?.audit?.periods?.latestIncome?4:0)+(x?.audit?.periods?.latestIncome?.source==="SEC Company Facts"?3:0)+(x?.fundamentals?.financialData?.financialCurrency?2:0)+((Number(x?.sec?.filingReview?.documentsReviewed)||0)>0?1:0);
         const issuerCanonicalScore=x=>{
