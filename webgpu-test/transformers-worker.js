@@ -11,8 +11,8 @@ self.onmessage = async (event) => {
     try {
       self.postMessage({ type: "log", message: "Inicializando Transformers.js en un hilo de trabajo (Worker)." });
       env.allowLocalModels = false;
-      generator = await pipeline("text-generation", "onnx-community/Qwen2.5-0.5B-Instruct", {
-        dtype: "q4",
+      generator = await pipeline("text-generation", "onnx-community/Qwen2.5-1.5B-Instruct", {
+        dtype: "q4f16",
         device: "wasm",
         progress_callback: (p) => {
           if (p.status === "progress" && p.total) {
