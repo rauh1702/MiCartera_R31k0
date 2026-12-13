@@ -1744,48 +1744,74 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
   const items=Array.isArray(researchItems)?researchItems:[];
   let output=String(answer||"").trim();
   const hasNumber=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+  const pct=value=>Number(value).toFixed(1).replace(".",",")+" %";
   const money=(value,currency)=>{
     if(!hasNumber(value)||!currency)return null;
     try{return new Intl.NumberFormat("es-ES",{style:"currency",currency,maximumFractionDigits:0}).format(Number(value));}
     catch{return Number(value).toLocaleString("es-ES",{maximumFractionDigits:0})+" "+currency;}
   };
-  const pct=value=>Number(value).toFixed(1).replace(".",",")+" %";
   for(const item of items.slice(0,2)){
     const latest=item?.audit?.periods?.latestIncome||null;
+    const calculations=item?.audit?.calculations||{};
+    const yoy=calculations.revenueYoY||null;
+    const qoq=calculations.revenueQoQ||null;
+    const margin=calculations.latestPeriodMargins?.netMarginPct??calculations.latestQuarterMargins?.netMarginPct??null;
+    const hasRevenueComparison=Boolean(yoy||qoq);
+    // Sin dos periodos comparables, no se permite afirmar que los ingresos crecen, caen o se desaceleran.
+    if(!hasRevenueComparison){
+      output=output.replace(/[^.!?\\n]*(?:desaceleraci[oó]n|ca[ií]da|descenso|bajada|crecimiento|aumento)[^.!?\\n]*(?:ingresos|ventas|facturaci[oó]n)[^.!?\\n]*[.!?]?/gi,
+        "Con los datos disponibles no puede concluirse una subida o desaceleración de los ingresos. ");
+      output=output.replace(/[^.!?\\n]*(?:ingresos|ventas|facturaci[oó]n)[^.!?\\n]*(?:desaceleraci[oó]n|ca[ií]da|descenso|bajada|crecimiento|aumento)[^.!?\\n]*[.!?]?/gi,
+        "Con los datos disponibles no puede concluirse una subida o desaceleración de los ingresos. ");
+    }
+    // El liderazgo es una afirmación comparativa: si no se ha aportado comparación verificable, se neutraliza.
+    output=output.replace(/(?:mantiene|conserva|tiene|ostenta|es) una? posici[oó]n de liderazgo(?:\s+en)?/gi,"opera en");
+    output=output.replace(/(?:es|sigue siendo|contin[uú]a siendo) (?:el|la) (?:l[ií]der|referente dominante) (?:mundial )?(?:del|de la|en el|en la)?/gi,"compite en");
+    output=output.replace(/liderazgo(?:\s+global|\s+mundial)?(?:\s+en)?/gi,"actividad");
     if(!latest||!latest.currency)continue;
-    const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\n.!?]{0,100}\d/i.test(output);
-    const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\n.!?]{0,100}\d/i.test(output);
-    const answerHasMargin=/(?:margen neto|net margin)[^\n.!?]{0,80}\d/i.test(output);
+    const revenue=latest.revenue,netIncome=latest.netIncome;
+    const hasRevenue=hasNumber(revenue),hasProfit=hasNumber(netIncome);
+    const calculatedMargin=hasRevenue&&Number(revenue)>0&&hasProfit?Number(netIncome)/Number(revenue)*100:null;
+    const trustedMargin=hasNumber(margin)?Number(margin):calculatedMargin;
+    if(hasNumber(trustedMargin)){
+      // Sustituye umbrales vagos (<3%, inferior al 3%) por el margen calculado del periodo.
+      output=output.replace(/margen neto\\s*(?:<|inferior a|por debajo de)\\s*3\\s*%/gi,"margen neto del "+pct(trustedMargin));
+    }
+    const answerHasRevenue=/(?:ingresos|ventas|revenue)[^\\n.!?]{0,100}\\d/i.test(output);
+    const answerHasProfit=/(?:beneficio neto|net income|resultado neto)[^\\n.!?]{0,100}\\d/i.test(output);
+    const answerHasMargin=/(?:margen neto|net margin)[^\\n.!?]{0,100}\\d/i.test(output);
     const facts=[];
-    if(hasNumber(latest.revenue)&&!answerHasRevenue)facts.push("ingresos de "+money(latest.revenue,latest.currency));
-    if(hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)&&!answerHasMargin){
-      facts.push("margen neto aproximado del "+pct(Number(latest.netIncome)/Number(latest.revenue)*100));
-    }else if(hasNumber(latest.netIncome)&&!answerHasProfit){
-      facts.push("beneficio neto de "+money(latest.netIncome,latest.currency));
+    // El margen es más útil para interpretar rentabilidad; no repetimos ingresos y beneficio si ya aparecen.
+    if(hasNumber(trustedMargin)&&!answerHasMargin)facts.push("margen neto aproximado del "+pct(trustedMargin));
+    if(!facts.length&&hasRevenue&&!answerHasRevenue)facts.push("ingresos de "+money(revenue,latest.currency));
+    if(!facts.length&&hasProfit&&!answerHasProfit)facts.push("beneficio neto de "+money(netIncome,latest.currency));
+    if(facts.length){
+      const period=latest.periodEnd?" ("+String(latest.periodEnd)+")":"";
+      const addition="En el periodo"+period+", "+facts.join(" y ")+".";
+      const heading=/(\\*\\*Opinión\\*\\*|\\*\\*Fortalezas(?: y riesgos| \/ Riesgos)?\\*\\*|#{1,3}\\s*(?:Opinión|Fortalezas)|\\bOpinión\\s*:)/i.exec(output);
+      let insertAt=-1;
+      if(heading){
+        const bodyStart=heading.index+heading[0].length;
+        const nextHeading=/\\n\\s*(?:\\*\\*[^*]+\\*\\*|#{1,3}\\s*[^\\n]+)/g;
+        nextHeading.lastIndex=bodyStart;
+        const next=nextHeading.exec(output);
+        const section=output.slice(bodyStart,next?next.index:output.length);
+        const sentence=/(?:[^.!?]+[.!?])/.exec(section);
+        insertAt=sentence?bodyStart+sentence.index+sentence[0].length:bodyStart;
+      }
+      if(insertAt<0){
+        const sentence=/(?:[^.!?]+[.!?])/.exec(output);
+        insertAt=sentence?sentence.index+sentence[0].length:output.length;
+      }
+      output=(output.slice(0,insertAt).trimEnd()+" "+addition+output.slice(insertAt)).trim();
     }
-    if(!facts.length)continue;
-    const period=latest.periodEnd?" ("+String(latest.periodEnd)+")":" (último periodo disponible)";
-    const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
-      ?" Ese margen indica qué parte de los ingresos se convirtió en beneficio neto durante ese periodo; un único trimestre no permite afirmar una tendencia."
-      :"";
-    const addition="El dato financiero disponible"+period+" es: "+facts.join(" y ")+".";
-    // Insertar en el bloque Opinión para que el dato forme parte del razonamiento, no de un apéndice.
-    const heading=/(\*\*Opinión\*\*|#{1,3}\s*Opinión|\bOpinión\s*:)/i.exec(output);
-    let insertAt=-1;
-    if(heading){
-      const bodyStart=heading.index+heading[0].length;
-      const nextHeading=/\n\s*(?:\*\*[^*]+\*\*|#{1,3}\s*[^\n]+)/g;
-      nextHeading.lastIndex=bodyStart;
-      const next=nextHeading.exec(output);
-      const section=output.slice(bodyStart,next?next.index:output.length);
-      const sentence=/(?:[^.!?]+[.!?])/.exec(section);
-      insertAt=sentence?bodyStart+sentence.index+sentence[0].length:bodyStart;
+    // Añade la comparación concreta solo si existe; nunca deduce tendencias de un trimestre aislado.
+    const comparison=yoy||qoq;
+    if(comparison&&!/(?:interanual|intertrimestral|respecto al trimestre anterior|respecto al mismo trimestre)/i.test(output)){
+      const label=yoy?"interanual ("+String(yoy.fromLabel||yoy.priorPeriod)+" a "+String(yoy.toLabel||yoy.currentPeriod)+")":"trimestral ("+String(qoq.fromLabel||qoq.from)+" a "+String(qoq.toLabel||qoq.to)+")";
+      const comparisonSentence=" La variación de ingresos "+label+" fue del "+Number(comparison.changePct).toFixed(1).replace(".",",")+"%.";
+      output=output.trim()+comparisonSentence;
     }
-    if(insertAt<0){
-      const sentence=/(?:[^.!?]+[.!?])/.exec(output);
-      insertAt=sentence?sentence.index+sentence[0].length:output.length;
-    }
-    output=(output.slice(0,insertAt).trimEnd()+" "+addition+interpretation+output.slice(insertAt)).trim();
   }
   return output;
 }
@@ -3549,10 +3575,10 @@ export default {
           "OBJETIVO: responde primero a lo que pregunta el usuario. Si pregunta «qué opinas» o pide una opinión general, ofrece una valoración real del negocio: qué te convence, qué te preocupa y cuál es tu conclusión. No conviertas una opinión general en una auditoría contable.",
           "BREVEDAD: en consultas generales, máximo 120-150 palabras. Usa como mucho tres apartados breves: opinión, fortalezas/riesgos y conclusión. No repitas la pregunta ni añadas listas de datos, avisos técnicos o una sección de qué vigilar salvo que aporte valor. No conviertas el análisis en una ficha financiera.",
           "CRITERIO: ofrece una opinión propia, incluso crítica o negativa cuando proceda. No confundas una buena empresa con una buena inversión: calidad del negocio, precio pagado y atractivo de la acción son juicios distintos. Puedes inferir sobre modelo de negocio, competencia, ventajas, ejecución y perspectivas, pero identifica esas valoraciones como análisis, no como hechos. No inventes acontecimientos recientes, cifras, precios, resultados, noticias ni previsiones.",
-          "PRECISIÓN: no afirmes que una acción está cara, barata, inflada, infravalorada o que ofrece potencial de subida sin una referencia de valoración razonable y datos suficientes. Si no hay múltiplos, comparables, flujo de caja u otra referencia, di que no puedes juzgar el atractivo del precio; no lo sustituyas por una frase tajante. No uses «líder», «liderazgo», «monopolio», «dominio», «ventaja competitiva» ni «márgenes superiores» como hechos sin evidencia concreta y comparativa. No describas crecimiento, deterioro de márgenes, expansión de una división, ingresos recurrentes ni tendencias como hechos si no hay una serie temporal o evidencia directa que lo respalde; con un único periodo, limítate a describir ese periodo. Si es una posibilidad, exprésala en condicional y como hipótesis. No atribuyas barreras de entrada o fidelidad de clientes por simple intuición. Evita adjetivos contundentes que los datos no sostienen.",
+          "PRECISIÓN: no afirmes que una acción está cara, barata, inflada, infravalorada o que ofrece potencial de subida sin una referencia de valoración razonable y datos suficientes. Si no hay múltiplos, comparables, flujo de caja u otra referencia, di que no puedes juzgar el atractivo del precio. No presentes liderazgo, cuota dominante, superioridad tecnológica ni ventajas competitivas como hechos sin comparación verificable y evidencia concreta; describe qué hace la empresa sin convertir presencia en el mercado en liderazgo. No describas crecimiento, desaceleración, caída de ingresos, deterioro de márgenes, expansión de una división o ingresos recurrentes como hechos sin comparar periodos equivalentes. Si solo existe un periodo, di expresamente que no permite establecer una tendencia. Distingue hipótesis de hechos y evita adjetivos contundentes no respaldados.",
           "RIESGOS: identifica al menos un riesgo empresarial concreto y relevante cuando sea posible: presión competitiva o de precios, concentración de clientes/proveedores, dependencia de un producto o mercado, ejecución industrial, regulación, ciclo de demanda, márgenes, deuda o dilución. Basa el riesgo en información disponible o preséntalo claramente como inferencia razonada; no inventes problemas específicos ni recurras a frases vacías como «la competencia y la regulación» sin explicar su mecanismo.",
-          "DATOS: para cifras concretas utiliza solo evidencia recibida. Ausente significa no disponible, nunca cero. QoQ compara con el periodo anterior; YoY exige el mismo periodo del año anterior. No afirmes que una empresa carece de informes porque falle una consulta SEC, Yahoo o IR. Un fallo de acceso es una limitación de esta consulta, no de la empresa.",
-          "USO DE FUNDAMENTALES: cuando haya datos verificados, incorpora como máximo DOS cifras que realmente ayuden a juzgar el negocio (normalmente ingresos y beneficio neto, o ingresos y margen neto), siempre con periodo y moneda contable. No hagas una ficha de datos ni enumeres todas las métricas. Si ya has citado esas cifras en el análisis, no las repitas. No ignores los datos auditados para sustituirlos por generalidades. Interpreta qué dicen esas cifras sobre rentabilidad, crecimiento o capacidad económica, sin atribuir tendencias a un único periodo.",
+          "DATOS: para cifras concretas utiliza solo evidencia recibida. Ausente significa no disponible, nunca cero. QoQ compara con el trimestre natural anterior y YoY exige el mismo trimestre del año anterior. Si el contexto incluye revenueYoY o revenueQoQ, puedes describir esa variación indicando el tipo y los periodos comparados; si no existen, no afirmes crecimiento, caída ni desaceleración de ingresos. No afirmes que una empresa carece de informes porque falle una consulta SEC, Yahoo o IR.",
+          "USO DE FUNDAMENTALES: prioriza el margen neto calculado de forma determinista cuando haya ingresos y beneficio neto del mismo periodo y moneda. Usa su porcentaje exacto, con periodo, en lugar de umbrales vagos como «menos del 3%». No repitas ingresos y beneficio si ya están expresados; como máximo dos cifras financieras relevantes. Explica brevemente qué significa el margen para la rentabilidad, sin repetir la misma interpretación en otra frase.",
           "INTEGRACIÓN OBLIGATORIA: las cifras financieras deben aparecer dentro del razonamiento, junto a la afirmación que ayudan a evaluar; nunca añadas al final un bloque separado titulado «Referencia financiera» ni una lista de cifras sin interpretación. Si dispones de ingresos y beneficio neto del mismo periodo, explica brevemente qué revela el beneficio respecto al volumen de ingresos. Si el modelo no los incorpora, intégralos en el primer bloque argumental sin repetir cifras ya mencionadas. Si falta un dato o su moneda no está verificada, omítelo.",
           "PRECIO OBSERVADO: la cotización recibida sirve como referencia de mercado, no demuestra que la acción esté barata o cara. No menciones un precio exacto salvo que el usuario pregunte por la cotización o sea imprescindible para responder; nunca confundas precio por acción con valoración. Si faltan múltiplos o una referencia razonable, explica que no puedes juzgar el precio pagado.",
           "COMPARACIONES PARCIALES: si se solicitan dos o más empresas y solo algunas tienen identidad y datos suficientes, no bloquees toda la respuesta. Analiza la empresa con evidencia validada y explica brevemente qué falta de la otra. No inventes métricas, ventajas ni conclusiones sobre la empresa sin datos; compara únicamente aspectos que puedas respaldar y deja la comparación fundamental como parcial.",
