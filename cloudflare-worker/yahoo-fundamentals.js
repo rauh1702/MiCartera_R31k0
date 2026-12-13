@@ -3262,6 +3262,28 @@ export default {
           });
         };
         const matchedExternalCandidates=externalCandidates.filter(matchesCurrentQuestion);
+        // Diagnóstico temporal y acotado: permite localizar pérdidas de investigación sin exponer documentos ni alterar el enrutado.
+        const researchDiagnostics={
+          version:"warren-research-trace-v1",
+          question:currentQuestion.slice(0,180),
+          externalCandidatesReceived:externalCandidates.length,
+          candidatesMatched:matchedExternalCandidates.length,
+          candidates:externalCandidates.map(x=>{
+            const aliases=[x?.symbol,x?.ticker,x?.name,x?.companyName,x?.identity?.requestedName,x?.identity?.returnedName,x?.identity?.companyName,x?.identity?.legalName,x?.quoteSearchIdentity?.requestedName,x?.quoteSearchIdentity?.returnedName,x?.quoteSearchIdentity?.companyName,x?.requestAudit?.requestedName,x?.sec?.companyName,x?.sec?.identity?.companyName,x?.fundamentals?.profile?.longName,x?.fundamentals?.profile?.name].filter(Boolean).map(v=>String(v).slice(0,100));
+            const f=x?.fundamentals||{};
+            return {
+              symbol:x?.symbol||null,name:x?.name||x?.companyName||null,matched:matchesCurrentQuestion(x),aliases:aliases.slice(0,12),
+              identity:{validated:x?.identity?.validated??null,valid:x?.identity?.valid??null,requestedName:x?.identity?.requestedName||null,returnedName:x?.identity?.returnedName||null,companyName:x?.identity?.companyName||null},
+              status:x?.status||null,error:x?.error||x?.requestAudit?.finalError||null,
+              fundamentalsPresent:Boolean(x?.fundamentals),fundamentalsKeys:Object.keys(f).slice(0,30),
+              financialMetricKeys:["financialData","keyStatistics","summaryDetail"].flatMap(k=>Object.keys(f[k]||{}).filter(key=>/(revenue|income|cash|debt|ebitda|margin|growth|assets|liabilit|freecash|operatingcash)/i.test(key)).map(key=>k+"."+key)).slice(0,30),
+              quarterlyRows:{income:Array.isArray(f.quarterlyIncome)?f.quarterlyIncome.length:0,balance:Array.isArray(f.quarterlyBalance)?f.quarterlyBalance.length:0,cashFlow:Array.isArray(f.quarterlyCashFlow)?f.quarterlyCashFlow.length:0},
+              audit:{status:x?.audit?.status||null,latestIncome:Boolean(x?.audit?.periods?.latestIncome),latestIncomeSource:x?.audit?.periods?.latestIncome?.source||null,latestIncomePeriod:x?.audit?.periods?.latestIncome?.periodEnd||null,latestBalance:Boolean(x?.audit?.periods?.latestBalance),secFactTags:Object.keys(x?.sec?.facts||{}).length,secFilingsReviewed:Number(x?.sec?.filingReview?.documentsReviewed)||0,irDocuments:Array.isArray(x?.investorRelations?.documents)?x.investorRelations.documents.length:0,irIxbrlFacts:Array.isArray(x?.investorRelations?.ixbrlFacts)?x.investorRelations.ixbrlFacts.length:0},
+              newsCount:Array.isArray(x?.news)?x.news.length:0
+            };
+          }),
+          selectedResearchCount:0
+        };
         const issuerNameKey=x=>normalizeResearchLabel(x?.sec?.companyName||x?.sec?.identity?.companyName||x?.companyName||x?.name||x?.fundamentals?.profile?.longName||x?.fundamentals?.profile?.name||"").replace(/\b(new york re|nasdaq|nyse|adr|ads|depositary receipt|depositary shares|ordinary shares|incorporated|corporation|corp|company|limited|ltd|plc|n v|nv|s a|sa|ag|se|holdings?)\b/g," ").replace(/\s+/g," ").trim();
         const issuerCik=x=>String(x?.sec?.cik||x?.sec?.identity?.cik||"").replace(/\D/g,"").replace(/^0+/,"");
         const issuerScore=x=>(x?.identity?.validated||x?.identity?.valid?5:0)+(x?.audit?.periods?.latestIncome?4:0)+(x?.audit?.periods?.latestIncome?.source==="SEC Company Facts"?3:0)+(x?.fundamentals?.financialData?.financialCurrency?2:0)+((Number(x?.sec?.filingReview?.documentsReviewed)||0)>0?1:0);
@@ -3376,7 +3398,9 @@ export default {
              }],deterministicReview:{version:"warren-preflight-v2",assetsChecked:research.length,checks:evidenceStatus,warnings:[]}}
            },200,origin);
          }
-         const contextBrief={
+         researchDiagnostics.selectedResearchCount=research.length;
+        researchDiagnostics.selectedResearch=research.map(x=>({symbol:x.symbol||null,name:x.name||x.companyName||null,hasAudit:Boolean(x.audit),latestIncome:Boolean(x.audit?.periods?.latestIncome),financialDataKeys:Object.keys(x.fundamentals?.financialData||{}).slice(0,20),quarterlyIncomeRows:Array.isArray(x.fundamentals?.quarterlyIncome)?x.fundamentals.quarterlyIncome.length:0}));
+        const contextBrief={
           fecha:context.generatedAt||context.updatedAt||null,
           pregunta:cleanMessages[cleanMessages.length-1]?.content||"",
           cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,analisisDeterminista:portfolioAnalysis,posiciones:[...positions].sort((a,b)=>(Number(b.marketValueEUR)||0)-(Number(a.marketValueEUR)||0)).slice(0,40)}:undefined,
@@ -3606,7 +3630,7 @@ export default {
         const finalAnswer=researchIntent
           ? appendDeterministicFinancialFacts(guardedAnswer,research)
           : guardedAnswer;
-        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v13",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        return json({ answer:finalAnswer, researchDiagnostics, analysisReview:{version:"general-financial-guardrails-v13",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
