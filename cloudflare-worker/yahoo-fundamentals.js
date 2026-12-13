@@ -3178,10 +3178,7 @@ export default {
         const portfolioPositions=positions.filter(p=>Number.isFinite(Number(p.marketValueEUR))&&Number(p.marketValueEUR)>0);
         const portfolioTotalEUR=portfolioPositions.reduce((sum,p)=>sum+Number(p.marketValueEUR),0);
         const classifyPortfolioAsset=p=>{
-          const label=String(p.type||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-          if(/\b(etf|fondo|indexado|index fund)\b/.test(label))return "ETF";
-          if(/\b(etc|materia prima|commodit|metales?|oro|plata)\b/.test(label))return "materias_primas";
-          if(/\b(accion(?:es)?|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
+          // Los identificadores verificados prevalecen sobre type/category, que puede llegar genérico o mal etiquetado.
           const isin=String(p.isin||"").toUpperCase().replace(/\s/g,"");
           const ticker=String(p.ticker||"").toUpperCase().replace(/\s/g,"");
           const known={
@@ -3194,6 +3191,10 @@ export default {
           if(["SIVE.ST","SIVE","ONDS","OTLK","IDR.MC","IDR","9HA"].includes(ticker))return "acciones_individuales";
           if(["VUAA.MI","VUAA","L0CK.DE","L0CK","XNAS.MI","XNAS"].includes(ticker))return "ETF";
           if(["PPFB.DE","SGLN.L","SSLN","PPFD"].includes(ticker))return "materias_primas";
+          const label=String(p.type||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+          if(/\b(etf|fondo|indexado|index fund)\b/.test(label))return "ETF";
+          if(/\b(etc|materia prima|commodit|metales?|oro|plata)\b/.test(label))return "materias_primas";
+          if(/\b(accion(?:es)?|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
           return "sin_clasificar";
         };
         const portfolioGroups={ETF:0,acciones_individuales:0,materias_primas:0,sin_clasificar:0};
@@ -3341,7 +3342,10 @@ export default {
             "ANÁLISIS DE CARTERA: empieza por la distribución REAL calculada en analisisDeterminista. Usa los pesos y valores facilitados; no los estimes visualmente ni confundas pérdida monetaria con peso o riesgo.",
             "CONTRASTE DE ESTRATEGIA: el objetivo del usuario es aproximadamente 80% ETF y 20% acciones individuales, con materias primas aparte. Compara la distribución real con ese objetivo; señala desviaciones cuantificadas solo si la clasificación disponible permite hacerlo. Si hay activos sin clasificar, dilo brevemente y no los fuerces a una categoría. Si la mayor parte del valor está sin clasificar, está PROHIBIDO afirmar que casi todo son acciones individuales o small-caps.",
             "REGLA DE CLASIFICACIÓN: usa primero el tipo del activo y, si falta, las equivalencias verificadas por ISIN/ticker que aparecen en el resumen. La categoría sectorial (DEFENSA, TECH, BIOTECH, INDICES, METALES) no es el tipo de instrumento y no basta por sí sola para clasificarlo.",
-            "REGLA DE APORTACIONES: el usuario prioriza las aportaciones periódicas a ETF y no quiere reforzar ahora sus acciones individuales. No recomiendes aumentar INDRA ni otras acciones individuales por haber dado resultado positivo. No conviertas una posición ganadora en una recomendación de compra automática.",
+            "REGLA DE APORTACIONES: la estrategia vigente es priorizar las aportaciones periódicas a los ETF elegidos y reducir progresivamente el peso de las acciones individuales; no recomiendes abrir ni añadir nuevas acciones individuales mientras esa estrategia siga vigente. No sugieras comprar una acción de gran capitalización como alternativa por defecto.",
+            "REGLA DE RESULTADOS: nunca recomiendes conservar una acción solo porque esté en ganancias ni venderla solo porque esté en pérdidas. El resultado latente es un dato contable, no una tesis de inversión. Evalúa cada acción por calidad y perspectivas del negocio, valoración si hay datos, riesgos, concentración y papel dentro de la estrategia. DIGITAL SECURITY (ISIN IE00BG0J4C88 / ticker L0CK.DE o L0CK) es un ETF temático, nunca una acción individual; no lo agrupes con INDRA ni con otras acciones.",
+            "REGLA ONDAS: si ONDAS aparece en cartera, evalúa su peso real, la concentración que genera y sus perspectivas/riesgos empresariales disponibles. No la califiques como la mayor pérdida ni recomiendes reducirla por estar en pérdidas. Cualquier propuesta de reducción debe fundamentarse en concentración, riesgo y coherencia estratégica, no en el color del resultado.",
+            "REGLA DE GANADORES: no recomiendes conservar INDRA ni ninguna otra acción por el mero hecho de estar en positivo. La decisión sobre acciones individuales debe responder a su tesis y al objetivo de reducir gradualmente su peso, no a filtrar ganadores y perdedores.",
             "DIAGNÓSTICO: identifica la debilidad principal por su impacto en la cartera: concentración por activo, exceso de acciones individuales frente al objetivo, solapamiento entre ETF, concentración sectorial/geográfica, volatilidad o falta de diversificación. Prioriza lo que los datos demuestran; no afirmes concentración sectorial si faltan categorías fiables.",
             "RECOMENDACIONES: propone como máximo tres cambios concretos, ordenados por impacto y coherentes con el horizonte largo y aportaciones periódicas del usuario. Prioriza dirigir nuevas aportaciones a los ETF elegidos antes que proponer ventas. Distingue ajustes mediante nuevas aportaciones de ventas. No recomiendes vender una posición solo porque esté en pérdidas ni añadas bonos, ETF de dividendos u otros productos por defecto. Respeta que la parte ETF es el núcleo patrimonial y las acciones individuales son una parte de mayor riesgo.",
             "CONTROL DE DATOS: si faltan valores de mercado, clasificación, objetivo o datos actuales, limita solo esa conclusión. No inventes posiciones ni porcentajes. No confundas ETF temático con acción individual ni materias primas con ETF."
