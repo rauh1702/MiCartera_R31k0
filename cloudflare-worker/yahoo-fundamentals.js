@@ -3173,6 +3173,27 @@ export default {
         if (!cleanMessages.length || cleanMessages[cleanMessages.length-1].role !== "user") return json({ error: "La última intervención debe ser una pregunta del usuario." }, 400, origin);
         // Contexto compacto por campos: conserva todas las posiciones y la evidencia esencial.
         const positions=(Array.isArray(context.positions)?context.positions:[]).slice(0,40).map(p=>({name:p.name,ticker:p.ticker,isin:p.isin,shares:p.shares,marketValueEUR:p.marketValueEUR,investedEUR:p.investedEUR,unrealizedProfitEUR:p.unrealizedProfitEUR,realizedProfitEUR:p.realizedProfitEUR,category:p.category,type:p.type,currency:p.currency,currentPrice:p.currentPrice,pmp:p.pmp,priceSource:p.priceSource,lastPriceUpdate:p.lastPriceUpdate,transactions:(p.transactions||[]).slice(-1)}));
+        // Resumen determinista de cartera: el modelo recibe pesos y concentraciones calculados,
+        // no tiene que deducirlos de pérdidas nominales ni inventar porcentajes.
+        const portfolioPositions=positions.filter(p=>Number.isFinite(Number(p.marketValueEUR))&&Number(p.marketValueEUR)>0);
+        const portfolioTotalEUR=portfolioPositions.reduce((sum,p)=>sum+Number(p.marketValueEUR),0);
+        const classifyPortfolioAsset=p=>{
+          const label=[p.type,p.category].filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+          if(/\\b(etf|fondo|indexado|index fund)\\b/.test(label))return "ETF";
+          if(/\\b(etc|materia prima|commodit|metales?|oro|plata)\\b/.test(label))return "materias_primas";
+          if(/\\b(accion|equity|stock|renta variable individual)\\b/.test(label))return "acciones_individuales";
+          return "sin_clasificar";
+        };
+        const portfolioGroups={ETF:0,acciones_individuales:0,materias_primas:0,sin_clasificar:0};
+        for(const p of portfolioPositions)portfolioGroups[classifyPortfolioAsset(p)]+=Number(p.marketValueEUR);
+        const portfolioTopPositions=portfolioPositions.map(p=>({nombre:p.name||p.ticker||"Activo",ticker:p.ticker||null,valorEUR:Number(p.marketValueEUR),pesoPct:portfolioTotalEUR?Number((Number(p.marketValueEUR)/portfolioTotalEUR*100).toFixed(2)):null,tipo:classifyPortfolioAsset(p),categoria:p.category||p.type||null,resultadoNoRealizadoEUR:Number.isFinite(Number(p.unrealizedProfitEUR))?Number(p.unrealizedProfitEUR):null})).sort((a,b)=>b.valorEUR-a.valorEUR).slice(0,8);
+        const portfolioAnalysis={
+          valorTotalPosicionesEUR:Number(portfolioTotalEUR.toFixed(2)),
+          numeroPosiciones:portfolioPositions.length,
+          distribucion:Object.fromEntries(Object.entries(portfolioGroups).map(([k,v])=>[k,{valorEUR:Number(v.toFixed(2)),pesoPct:portfolioTotalEUR?Number((v/portfolioTotalEUR*100).toFixed(2)):0}])),
+          mayoresPosiciones:portfolioTopPositions,
+          objetivoEstrategico:{etfPct:80,accionesIndividualesPct:20,nota:"Objetivo orientativo del usuario para ETF frente a acciones individuales; materias primas se muestran aparte. Contrastar con la distribución real y no asumir que las pérdidas justifican vender."}
+        };
         // Limita recursivamente evidencias externas extensas sin perder los campos principales.
         const compactWarrenEvidence=(value,depth=0)=>{
           if(value==null||typeof value==="number"||typeof value==="boolean")return value;
@@ -3289,7 +3310,7 @@ export default {
          const contextBrief={
           fecha:context.generatedAt||context.updatedAt||null,
           pregunta:cleanMessages[cleanMessages.length-1]?.content||"",
-          cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,posiciones:positions.slice(0,15)}:undefined,
+          cartera:portfolioOnlyIntent?{resumen:context.portfolioSummary||context.summary||null,totales:context.totals||null,analisisDeterminista:portfolioAnalysis,posiciones:positions.slice(0,15)}:undefined,
           investigacion:research.map(x=>({
             ticker:x.symbol,empresa:x.name||x.companyName,estado:x.status,
             identidad:x.identity?{validada:x.identity.validated??x.identity.valid,nombre:x.identity.companyName}:null,
@@ -3304,6 +3325,13 @@ export default {
         let contextJson=JSON.stringify(contextBrief);
         if(contextJson.length>4200)contextJson=contextJson.slice(0,4200)+"…[contexto reducido]";
         const system=[
+          ...(portfolioOnlyIntent?[
+            "ANÁLISIS DE CARTERA: empieza por la distribución REAL calculada en analisisDeterminista. Usa los pesos y valores facilitados; no los estimes visualmente ni confundas pérdida monetaria con peso o riesgo.",
+            "CONTRASTE DE ESTRATEGIA: el objetivo del usuario es aproximadamente 80% ETF y 20% acciones individuales, con materias primas aparte. Compara la distribución real con ese objetivo; señala desviaciones cuantificadas solo si la clasificación disponible permite hacerlo. Si hay activos sin clasificar, dilo brevemente y no los fuerces a una categoría.",
+            "DIAGNÓSTICO: identifica la debilidad principal por su impacto en la cartera: concentración por activo, exceso de acciones individuales frente al objetivo, solapamiento entre ETF, concentración sectorial/geográfica, volatilidad o falta de diversificación. Prioriza lo que los datos demuestran; no afirmes concentración sectorial si faltan categorías fiables.",
+            "RECOMENDACIONES: propone como máximo tres cambios concretos, ordenados por impacto y coherentes con el horizonte largo y aportaciones periódicas del usuario. Distingue ajustes mediante nuevas aportaciones de ventas. No recomiendes vender una posición solo porque esté en pérdidas ni añadas bonos, ETF de dividendos u otros productos por defecto. Respeta que la parte ETF es el núcleo patrimonial y las acciones individuales son una parte de mayor riesgo.",
+            "CONTROL DE DATOS: si faltan valores de mercado, clasificación, objetivo o datos actuales, limita solo esa conclusión. No inventes posiciones ni porcentajes. No confundas ETF temático con acción individual ni materias primas con ETF."
+          ]:[]),
           "Eres WARREN, analista de inversión independiente. Responde en español de España, con criterio propio, claridad y naturalidad.",
           "OBJETIVO: responde primero a lo que pregunta el usuario. Si pregunta «qué opinas» o pide una opinión general, ofrece una valoración real del negocio: qué te convence, qué te preocupa y cuál es tu conclusión. No conviertas una opinión general en una auditoría contable.",
           "BREVEDAD: en consultas generales, máximo 120-150 palabras. Usa como mucho tres apartados breves: opinión, fortalezas/riesgos y conclusión. No repitas la pregunta ni añadas listas de datos, avisos técnicos o una sección de qué vigilar salvo que aporte valor.",
