@@ -3759,16 +3759,30 @@ body.warren-mobile-mode #warren-messages .warren-bubble.user{background:rgba(0,1
             const spanishMaleVoice = voices.find(voice => /^es(-|_)/i.test(voice.lang) && /jorge|pablo|diego|alvaro|álvaro|miguel|carlos|juan|antonio|daniel|raul|raúl|male|mascul/i.test(voice.name));
             const spanishVoice = spanishMaleVoice || voices.find(voice => /^es(-|_)/i.test(voice.lang));
             if (spanishVoice) utterance.voice = spanishVoice;
-            const stopButton = document.getElementById('warren-stop-speech-button');
-            utterance.onstart = () => { if (stopButton) stopButton.title = 'Detener lectura'; };
-            utterance.onend = () => { if (stopButton) stopButton.title = 'Detener lectura'; };
-            utterance.onerror = () => { if (stopButton) stopButton.title = 'Detener lectura'; };
+            utterance.onstart = () => showWarrenStopControl();
+            utterance.onend = () => hideWarrenStopControl();
+            utterance.onerror = () => hideWarrenStopControl();
             window.speechSynthesis.speak(utterance);
+        }
+        function showWarrenStopControl() {
+            let button = document.getElementById('warren-stop-speech-floating');
+            if (button) return;
+            button = document.createElement('button');
+            button.id = 'warren-stop-speech-floating';
+            button.type = 'button';
+            button.textContent = '■  PARAR VOZ';
+            button.setAttribute('aria-label', 'Detener lectura de WARREN');
+            button.style.cssText = 'position:fixed;right:18px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:2147483000;padding:13px 18px;border-radius:28px;background:#be123c;color:#fff;border:2px solid #fda4af;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:13px;font-weight:900;letter-spacing:.04em;';
+            button.addEventListener('click', stopWarrenSpeech);
+            document.body.appendChild(button);
+        }
+        function hideWarrenStopControl() {
+            const button = document.getElementById('warren-stop-speech-floating');
+            if (button) button.remove();
         }
         function stopWarrenSpeech() {
             if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-            const stopButton = document.getElementById('warren-stop-speech-button');
-            if (stopButton) stopButton.title = 'Lectura detenida';
+            hideWarrenStopControl();
         }
         function setWarrenVoiceState(active, message) {
             const button = document.getElementById('warren-mic-button');
