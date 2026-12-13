@@ -6,7 +6,7 @@
 <h1>Prueba alternativa: Transformers.js</h1>
 <p class="muted">Esta prueba utiliza un motor diferente de WebLLM y un modelo ONNX de Hugging Face. No modifica MiCartera ni utiliza una API de inferencia. Los archivos del modelo se descargan desde Hugging Face y se ejecutan localmente en este navegador.</p>
 <div class="card"><h2>1. Configuración</h2>
-<p class="muted">Modelo: Qwen2.5 0.5B Instruct, cuantización Q4. Dispositivo: WebGPU. Si falla, probaremos CPU/WASM en otra iteración.</p>
+<p class="muted">Modelo: Qwen2.5 0.5B Instruct, cuantización Q4F16 (variante más ligera). Dispositivo: WebGPU. Si falla, probaremos CPU/WASM en otra iteración.</p>
 <div class="row"><button id="load" class="primary">Descargar e iniciar modelo</button><button id="test" disabled>Ejecutar prueba financiera</button></div><progress id="progress" max="100" value="0"></progress><p id="status" class="muted">Modelo no cargado.</p></div>
 <div class="card"><h2>2. Respuesta del modelo</h2><div id="answer">Esperando a que se cargue el modelo.</div></div>
 <div class="card"><h2>3. Registro técnico</h2><div id="log">Esperando…</div></div>
@@ -21,14 +21,14 @@ $("load").onclick=async()=>{
   log("Importando Transformers.js 3.8.1");
   env.allowLocalModels=false;
   generator=await pipeline("text-generation","onnx-community/Qwen2.5-0.5B-Instruct",{
-   dtype:"q4",device:"webgpu",
+   dtype:"q4f16",device:"webgpu",
    progress_callback:p=>{
     if(p.status==="progress"&&p.total){const v=Math.round(p.loaded/p.total*100);$("progress").value=v;$("status").textContent="Descargando "+(p.file||"modelo")+" ("+v+"%)"}
     else if(p.status==="initiate"){$("status").textContent="Preparando "+(p.file||"archivos")+"…"}
     else if(p.status==="done"){log("Descargado: "+(p.file||"archivo"))}
    }
   });
-  $("status").innerHTML="<span class='good'>Modelo inicializado correctamente con WebGPU.</span>";$("test").disabled=false;log("Pipeline listo. Modelo Qwen2.5-0.5B-Instruct Q4 en WebGPU.");
+  $("status").innerHTML="<span class='good'>Modelo inicializado correctamente con WebGPU.</span>";$("test").disabled=false;log("Pipeline listo. Modelo Qwen2.5-0.5B-Instruct Q4F16 en WebGPU.");
  }catch(e){generator=null;$("status").innerHTML="<span class='bad'>Error al cargar: "+(e.message||e)+"</span>";log("FALLO DE CARGA: "+(e.stack||e))}
  finally{busy=false;$("load").disabled=false}
 };
