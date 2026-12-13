@@ -1796,6 +1796,37 @@ async function runWarrenAI(env, options) {
       }
     },
     {
+      name:"gemini",
+      model:"gemini-3.8-flash",
+      run:async()=>{
+        if(!env?.GEMINI_API_KEY) throw new Error("Falta el Secret GEMINI_API_KEY.");
+        const system=String(messages.find(m=>m.role==="system")?.content||"");
+        const contents=messages.filter(m=>m.role!=="system").map(m=>({
+          role:m.role==="assistant"?"model":"user",
+          parts:[{text:String(m.content||"")}]
+        }));
+        const response=await fetchWithTimeout(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              ...(system?{systemInstruction:{parts:[{text:system}]}}:{}),
+              contents,
+              generationConfig:{temperature:0.2,maxOutputTokens:900}
+            })
+          },
+          52000
+        );
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok) throw new Error("Gemini HTTP "+response.status+": "+String(data?.error?.message||"Error del proveedor").slice(0,420));
+        const candidate=data?.candidates?.[0]||{};
+        const answer=(candidate?.content?.parts||[]).map(p=>String(p?.text||"")).join("\n").trim();
+        if(!answer||candidate.finishReason==="MAX_TOKENS") throw new Error("Gemini no completó la respuesta (finishReason="+String(candidate.finishReason||"no indicado")+", "+answer.length+" caracteres).");
+        return {answer,model:"gemini-3.8-flash"};
+      }
+    },
+    {
       name:"openrouter",
       model:"openrouter/free",
       run:async()=>{
@@ -1844,7 +1875,7 @@ async function runWarrenAI(env, options) {
         providerAttempts:attempts,
         qualityTier:usedFallback?"standard":"preferred",
         ...(failures.length?{fallbackFrom:failures.join(" → ")}:{}),
-        ...(usedFallback?{fallbackNotice:"AVISO: Groq no ha podido completar esta consulta. WARREN ha utilizado "+(provider.name==="openrouter"?"OpenRouter gratuito":"Cloudflare Workers AI")+" como motor de respaldo."}:{})
+        ...(usedFallback?{fallbackNotice:"AVISO: Groq no ha podido completar esta consulta. WARREN ha utilizado "+(provider.name==="gemini"?"Gemini":provider.name==="openrouter"?"OpenRouter gratuito":"Cloudflare Workers AI")+" como motor de respaldo."}:{})
       };
     }catch(error){
       const message=String(error?.message||error).slice(0,500);
