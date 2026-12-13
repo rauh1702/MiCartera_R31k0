@@ -164,7 +164,7 @@ const NEWS_ALIASES = {
 };
 
 function getNewsRelevance(item, symbol, companyName = "") {
-  const normalize = value => " " + String(value || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9.]+/g, " ").trim() + " ";
+  const normalize = value => " " + String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9.]+/g, " ").trim() + " ";
   const title = normalize(item.title);
   const body = normalize([item.summary, item.description].filter(Boolean).join(" "));
   const dynamicName = normalize(companyName);
@@ -173,7 +173,7 @@ function getNewsRelevance(item, symbol, companyName = "") {
   const findMention = value => { const positions = terms.map(term => value.indexOf(term)).filter(position => position >= 0); return positions.length ? Math.min(...positions) : -1; };
   const titlePosition = findMention(title), bodyPosition = findMention(body);
   if (titlePosition < 0 && bodyPosition < 0) return null;
-  if (titlePosition >= 0) { const comparison = /\\b(vs|versus|compared with|alongside|junto a|frente a)\\b/.test(title); return titlePosition <= 14 && !comparison ? "direct" : "related"; }
+  if (titlePosition >= 0) { const comparison = /\b(vs|versus|compared with|alongside|junto a|frente a)\b/.test(title); return titlePosition <= 14 && !comparison ? "direct" : "related"; }
   return "contextual";
 }
 
@@ -1631,7 +1631,7 @@ function applyGeneralFinancialGuardrails(answer,researchItems) {
   const before=output;
   output=replaceDecisionSection(output,"Veredicto");
   output=replaceDecisionSection(output,"Recomendación");
-  if(!decisionChanged&&/(?:recomiendo|mi recomendación es)\\s+(?:comprar|mantener|evitar|vender)\\b/i.test(output)){
+  if(!decisionChanged&&/(?:recomiendo|mi recomendación es)\\s+(?:comprar|mantener|evitar|vender)\b/i.test(output)){
    output=output.replace(/(?:recomiendo|mi recomendación es)\\s+(?:comprar|mantener|evitar|vender)\\b[^.!?]*[.!?]?/i,neutralDecision);
    decisionChanged=output!==before;
   }
@@ -3178,10 +3178,10 @@ export default {
         const portfolioPositions=positions.filter(p=>Number.isFinite(Number(p.marketValueEUR))&&Number(p.marketValueEUR)>0);
         const portfolioTotalEUR=portfolioPositions.reduce((sum,p)=>sum+Number(p.marketValueEUR),0);
         const classifyPortfolioAsset=p=>{
-          const label=[p.type,p.category].filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
-          if(/\\b(etf|fondo|indexado|index fund)\\b/.test(label))return "ETF";
-          if(/\\b(etc|materia prima|commodit|metales?|oro|plata)\\b/.test(label))return "materias_primas";
-          if(/\\b(accion|equity|stock|renta variable individual)\\b/.test(label))return "acciones_individuales";
+          const label=[p.type,p.category].filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+          if(/\b(etf|fondo|indexado|index fund)\b/.test(label))return "ETF";
+          if(/\b(etc|materia prima|commodit|metales?|oro|plata)\b/.test(label))return "materias_primas";
+          if(/\b(accion|equity|stock|renta variable individual)\b/.test(label))return "acciones_individuales";
           return "sin_clasificar";
         };
         const portfolioGroups={ETF:0,acciones_individuales:0,materias_primas:0,sin_clasificar:0};
@@ -3216,7 +3216,7 @@ export default {
          // Una búsqueda externa sin resultados no debe bloquear opiniones cualitativas
          // sobre una empresa nombrada explícitamente (p. ej. «¿Qué opinas de Tesla?»).
          // Solo exigimos resolución de mercado cuando la pregunta depende de datos actuales.
-         const requiresLiveMarketResolution=/\\b(cotizaci[oó]n actual|precio actual|precio de hoy|cu[aá]nto cotiza|a cu[aá]nto cotiza|variaci[oó]n de hoy|noticias de hoy|noticias recientes|[uú]ltimas noticias|precio en tiempo real)\\b/i.test(lastQuestion);
+         const requiresLiveMarketResolution=/\b(cotizaci[oó]n actual|precio actual|precio de hoy|cu[aá]nto cotiza|a cu[aá]nto cotiza|variaci[oó]n de hoy|noticias de hoy|noticias recientes|[uú]ltimas noticias|precio en tiempo real)\b/i.test(lastQuestion);
          const noResolvedMarketTarget=requiresLiveMarketResolution&&routing.method==="market_search"&&Boolean(marketSearch)&&
            !(Array.isArray(marketSearch.quotes)&&marketSearch.quotes.length)&&
            !(Array.isArray(marketSearch.news)&&marketSearch.news.length)&&research.length===0;
