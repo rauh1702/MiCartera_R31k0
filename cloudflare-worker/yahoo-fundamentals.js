@@ -1766,7 +1766,7 @@ function appendDeterministicFinancialFacts(answer,researchItems) {
     if(!facts.length)continue;
     const period=latest.periodEnd?" ("+String(latest.periodEnd)+")":" (último periodo disponible)";
     const interpretation=hasNumber(latest.revenue)&&Number(latest.revenue)>0&&hasNumber(latest.netIncome)
-      ?" Ese margen indica cuánto beneficio neto quedó por cada euro ingresado en ese periodo; un único trimestre no permite afirmar una tendencia."
+      ?" Ese margen indica qué parte de los ingresos se convirtió en beneficio neto durante ese periodo; un único trimestre no permite afirmar una tendencia."
       :"";
     const addition="El dato financiero disponible"+period+" es: "+facts.join(" y ")+".";
     // Insertar en el bloque Opinión para que el dato forme parte del razonamiento, no de un apéndice.
