@@ -23,7 +23,7 @@ label{display:block;margin-bottom:7px;color:#bdc9d8}
 </head>
 <body>
 <h1>Prueba independiente de IA local</h1>
-<p class="muted">Esta página prueba WebGPU y WebLLM en este dispositivo. No modifica MiCartera ni llama a Groq, Gemini o Cloudflare AI. La primera descarga puede ocupar alrededor de 900 MB y tardar bastante.</p>
+<p class="muted">Esta página prueba WebGPU y WebLLM en este dispositivo. No modifica MiCartera ni llama a Groq, Gemini o Cloudflare AI. La descarga del modelo puede ocupar varios cientos de MB y tardar bastante; el consumo de memoria gráfica estimado para este modelo es de unos 879 MB.</p>
 <div class="card">
 <h2>1. Diagnóstico del dispositivo</h2>
 <div id="diag">Comprobando navegador…</div>
@@ -33,7 +33,7 @@ label{display:block;margin-bottom:7px;color:#bdc9d8}
 <h2>2. Cargar modelo local</h2>
 <label for="model">Modelo de prueba</label>
 <select id="model">
-<option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B Instruct — aprox. 879 MB VRAM</option>
+<option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B Instruct — VRAM estimada: 879 MB</option>
 <option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — modelo más pequeño</option>
 <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — prueba más exigente</option>
 </select>
