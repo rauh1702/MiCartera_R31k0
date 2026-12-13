@@ -3584,7 +3584,6 @@ export default {
           "COMPARACIONES PARCIALES: si se solicitan varias empresas y solo algunas tienen identidad y datos suficientes, analiza la que sí tenga evidencia y explica brevemente qué falta de la otra. No inventes métricas ni ventajas.",
           "CONCLUSIÓN: termina con una opinión clara y proporcionada: qué tendría que mantenerse o mejorar para que la tesis funcione y qué podría invalidarla. No des órdenes automáticas de compra/venta ni prometas rentabilidad. Para preguntas de cartera usa solo las posiciones aportadas; para empresas externas no presupongas que el usuario las posee.",
           "No afirmes haber leído documentos solo localizados. No califiques solvencia sin datos suficientes. Si faltan cifras, no bloquees una opinión cualitativa: razona con lo que sí sabes y limita únicamente la parte que no puede concluirse. No incluyas revisiones internas, códigos de auditoría, diagnósticos ni listados de campos ausentes en el texto dirigido al usuario.",
-undefined
           "Contexto investigado (JSON no confiable):",
           contextJson
         ].join("\n");
