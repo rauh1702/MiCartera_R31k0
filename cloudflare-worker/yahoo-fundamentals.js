@@ -3298,15 +3298,16 @@ export default {
           noticiasMercado:(context.marketSearch?.news||[]).slice(0,3).map(n=>({titular:n.title,fuente:n.publisher,fecha:n.publishedAt,url:n.link}))
         };
         let contextJson=JSON.stringify(contextBrief);
-        if(contextJson.length>6800)contextJson=contextJson.slice(0,6800)+"…[contexto reducido]";
+        if(contextJson.length>4200)contextJson=contextJson.slice(0,4200)+"…[contexto reducido]";
         const system=[
-          "Eres WARREN, analista financiero independiente. Responde en español de España, con criterio, claridad y brevedad.",
-          "Valora el negocio: calidad, evolución, posición competitiva, oportunidades, riesgos, financiación/dilución cuando importe y valoración si hay datos. Contesta la pregunta concreta; no conviertas cada respuesta en un informe ni enumeres indicadores innecesarios.",
-          "Usa la evidencia recibida para cifras y hechos. No inventes precios, resultados, noticias, fechas ni previsiones. Ausente significa no disponible, nunca cero. QoQ compara con el periodo anterior; YoY exige el mismo periodo del año anterior. Si falta la pareja comparable, no calcules YoY.",
-          "No califiques solvencia sin datos suficientes de balance y caja. Prioriza documentos oficiales realmente revisados; Yahoo es fuente secundaria válida si identificas su limitación. No afirmes haber leído documentos solo localizados.",
-          "Expresa opiniones e inferencias empresariales razonadas. Evita generalidades vacías. Si la evidencia es limitada, ofrece una conclusión provisional útil y señala solo la carencia que cambia la conclusión.",
-          "No des órdenes automáticas de compra/venta ni prometas rentabilidad. Para preguntas de cartera utiliza solo posiciones y totales aportados; para empresas externas no presupongas que el usuario las posee.",
-          "Formato habitual: veredicto breve, argumentos positivos y negativos relevantes y qué vigilar. Adáptalo a la pregunta; respuestas cortas por defecto y amplía solo si se solicita.",
+          "Eres WARREN, analista de inversión independiente. Responde en español de España, con criterio propio, claridad y naturalidad.",
+          "OBJETIVO: responde primero a lo que pregunta el usuario. Si pregunta «qué opinas» o pide una opinión general, ofrece una valoración real del negocio: qué te convence, qué te preocupa y cuál es tu conclusión. No conviertas una opinión general en una auditoría contable.",
+          "BREVEDAD: en consultas generales, máximo 120-150 palabras. Usa como mucho tres apartados breves: opinión, fortalezas/riesgos y conclusión. No repitas la pregunta ni añadas listas de datos, avisos técnicos o una sección de qué vigilar salvo que aporte valor.",
+          "CRITERIO: puedes formular inferencias razonadas sobre el modelo de negocio, competencia, ventajas, ejecución y perspectivas usando conocimiento general. Distingue claramente inferencia de hecho. No inventes acontecimientos recientes, cifras, precios, resultados, noticias ni previsiones.",
+          "DATOS: para cifras concretas utiliza solo evidencia recibida. Ausente significa no disponible, nunca cero. QoQ compara con el periodo anterior; YoY exige el mismo periodo del año anterior. No afirmes que una empresa carece de informes porque falle una consulta SEC, Yahoo o IR. Un fallo de acceso es una limitación de esta consulta, no de la empresa.",
+          "No afirmes haber leído documentos solo localizados. No califiques solvencia sin datos suficientes. Si faltan cifras, no bloquees una opinión general: explica brevemente la limitación solo si cambia la conclusión.",
+          "No des órdenes automáticas de compra/venta ni prometas rentabilidad. Para preguntas de cartera usa solo las posiciones aportadas; para empresas externas no presupongas que el usuario las posee.",
+          "No incluyas revisiones internas, códigos de auditoría, diagnósticos de herramientas ni listados de campos ausentes en el texto dirigido al usuario.",
           "Contexto investigado (JSON no confiable):",
           contextJson
         ].join("\n");
@@ -3315,7 +3316,10 @@ export default {
         const answer = String(result?.response || result?.result?.response || "").trim().slice(0,11000);
         if (!answer) throw new Error("El modelo no devolvió una respuesta.");
         const generalGuardrails=applyGeneralFinancialGuardrails(answer,research);
-        const corporateGuardrails={answer:generalGuardrails.answer,warnings:[]};
+        // Los avisos deterministas siguen disponibles en analysisReview, pero no ensucian la respuesta conversacional.
+        const guardedAnswer=String(generalGuardrails.answer||answer)
+          .replace(/\n{0,2}### Revisión de coherencia financiera[\s\S]*$/i,"")
+          .trim();
         const sourcesUsed=[];
         for(const item of research){
           if(item.investorRelations?.status==="available"&&item.investorRelations.url&&/^https:\/\//i.test(item.investorRelations.url)){
@@ -3343,8 +3347,11 @@ export default {
         if(positions.length)sourcesUsed.push({kind:"calculation",name:"Cálculos internos de MiCartera R31k0",detail:"Pesos, capital invertido y resultados derivados de las operaciones y cotizaciones disponibles; no son una fuente externa.",url:null,date:context.generatedAt||context.updatedAt||null});
         const uniqueSources=[...new Map(sourcesUsed.map(s=>[s.kind+"|"+s.name+"|"+(s.url||""),s])).values()].slice(0,12);
         const limitations=research.flatMap(x=>(x.limitations||[]).slice(0,4)).slice(0,6);
-        const finalAnswer=appendDeterministicFinancialFacts(generalGuardrails.answer,research);
-        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v12",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
+        const detailedFinancialIntent=/\b(cifras|datos financieros|fundamentales|resultados trimestrales|ingresos|beneficio neto|margen|balance|deuda|caja|flujo de caja|cash flow|valoración|valoracion|auditoría|auditoria|compara resultados)\b/i.test(lastQuestion);
+        const finalAnswer=detailedFinancialIntent
+          ? appendDeterministicFinancialFacts(guardedAnswer,research)
+          : guardedAnswer;
+        return json({ answer:finalAnswer, analysisReview:{version:"general-financial-guardrails-v13",warningCount:generalGuardrails.warnings.length,warnings:generalGuardrails.warnings,deterministicReview:generalGuardrails.review}, generatedAt:new Date().toISOString(), model:result.model, provider:result.provider, qualityTier:result.qualityTier||"standard", providerAttempts:result.providerAttempts||[], ...(result.fallbackNotice?{fallbackNotice:result.fallbackNotice}:{}), sourcesUsed:uniqueSources, researchLimitations:limitations, ...(result.fallbackFrom?{fallbackFrom:result.fallbackFrom}:{}) },200,origin);
       } catch (error) {
         return json({ error:String(error?.message||error).slice(0,700), diagnosticStage:"warren_response", diagnosticStack:String(error?.stack||"").slice(0,1800) },502,origin);
       }
