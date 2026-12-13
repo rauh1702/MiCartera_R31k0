@@ -2676,7 +2676,7 @@ export default {
         // SEC: submissions y Company Facts se consultan/procesan de forma INDEPENDIENTE.
         // El CIK se resuelve dinámicamente desde el directorio oficial SEC para cada ticker.
         if(!/[.=^]/.test(symbol)) {
-          const knownCiks=Object.fromEntries(Object.entries(SEC_ISSUER_DIRECTORY).map(([ticker,issuer])=>[ticker,issuer.cik]));
+          const knownCiks={...Object.fromEntries(Object.entries(SEC_ISSUER_DIRECTORY).map(([ticker,issuer])=>[ticker,issuer.cik])),TSLA:"0001318605"};
           const issuer=SEC_ISSUER_DIRECTORY[symbol]||null;
           const h={"User-Agent":"MiCartera R31k0/1.0 (https://github.com/rauh1702/MiCartera_R31k0)","Accept":"application/json"};
           let cik=knownCiks[symbol]||null, companyFacts=null, submissions=null;
