@@ -6,7 +6,7 @@
 <h1>Prueba alternativa: Transformers.js</h1>
 <p class="muted">Esta prueba utiliza un motor diferente de WebLLM y un modelo ONNX de Hugging Face. No modifica MiCartera ni utiliza una API de inferencia. Los archivos del modelo se descargan desde Hugging Face y se ejecutan localmente en este navegador.</p>
 <div class="card"><h2>1. Configuración</h2>
-<p class="muted">Modelo: Qwen2.5 0.5B Instruct, cuantización Q4. Dispositivo: CPU mediante WebAssembly (WASM), sin utilizar WebGPU.</p>
+<p class="muted">Modelo: Qwen2.5 1.5B Instruct, cuantización Q4F16. Dispositivo: CPU mediante WebAssembly (WASM), sin utilizar WebGPU.</p>
 <div class="row"><button id="load" class="primary">Descargar e iniciar modelo</button><button id="test" disabled>Ejecutar prueba financiera</button></div><progress id="progress" max="100" value="0"></progress><p id="status" class="muted">Modelo no cargado.</p></div>
 <div class="card"><h2>2. Respuesta del modelo</h2><div id="answer">Esperando a que se cargue el modelo.</div></div>
 <div class="card"><h2>3. Registro técnico</h2><div id="log">Esperando…</div></div>
@@ -23,7 +23,7 @@ function setStatus(message, bad=false){
 }
 function startWorker(){
   if(worker)return worker;
-  worker=new Worker("./transformers-worker.js?v=3",{type:"module"});
+  worker=new Worker("./transformers-worker.js?v=4",{type:"module"});
   worker.onmessage=(event)=>{
     const data=event.data||{};
     if(data.type==="log") log(data.message);
