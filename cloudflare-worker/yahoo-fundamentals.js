@@ -2394,8 +2394,10 @@ export default {
       return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-VALUATION-AND-TREND-GUARDRAILS-2026-11-30-v2" }, 200, origin);
     }
 
-    /* Copia versionada del proyecto en GitHub. Las credenciales solo viven como secrets de Cloudflare. */
+    /* Las copias en el repositorio público se desactivan para evitar exponer datos personales.
+       Reactivar solo cuando el destino de almacenamiento sea privado. */
     if (url.pathname === "/backup" && request.method === "POST") {
+      return json({ error: "Las copias en GitHub público están desactivadas por seguridad. Configura primero un destino privado." }, 503, origin);
       if (!env?.GITHUB_TOKEN || !env?.BACKUP_ACCESS_KEY) {
         return json({ error: "El Worker no tiene configurados los secrets GITHUB_TOKEN y BACKUP_ACCESS_KEY." }, 503, origin);
       }
