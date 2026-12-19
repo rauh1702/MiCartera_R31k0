@@ -8887,18 +8887,30 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if (dailyBenchmarkRequest) return dailyBenchmarkRequest;
             if (!force && dailyBenchmarkCache && Date.now()-dailyBenchmarkCache.updatedAt < 5*60*1000) return dailyBenchmarkCache;
             const target=document.getElementById('daily-benchmarks');
-            const note=document.getElementById('daily-benchmarks-note');
             if(target) target.innerHTML='<p class="text-slate-400">Consultando índices…</p>';
             dailyBenchmarkRequest=(async()=>{
                 try {
-                    const [sp,ndx,fx]=await Promise.all([yahooChart('^GSPC'),yahooChart('^NDX'),yahooChart('EURUSD=X')]);
-                    if(!(sp.previousClose>0&&ndx.previousClose>0&&fx.price>0&&fx.previousClose>0)) throw new Error('Faltan cierres o tipo de cambio');
-                    const eurReturn=(quote)=>(((quote.price/fx.price)/(quote.previousClose/fx.previousClose))-1)*100;
-                    dailyBenchmarkCache={sp:eurReturn(sp),ndx:eurReturn(ndx),updatedAt:Date.now(),marketTime:Math.min(Number(sp.marketTime)||Date.now()/1000,Number(ndx.marketTime)||Date.now()/1000)};
+                    // Usamos el histórico a través del Worker de la app: Yahoo puede bloquear
+                    // las consultas de cotización directa para índices desde algunos proxies.
+                    const endDate=new Date().toISOString().slice(0,10);
+                    const startDate=new Date(Date.now()-12*86400000).toISOString().slice(0,10);
+                    const [sp,ndx,fx]=await Promise.all([
+                        fetchYahooHistoricalCloses('^GSPC',startDate,endDate),
+                        fetchYahooHistoricalCloses('^NDX',startDate,endDate),
+                        fetchYahooHistoricalCloses('EURUSD=X',startDate,endDate)
+                    ]);
+                    const spMap=new Map(sp.map(x=>[x.date,Number(x.close)]));
+                    const ndxMap=new Map(ndx.map(x=>[x.date,Number(x.close)]));
+                    const fxMap=new Map(fx.map(x=>[x.date,Number(x.close)]));
+                    const dates=[...spMap.keys()].filter(date=>ndxMap.has(date)&&fxMap.has(date)).sort();
+                    if(dates.length<2) throw new Error('No hay dos sesiones comunes con cierres de los tres mercados');
+                    const previous=dates[dates.length-2], latest=dates[dates.length-1];
+                    const eurReturn=(map)=>(((map.get(latest)/fxMap.get(latest))/(map.get(previous)/fxMap.get(previous)))-1)*100;
+                    dailyBenchmarkCache={sp:eurReturn(spMap),ndx:eurReturn(ndxMap),updatedAt:Date.now(),sessionDate:latest};
                     return dailyBenchmarkCache;
                 } catch(error) {
                     console.warn('No se pudieron actualizar los índices del resumen diario:',error);
-                    dailyBenchmarkCache={error:true,updatedAt:Date.now()};
+                    dailyBenchmarkCache={error:true,updatedAt:Date.now(),detail:error?.message||'Error desconocido'};
                     return dailyBenchmarkCache;
                 } finally {
                     dailyBenchmarkRequest=null;
@@ -8920,7 +8932,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             }
             const line=(label,value)=>'<p class="flex justify-between gap-2"><span>'+label+'</span><span class="'+(value>0?'text-emerald-600':value<0?'text-rose-600':'text-slate-600')+'">'+(value>0?'+':'')+value.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %</span></p>';
             target.innerHTML=line('S&P 500',cache.sp)+line('Nasdaq 100',cache.ndx);
-            if(note) note.textContent='Índices reales · variación en euros (incluye efecto divisa).';
+            if(note) note.textContent='Última sesión cerrada: '+(cache.sessionDate?new Date(cache.sessionDate+'T12:00:00').toLocaleDateString('es-ES'):'—')+' · en euros, incluye efecto divisa.';
         }
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
