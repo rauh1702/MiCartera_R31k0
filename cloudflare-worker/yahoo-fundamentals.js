@@ -3776,6 +3776,39 @@ export default {
       }
     }
 
+    /* Analista IA de la jornada: movimientos de cartera, noticias y escenarios a corto plazo. */
+    if (url.pathname === "/ai/daily-market-analysis" && request.method === "POST") {
+      try {
+        const raw = await request.text();
+        if (!raw || raw.length > 24000) return json({ error: "Los datos de la jornada están vacíos o superan el tamaño permitido." }, 413, origin);
+        const data = JSON.parse(raw);
+        const aiConfig = data?._ai || {};
+        delete data._ai;
+        if (!Array.isArray(data?.positions) || !data.positions.length) return json({ error: "No hay activos abiertos para analizar." }, 400, origin);
+        const compact = JSON.stringify(data);
+        const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact)))].map(b => b.toString(16).padStart(2,"0")).join("");
+        const cacheKey = "ai:daily-market-analysis:v1:" + digest + ":" + String(aiConfig.provider || "auto") + ":" + String(aiConfig.model || "auto");
+        if (env.NEWS_KV) {
+          const cached = await env.NEWS_KV.get(cacheKey);
+          if (cached) { try { return json({ ...JSON.parse(cached), cached: true }, 200, origin); } catch (_) {} }
+        }
+        const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", {
+          messages: [
+            { role: "system", content: "Eres un analista de mercado independiente especializado en interpretar sesiones bursátiles y carteras multiactivo. Responde en español de España, con criterio propio, directo y conciso. Analiza TODOS los activos del JSON: menciona cada activo por nombre o ticker y su variación diaria cuando exista; agrupa los que se mueven por factores comunes. Distingue datos observados, hipótesis y opinión. Usa las noticias proporcionadas y cita el titular/medio/fecha cuando ayuden a explicar movimientos; nunca inventes noticias ni relaciones causales. Señala cobertura incompleta, precios desactualizados y activos sin cierre anterior. No confundas el resultado en euros de una posición con su variación porcentual. Para la perspectiva de los próximos 3-5 días, ofrece escenarios alcista, central y bajista, con factores que los activarían y confianza cualitativa (baja/media/alta). No presentes una predicción como certeza ni inventes objetivos de precio, probabilidades numéricas, soportes o resistencias. Si faltan datos de mercado amplios o catalizadores, dilo y limita el pronóstico. No des órdenes de compra/venta. Formato: 1) Balance de la jornada; 2) Repaso de TODOS los activos; 3) Qué explica los movimientos y noticias relevantes; 4) Perspectiva 3-5 días (tres escenarios y escenario central); 5) Qué vigilar en la próxima sesión. Máximo 700 palabras." },
+            { role: "user", content: "Analiza la jornada de mi cartera y formula una perspectiva prudente para los próximos días. No omitas ninguna posición; si un activo carece de variación diaria, indícalo expresamente. Datos JSON:\n" + compact }
+          ],
+          max_tokens: 1100
+        }, aiConfig);
+        const analysis = String(result?.response || result?.result?.response || "").trim().slice(0, 10500);
+        if (!analysis) throw new Error("El modelo no devolvió contenido.");
+        const responseData = { analysis, generatedAt: new Date().toISOString(), model: result.model, provider: result.provider, ...(result.fallbackFrom ? { fallbackFrom: result.fallbackFrom } : {}) };
+        if (env.NEWS_KV) await env.NEWS_KV.put(cacheKey, JSON.stringify(responseData), { expirationTtl: 60 * 30 });
+        return json(responseData, 200, origin);
+      } catch (error) {
+        return json({ error: String(error?.message || error).slice(0, 700) }, 502, origin);
+      }
+    }
+
     /* Analista global de cartera mediante Workers AI. */
     if (url.pathname === "/ai/portfolio-analyst" && request.method === "POST") {
       try {
