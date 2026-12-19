@@ -1951,7 +1951,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><p id="daily-breadth" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-slate-800 break-words">—</p><p id="daily-breadth-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Activos en positivo y negativo</p></div>
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mejor activo</p><p id="daily-best" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-emerald-600 break-words">—</p><p id="daily-best-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor subida porcentual</p></div>
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Peor activo</p><p id="daily-worst" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-rose-600 break-words">—</p><p id="daily-worst-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor caída porcentual</p></div>
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-1.5 sm:mt-2 space-y-1 sm:space-y-2 text-xs sm:text-sm font-bold text-slate-700"><p>S&P 500: —</p><p>Nasdaq 100: —</p></div><p class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">ETF como referencia.</p></div>
+                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-1.5 sm:mt-2 space-y-1 sm:space-y-2 text-xs sm:text-sm font-bold text-slate-700"><p>S&amp;P 500: —</p><p>Nasdaq 100: —</p></div><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">Índices reales · retorno convertido a euros.</p></div>
             </div>
             <div id="daily-contribution-strip" class="hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[10px] sm:text-xs">
                 <span class="font-bold text-slate-500">Impacto en euros:</span>
@@ -8865,6 +8865,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             document.getElementById('headerToolbar').classList.add('hidden');
             document.querySelectorAll('#mainMenu .menu-submenu').forEach(el => el.classList.remove('open'));
             renderDailySummary(); window.scrollTo({top:0,behavior:'smooth'});
+            if(dailySummaryMode==='daily') refreshDailyBenchmarks();
         }
         function showDashboardView() {
             document.getElementById('portfolio-distribution-view')?.classList.add('hidden');
@@ -8880,12 +8881,54 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         let dailySummaryMode = 'daily';
         let dailyConcentrationMessage = 'No hay datos suficientes para calcular la concentración del resultado diario.';
+        let dailyBenchmarkCache = null;
+        let dailyBenchmarkRequest = null;
+        async function refreshDailyBenchmarks(force=false) {
+            if (dailyBenchmarkRequest) return dailyBenchmarkRequest;
+            if (!force && dailyBenchmarkCache && Date.now()-dailyBenchmarkCache.updatedAt < 5*60*1000) return dailyBenchmarkCache;
+            const target=document.getElementById('daily-benchmarks');
+            const note=document.getElementById('daily-benchmarks-note');
+            if(target) target.innerHTML='<p class="text-slate-400">Consultando índices…</p>';
+            dailyBenchmarkRequest=(async()=>{
+                try {
+                    const [sp,ndx,fx]=await Promise.all([yahooChart('^GSPC'),yahooChart('^NDX'),yahooChart('EURUSD=X')]);
+                    if(!(sp.previousClose>0&&ndx.previousClose>0&&fx.price>0&&fx.previousClose>0)) throw new Error('Faltan cierres o tipo de cambio');
+                    const eurReturn=(quote)=>(((quote.price/fx.price)/(quote.previousClose/fx.previousClose))-1)*100;
+                    dailyBenchmarkCache={sp:eurReturn(sp),ndx:eurReturn(ndx),updatedAt:Date.now(),marketTime:Math.min(Number(sp.marketTime)||Date.now()/1000,Number(ndx.marketTime)||Date.now()/1000)};
+                    return dailyBenchmarkCache;
+                } catch(error) {
+                    console.warn('No se pudieron actualizar los índices del resumen diario:',error);
+                    dailyBenchmarkCache={error:true,updatedAt:Date.now()};
+                    return dailyBenchmarkCache;
+                } finally {
+                    dailyBenchmarkRequest=null;
+                    renderDailyBenchmarkValues();
+                }
+            })();
+            return dailyBenchmarkRequest;
+        }
+        function renderDailyBenchmarkValues() {
+            const target=document.getElementById('daily-benchmarks');
+            const note=document.getElementById('daily-benchmarks-note');
+            if(!target)return;
+            const cache=dailyBenchmarkCache;
+            if(!cache) { target.innerHTML='<p>S&amp;P 500: —</p><p>Nasdaq 100: —</p>'; return; }
+            if(cache.error) {
+                target.innerHTML='<p>S&amp;P 500: <span class="text-slate-400">Sin dato</span></p><p>Nasdaq 100: <span class="text-slate-400">Sin dato</span></p>';
+                if(note) note.textContent='No se han podido consultar los índices reales.';
+                return;
+            }
+            const line=(label,value)=>'<p class="flex justify-between gap-2"><span>'+label+'</span><span class="'+(value>0?'text-emerald-600':value<0?'text-rose-600':'text-slate-600')+'">'+(value>0?'+':'')+value.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %</span></p>';
+            target.innerHTML=line('S&P 500',cache.sp)+line('Nasdaq 100',cache.ndx);
+            if(note) note.textContent='Índices reales · variación en euros (incluye efecto divisa).';
+        }
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
         }
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
+            if(dailySummaryMode==='daily') refreshDailyBenchmarks(true);
         }
         function renderDailySummary() {
             const fmt = value => Number(value || 0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
@@ -8999,11 +9042,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 document.getElementById('daily-best-detail').textContent=best?fmtPct(best.dailyPct)+' · '+signed(best.dailyGain):'Sin datos diarios';
                 document.getElementById('daily-worst').textContent=worst?String(worst.asset.name||worst.asset.ticker||'—'):'—';
                 document.getElementById('daily-worst-detail').textContent=worst?fmtPct(worst.dailyPct)+' · '+signed(worst.dailyGain):'Sin datos diarios';
-                const findReference=(patterns)=>measured.find(x=>patterns.some(re=>re.test(String(x.asset.ticker||'')+' '+String(x.asset.yahooTicker||'')+' '+String(x.asset.name||''))));
-                const sp=findReference([/\bVUAA\b/i,/S.?P.?500/i]);
-                const ndx=findReference([/\bXNAS\b/i,/NASDAQ.?100/i]);
-                const benchmarkLine=(label,item)=>item?`<p class="flex justify-between gap-2"><span>${label}</span><span class="${item.dailyPct>0?'text-emerald-600':item.dailyPct<0?'text-rose-600':'text-slate-600'}">${fmtPct(item.dailyPct)}</span></p>`:`<p class="flex justify-between gap-2"><span>${label}</span><span class="text-slate-400">Sin dato</span></p>`;
-                document.getElementById('daily-benchmarks').innerHTML=benchmarkLine('S&P 500',sp)+benchmarkLine('Nasdaq 100',ndx);
+                renderDailyBenchmarkValues();
+
                 const byContribution=[...measured].sort((a,b)=>b.dailyGain-a.dailyGain);
                 const topContribution=byContribution[0], bottomContribution=byContribution[byContribution.length-1];
                 const topEl=document.getElementById('daily-top-contributor'), bottomEl=document.getElementById('daily-bottom-contributor');
@@ -9035,7 +9075,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         async function refreshDailySummary() {
             const btn = document.getElementById('daily-summary-refresh');
             if (btn) { btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-2"></i>Actualizando...'; }
-            try { await fetchGoogleFinancePrices(); }
+            try { await Promise.all([fetchGoogleFinancePrices(),refreshDailyBenchmarks(true)]); }
             finally { renderDailySummary(); if (btn) { btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-rotate mr-2"></i>Actualizar cotizaciones'; } }
         }
         function populateStrategyAssets() {
