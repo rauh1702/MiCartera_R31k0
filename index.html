@@ -1949,14 +1949,25 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             </div>
             <div id="daily-insights" class="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><p id="daily-breadth" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-slate-800 break-words">—</p><p id="daily-breadth-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Activos en positivo y negativo</p></div>
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mejor activo</p><p id="daily-best" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-emerald-600 break-words">—</p><p id="daily-best-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor subida porcentual</p></div>
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Peor activo</p><p id="daily-worst" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-rose-600 break-words">—</p><p id="daily-worst-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor caída porcentual</p></div>
+                <button type="button" onclick="openDailyMoversModal()" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500" aria-label="Consultar los activos que más impulsan y frenan el resultado">
+                    <div class="flex items-center justify-between gap-2 mb-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-500">Mejor y peor activo</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="min-w-0"><p class="text-[9px] font-bold uppercase text-emerald-700">Mejor</p><p id="daily-best" class="mt-1 text-sm sm:text-lg font-black leading-tight text-emerald-600 break-words">—</p><p id="daily-best-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor subida porcentual</p></div>
+                        <div class="min-w-0 border-l border-slate-200 pl-2"><p class="text-[9px] font-bold uppercase text-rose-700">Peor</p><p id="daily-worst" class="mt-1 text-sm sm:text-lg font-black leading-tight text-rose-600 break-words">—</p><p id="daily-worst-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Mayor caída porcentual</p></div>
+                    </div>
+                    <p class="mt-2 text-[9px] text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>Pulsa para ver el impacto en euros</p>
+                </button>
                 <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-1.5 sm:mt-2 space-y-1 sm:space-y-2 text-xs sm:text-sm font-bold text-slate-700"><p>S&amp;P 500: —</p><p>Nasdaq 100: —</p></div><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">Índices reales · retorno convertido a euros.</p></div>
             </div>
-            <div id="daily-contribution-strip" class="hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[10px] sm:text-xs">
-                <span class="font-bold text-slate-500">Impacto en euros:</span>
-                <span id="daily-top-contributor" class="font-bold text-emerald-700">Mayor aportación: —</span>
-                <span id="daily-bottom-contributor" class="font-bold text-rose-700">Mayor lastre: —</span>
+            <div id="daily-movers-modal" class="hidden fixed inset-0 z-[190] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-movers-title" onclick="if(event.target===this)closeDailyMoversModal()">
+                <section class="w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl">
+                    <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4"><div><h3 id="daily-movers-title" class="font-extrabold text-white">Qué mueve el resultado</h3><p class="text-xs text-slate-400 mt-1">Impacto individual de cada activo en la variación diaria de la cartera.</p></div><button type="button" onclick="closeDailyMoversModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button></header>
+                    <div class="max-h-[70dvh] overflow-y-auto p-4 space-y-4">
+                        <div><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-emerald-300"><i class="fa-solid fa-arrow-trend-up mr-1"></i>Los que más impulsan</h4><div id="daily-movers-positive" class="space-y-2"></div></div>
+                        <div class="border-t border-slate-700 pt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-rose-300"><i class="fa-solid fa-arrow-trend-down mr-1"></i>Los que más frenan</h4><div id="daily-movers-negative" class="space-y-2"></div></div>
+                        <p id="daily-movers-note" class="text-[10px] text-slate-400">Importes calculados frente al cierre anterior disponible, según las unidades actuales.</p>
+                    </div>
+                </section>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2"><span id="daily-data-quality" class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">Datos: —</span><span id="daily-assets-count" class="text-[10px] font-bold text-slate-500"></span></div></div>
@@ -8937,6 +8948,33 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
         }
+        function openDailyMoversModal() {
+            if (dailySummaryMode !== 'daily') return;
+            renderDailyMoversModal();
+            const modal=document.getElementById('daily-movers-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+        }
+        function closeDailyMoversModal() {
+            const modal=document.getElementById('daily-movers-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+        }
+        function renderDailyMoversModal() {
+            const rows=Array.isArray(window.dailyContributionRows)?window.dailyContributionRows:[];
+            const fmtImpact=v=>(v>0?'+':'')+Number(v||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+            const render=(items,emptyText,tone)=>items.length?items.map(x=>{
+                const name=String(x.asset.name||x.asset.ticker||'Activo');
+                const ticker=String(x.asset.ticker||'');
+                return '<div class="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2"><div class="min-w-0"><p class="truncate text-sm font-bold text-white">'+escapeStrategyHtml(name)+'</p><p class="text-[10px] text-slate-400">'+escapeStrategyHtml(ticker)+'</p></div><p class="shrink-0 text-sm font-extrabold tabular-nums '+tone+'">'+fmtImpact(x.dailyGain)+'</p></div>';
+            }).join(''):'<p class="rounded-lg bg-slate-800/60 p-3 text-xs text-slate-400">'+emptyText+'</p>';
+            const positive=[...rows].filter(x=>x.dailyGain>0).sort((a,b)=>b.dailyGain-a.dailyGain).slice(0,3);
+            const negative=[...rows].filter(x=>x.dailyGain<0).sort((a,b)=>a.dailyGain-b.dailyGain).slice(0,3);
+            const pos=document.getElementById('daily-movers-positive'),neg=document.getElementById('daily-movers-negative');
+            if(pos)pos.innerHTML=render(positive,'Ningún activo está aportando en positivo.','text-emerald-300');
+            if(neg)neg.innerHTML=render(negative,'Ningún activo está restando al resultado.','text-rose-300');
+            const note=document.getElementById('daily-movers-note');
+            if(note)note.textContent=rows.length?'Se muestran hasta tres activos por lado. Solo se incluyen posiciones con cierre anterior disponible.':'No hay datos diarios suficientes para mostrar el desglose.';
+        }
+        document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDailyMoversModal();});
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
@@ -9033,8 +9071,6 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const selector=document.getElementById('daily-summary-mode'); if(selector) selector.value=mode;
             const insights=document.getElementById('daily-insights');
             if(insights) insights.classList.toggle('hidden',mode!=='daily');
-            const contributionStrip=document.getElementById('daily-contribution-strip');
-            if(contributionStrip) contributionStrip.classList.toggle('hidden',mode!=='daily');
             const quality=document.getElementById('daily-data-quality');
             if(quality) {
                 quality.textContent = mode==='daily' ? (measured.length===positions.length && positions.length ? 'Datos completos' : `Datos parciales · ${measured.length}/${positions.length}`) : `${positions.length} posiciones`;
@@ -9056,11 +9092,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 document.getElementById('daily-worst-detail').textContent=worst?fmtPct(worst.dailyPct)+' · '+signed(worst.dailyGain):'Sin datos diarios';
                 renderDailyBenchmarkValues();
 
-                const byContribution=[...measured].sort((a,b)=>b.dailyGain-a.dailyGain);
-                const topContribution=byContribution[0], bottomContribution=byContribution[byContribution.length-1];
-                const topEl=document.getElementById('daily-top-contributor'), bottomEl=document.getElementById('daily-bottom-contributor');
-                if(topEl) topEl.textContent=topContribution ? `Mayor aportación: ${String(topContribution.asset.name||topContribution.asset.ticker||'—')} (${signed(topContribution.dailyGain)})` : 'Mayor aportación: —';
-                if(bottomEl) bottomEl.textContent=bottomContribution ? `Mayor lastre: ${String(bottomContribution.asset.name||bottomContribution.asset.ticker||'—')} (${signed(bottomContribution.dailyGain)})` : 'Mayor lastre: —';
+                window.dailyContributionRows = measured.map(x=>({...x}));
+                renderDailyMoversModal();
             }
             const qualityBadge=document.getElementById('daily-data-quality');
             if(qualityBadge && mode==='daily' && !measured.length) { qualityBadge.textContent='Sin datos diarios'; qualityBadge.className='rounded-full bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700'; }
