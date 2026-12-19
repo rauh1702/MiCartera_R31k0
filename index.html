@@ -1610,6 +1610,14 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         <div class="rounded-xl border border-slate-200 bg-white p-3 sm:p-4"><p class="text-[10px] sm:text-xs font-bold uppercase text-slate-500">ETF y ETC · ahora</p><p id="distribution-history-funds-now" class="text-lg sm:text-xl font-black text-emerald-400 mt-1">—</p><p id="distribution-history-funds-change" class="text-[11px] text-slate-500 mt-1">—</p></div>
                         <div class="col-span-2 sm:col-span-1 rounded-xl border border-slate-200 bg-white p-3 sm:p-4"><p class="text-[10px] sm:text-xs font-bold uppercase text-slate-500">Puntos guardados</p><p id="distribution-history-points" class="text-lg sm:text-xl font-black text-slate-900 mt-1">—</p><p id="distribution-history-period" class="text-[11px] text-slate-500 mt-1">—</p></div>
                     </div>
+                    <div id="distribution-history-trend" class="rounded-xl border border-slate-700/60 bg-slate-900/35 px-3 py-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Tendencia del reparto</p><span id="distribution-trend-period" class="text-[10px] text-slate-500">Periodo seleccionado</span></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div class="rounded-lg bg-slate-800/45 px-3 py-2"><p class="text-[10px] text-blue-300 font-semibold">Acciones individuales</p><p id="distribution-trend-stocks" class="text-sm font-bold text-slate-100 mt-1">—</p><p id="distribution-trend-stocks-note" class="text-[10px] text-slate-500">Cambio de peso</p></div>
+                            <div class="rounded-lg bg-slate-800/45 px-3 py-2"><p class="text-[10px] text-emerald-300 font-semibold">ETF y ETC</p><p id="distribution-trend-funds" class="text-sm font-bold text-slate-100 mt-1">—</p><p id="distribution-trend-funds-note" class="text-[10px] text-slate-500">Cambio de peso</p></div>
+                            <div class="rounded-lg bg-slate-800/45 px-3 py-2"><p class="text-[10px] text-slate-400 font-semibold">Objetivo ETF y ETC</p><p id="distribution-trend-goal" class="text-sm font-bold text-slate-100 mt-1">—</p><p id="distribution-trend-goal-note" class="text-[10px] text-slate-500">Distancia al objetivo</p></div>
+                        </div>
+                    </div>
                     <div class="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
                         <div class="relative w-full h-[260px] sm:h-[340px]"><canvas id="distribution-history-chart"></canvas></div>
                     </div>
@@ -8394,6 +8402,24 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const days=portfolioDistributionRange==='all'?Infinity:Number(portfolioDistributionRange)||365;
             const cutoff=days===Infinity?null:new Date(Date.now()-days*86400000).toISOString().slice(0,10);
             const visible=points.filter(p=>!cutoff||p.date>=cutoff);
+            const trendFirst=visible[0]||null,trendLast=visible[visible.length-1]||null;
+            const trendPut=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+            const trendDelta=(last,start)=>last&&start?last-start:null;
+            const trendLabel=d=>d===null?'Aún sin datos suficientes':(d>0?'+':'')+d.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' puntos porcentuales';
+            const stockTrend=trendFirst&&trendLast?trendDelta(trendLast.stocks,trendFirst.stocks):null;
+            const fundTrend=trendFirst&&trendLast?trendDelta(trendLast.funds,trendFirst.funds):null;
+            trendPut('distribution-trend-stocks',trendLabel(stockTrend));
+            trendPut('distribution-trend-funds',trendLabel(fundTrend));
+            trendPut('distribution-trend-stocks-note',stockTrend===null?'Se necesitan dos puntos en el periodo':stockTrend<0?'Las acciones pierden peso':stockTrend>0?'Las acciones ganan peso':'Sin cambios de peso');
+            trendPut('distribution-trend-funds-note',fundTrend===null?'Se necesitan dos puntos en el periodo':fundTrend>0?'ETF y ETC ganan peso':fundTrend<0?'ETF y ETC pierden peso':'Sin cambios de peso');
+            trendPut('distribution-trend-period',trendFirst&&trendLast?new Date(trendFirst.date+'T12:00:00').toLocaleDateString('es-ES')+' – '+new Date(trendLast.date+'T12:00:00').toLocaleDateString('es-ES'):'Periodo seleccionado');
+            const trendGoal=getPortfolioDistributionGoal();
+            if(liveFundsPct===null){trendPut('distribution-trend-goal','—');trendPut('distribution-trend-goal-note','Sin valor actual');}
+            else{
+                const gap=trendGoal.funds-liveFundsPct;
+                trendPut('distribution-trend-goal',Math.abs(gap)<0.05?'Objetivo alcanzado':(gap>0?'Faltan ':'Superado en ')+Math.abs(gap).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' puntos');
+                trendPut('distribution-trend-goal-note','Actual '+fmtPct(liveFundsPct)+' · objetivo '+fmtPct(trendGoal.funds));
+            }
             const labels=visible.map(p=>new Date(p.date+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:days>365?'2-digit':undefined}));
             const valueMode=portfolioDistributionMode==='value';
             const seriesStocks=visible.map(p=>Number((valueMode?p.stocksValue:p.stocks).toFixed(2)));
