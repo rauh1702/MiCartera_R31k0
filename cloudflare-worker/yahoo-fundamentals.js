@@ -2037,11 +2037,12 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
   const gemini = async () => {
     const startedAt = Date.now();
     const isWarren = String(selection.section||"") === "warren";
+    const isDaily = String(selection.section||"") === "daily";
     const audit = {
       provider:"gemini",
       section:String(selection.section||"general"),
       model:null,
-      timeoutMs:isWarren?52000:20000,
+      timeoutMs:isWarren?52000:(isDaily?48000:20000),
       requestStartedAt:new Date().toISOString(),
       systemInstructionChars:0,
       contentsChars:0,
@@ -2099,7 +2100,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
       system=compactSystem+(payload?"\n\n"+marker+"\n"+payload:"");
     }
     const contents = (options.messages || []).filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "") }] }));
-    const outputBudget = isWarren ? 4096 : 4096;
+    const outputBudget = isWarren ? 4096 : (isDaily ? Math.min(Number(options.max_tokens)||900,900) : 4096);
     audit.systemInstructionChars=String(system).length;
     audit.contentsChars=contents.reduce((sum,item)=>sum+(item.parts||[]).reduce((n,p)=>n+String(p.text||"").length,0),0);
     const requestBody = {
@@ -2123,9 +2124,9 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
       audit.failureStage="waiting_for_http_headers";
       try {
         const headersStarted=Date.now();
-        // En WARREN limitamos el primer intento a 24 s para reservar tiempo
-        // para una única recuperación dentro del presupuesto global de 52 s.
-        const attemptTimeoutMs=isWarren&&audit.currentAttempt===1?Math.min(24000,remaining):remaining;
+        // WARREN y el analista diario reservan margen para una recuperación si
+        // el proveedor tarda demasiado en entregar las primeras cabeceras.
+        const attemptTimeoutMs=(isWarren||isDaily)&&audit.currentAttempt===1?Math.min(isWarren?24000:22000,remaining):remaining;
         attemptAudit.timeoutMs=attemptTimeoutMs;
         response=await fetchWithTimeout(
           "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),
@@ -2179,7 +2180,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
         const retryablePreHeader=waitingForHeaders&&(isTimeout||String(error?.name||"")==="TypeError");
         const retryDelayMs=1200;
         const retryBudget=audit.timeoutMs-(Date.now()-startedAt);
-        if(isWarren&&retryablePreHeader&&audit.retryCount===0&&retryBudget>retryDelayMs+1000){
+        if((isWarren||isDaily)&&retryablePreHeader&&audit.retryCount===0&&retryBudget>retryDelayMs+1000){
           attemptAudit.retryScheduled=true;
           audit.retryAttempts.push({
             attempt:audit.currentAttempt,
