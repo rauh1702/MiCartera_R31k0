@@ -9185,6 +9185,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const readingEl=document.getElementById('daily-dispersion-reading');
             const noteEl=document.getElementById('daily-dispersion-note');
             const fmt=value=>Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+            const portfolioTone=(Number(dailySummaryDailyStats?.totalPct)>0.005)?'text-emerald-300':(Number(dailySummaryDailyStats?.totalPct)<-0.005)?'text-rose-300':'text-slate-200';
+            if(rangeEl)rangeEl.className='mt-1 text-xl font-black '+portfolioTone;
+            if(averageEl)averageEl.className='mt-1 text-xl font-black '+portfolioTone;
             if(valid.length<2) {
                 if(rangeEl)rangeEl.textContent='—';
                 if(averageEl)averageEl.textContent=valid.length?fmt(Math.abs(Number(valid[0].dailyPct))):'—';
@@ -9449,8 +9452,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const dispersionFmt=value=>Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
                 const dispersionRangeEl=document.getElementById('daily-dispersion-range');
                 const dispersionAverageEl=document.getElementById('daily-dispersion-average');
-                if(dispersionRangeEl)dispersionRangeEl.textContent=dispersionRange===null?'—':Number(dispersionRange).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
-                if(dispersionAverageEl)dispersionAverageEl.textContent=dispersionAverage===null?'—':dispersionFmt(dispersionAverage);
+                const dispersionTone=totalGain>0.005?'text-emerald-600':totalGain< -0.005?'text-rose-600':'text-slate-600';
+                if(dispersionRangeEl){dispersionRangeEl.textContent=dispersionRange===null?'—':Number(dispersionRange).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';dispersionRangeEl.className='font-bold '+dispersionTone;}
+                if(dispersionAverageEl){dispersionAverageEl.textContent=dispersionAverage===null?'—':dispersionFmt(dispersionAverage);dispersionAverageEl.className='font-bold '+dispersionTone;}
                 renderDailyMoversModal();
                 if(!document.getElementById('daily-dispersion-modal')?.classList.contains('hidden')) renderDailyDispersionModal();
             }
