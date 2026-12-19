@@ -8036,7 +8036,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 if(portfolioInvestedDistributionChart)portfolioInvestedDistributionChart.destroy();
                 portfolioInvestedDistributionChart=new Chart(investedCanvas,{type:'doughnut',data:{labels:['Acciones individuales','ETF y ETC'],datasets:[{data:[investedStockValue,investedFundValue],backgroundColor:['#3b82f6','#10b981'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:ctx=>ctx.label+': '+money(ctx.raw)+' ('+(investedTotal?(ctx.raw/investedTotal*100):0).toLocaleString('es-ES',{maximumFractionDigits:1})+' %)'}}}}});
             }
-            renderPortfolioDistributionHistory();
+            renderPortfolioDistributionHistory(stockValue,fundValue);
         }
 
         let portfolioDistributionHistoryChart = null;
@@ -8054,7 +8054,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             });
             renderPortfolioDistributionHistory();
         }
-        function renderPortfolioDistributionHistory() {
+        function renderPortfolioDistributionHistory(currentStockValue,currentFundValue) {
             const history=readPerformanceHistory().filter(p=>Array.isArray(p.assets)&&p.assets.length);
             const currentByName=new Map((assetsData||[]).map(a=>[String(a.name||a.ticker||'').trim().toLowerCase(),a]));
             const classify=asset=>{
@@ -8077,8 +8077,11 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const fmt=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
             const change=(v,start)=>{const d=v-start;return (d>0?'+':'')+d.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' puntos';};
             const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
-            put('distribution-history-stocks-now',now?fmt(now.stocks):'—');
-            put('distribution-history-funds-now',now?fmt(now.funds):'—');
+            const liveTotal=(Number(currentStockValue)||0)+(Number(currentFundValue)||0);
+            const liveStocks=liveTotal>0?(Number(currentStockValue)||0)/liveTotal*100:null;
+            const liveFunds=liveTotal>0?(Number(currentFundValue)||0)/liveTotal*100:null;
+            put('distribution-history-stocks-now',liveStocks===null?'—':fmt(liveStocks));
+            put('distribution-history-funds-now',liveFunds===null?'—':fmt(liveFunds));
             put('distribution-history-stocks-change',now&&first?'Desde el inicio: '+change(now.stocks,first.stocks):'Sin histórico suficiente');
             put('distribution-history-funds-change',now&&first?'Desde el inicio: '+change(now.funds,first.funds):'Sin histórico suficiente');
             put('distribution-history-points',String(points.length));
@@ -8096,7 +8099,11 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 {label:'Acciones individuales',data:visible.map(p=>Number(p.stocks.toFixed(2))),borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false},
                 {label:'ETF y ETC',data:visible.map(p=>Number(p.funds.toFixed(2))),borderColor:'#34d399',backgroundColor:'rgba(52,211,153,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false}
             ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{color:'#cbd5e1',usePointStyle:true,padding:16}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+fmt(ctx.raw)}}},scales:{x:{ticks:{color:'#94a3b8',maxTicksLimit:6,maxRotation:0},grid:{display:false}},y:{min:0,max:100,ticks:{color:'#94a3b8',callback:v=>v+' %'},grid:{color:'rgba(148,163,184,.14)'}}}}});
-            setPortfolioDistributionRange(portfolioDistributionRange);
+            document.querySelectorAll('.distribution-range-btn').forEach(btn=>{
+                const active=String(btn.dataset.distributionRange)===String(portfolioDistributionRange);
+                btn.classList.toggle('bg-emerald-600',active);btn.classList.toggle('text-white',active);btn.classList.toggle('border-emerald-500',active);
+                btn.classList.toggle('bg-slate-800',!active);btn.classList.toggle('text-slate-300',!active);btn.classList.toggle('border-slate-600',!active);
+            });
         }
 
         function showRiskAnalysisView() {
