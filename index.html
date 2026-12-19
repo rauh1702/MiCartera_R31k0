@@ -9206,7 +9206,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     typeContribution.classList.add('hidden');
                     typeContribution.textContent = '';
                 } else {
-                    const isFund = x => /^(ETFS|METALES)$/i.test(String(x.asset.assetType || '').trim()) || /\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(x.asset.name || ''));
+                    const isFund = x => /^(ETFS|METALES)$/i.test(String(x.asset.assetType || '').trim()) || /\b(ETF|ETC|ETN|UCITS)\b/i.test(String(x.asset.name || ''));
                     const fundsResult = measured.filter(isFund).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
                     const stocksResult = measured.filter(x=>!isFund(x)).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
                     const tone = value => value > 0.005 ? 'text-emerald-700' : value < -0.005 ? 'text-rose-700' : 'text-slate-500';
