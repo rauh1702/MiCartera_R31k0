@@ -178,6 +178,8 @@
         #daily-summary-rows td:first-child * { color:#ffffff !important; }
         main table td.bg-amber-50\/50, main table td.bg-cyan-50\/50 { background:rgba(30,58,91,.55) !important; }
         main table button { background:#0b65ad !important; color:white !important; }
+        /* El control de Variación (%) es solo texto clicable, sin fondo ni borde. */
+        main table thead button[onclick="openDailyThresholdModal()"] { background:transparent !important; background-color:transparent !important; border:0 !important; box-shadow:none !important; color:#64748b !important; padding:0 !important; }
         #taxonomy-modal .glass-card, #detailModal > div { color:#172033; }
         @media (max-width:1100px) and (min-width:641px) {
           #mainMenu { width:250px !important; }
