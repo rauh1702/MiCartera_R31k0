@@ -9206,12 +9206,14 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     typeContribution.classList.add('hidden');
                     typeContribution.textContent = '';
                 } else {
+                    const isEtc = x => /^METALES$/i.test(String(x.asset.assetType || '').trim()) || /\bETC\b/i.test(String(x.asset.name || ''));
                     const isFund = x => /^(ETFS|METALES)$/i.test(String(x.asset.assetType || '').trim()) || /\b(ETF|ETC|ETN|UCITS)\b/i.test(String(x.asset.name || ''));
-                    const fundsResult = measured.filter(isFund).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
+                    const etfResult = measured.filter(x=>isFund(x)&&!isEtc(x)).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
+                    const etcResult = measured.filter(isEtc).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
                     const stocksResult = measured.filter(x=>!isFund(x)).reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
                     const tone = value => value > 0.005 ? 'text-emerald-700' : value < -0.005 ? 'text-rose-700' : 'text-slate-500';
                     const signedContribution = value => (value > 0.005 ? '+' : '') + fmt(value);
-                    typeContribution.innerHTML = '<span class="text-slate-500">ETF y ETC:</span> <span class="' + tone(fundsResult) + '">' + signedContribution(fundsResult) + '</span><span class="mx-1.5 text-slate-300">·</span><span class="text-slate-500">Acciones:</span> <span class="' + tone(stocksResult) + '">' + signedContribution(stocksResult) + '</span>';
+                    typeContribution.innerHTML = '<span class="text-slate-500">ETF:</span> <span class="' + tone(etfResult) + '">' + signedContribution(etfResult) + '</span><span class="mx-1 text-slate-300">·</span><span class="text-slate-500">ETC:</span> <span class="' + tone(etcResult) + '">' + signedContribution(etcResult) + '</span><span class="mx-1 text-slate-300">·</span><span class="text-slate-500">Acciones:</span> <span class="' + tone(stocksResult) + '">' + signedContribution(stocksResult) + '</span>';
                     typeContribution.classList.remove('hidden');
                 }
             }
