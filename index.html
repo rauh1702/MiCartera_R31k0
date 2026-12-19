@@ -7346,17 +7346,17 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function riskKnownCountry(asset){
             const id=riskAssetIdentity(asset);
-            if(/sive\\.st|\\bsive\\b|sivers/.test(id))return "Suecia";
-            if(/\\bonds\\b|ondas/.test(id))return "Estados Unidos";
-            if(/\\botlk\\b|outlook therapeutics/.test(id))return "Estados Unidos";
-            if(/\\bidr(?:\\.mc)?\\b|indra sistemas|indra/.test(id))return "España";
-            if(/\\b9ha\\b|elicio therapeutics|elicio|\\beltx\\b/.test(id))return "Estados Unidos";
+            if(/sive\\.st|\bsive\b|sivers/.test(id))return "Suecia";
+            if(/\bonds\b|ondas/.test(id))return "Estados Unidos";
+            if(/\botlk\b|outlook therapeutics/.test(id))return "Estados Unidos";
+            if(/\bidr(?:\\.mc)?\b|indra sistemas|indra/.test(id))return "España";
+            if(/\b9ha\b|elicio therapeutics|elicio|\beltx\b/.test(id))return "Estados Unidos";
             return "";
         }
         function riskIsFund(asset){
             const type=String(asset.assetType||asset.type||"").toLowerCase();
             const id=riskAssetIdentity(asset);
-            return /etf|fondo|fund|ucits/.test(type)||/\\bvuaa\\b|\\bxnas\\b|\\bl0ck\\b|\\block\\b/.test(id);
+            return /etf|fondo|fund|ucits/.test(type)||/\bvuaa\b|\bxnas\b|\bl0ck\b|\block\b/.test(id);
         }
         function riskGeoProfile(asset){
             const id=riskAssetIdentity(asset);
@@ -8239,7 +8239,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const stocks=positions.filter(a=>!fundSet.has(a));
             const sum=list=>list.reduce((n,a)=>n+(Number(a.marketValue)||0),0);
             const stockValue=sum(stocks),fundValue=sum(funds),total=stockValue+fundValue;
-            const isEtc=a=>/^(METALES)$/i.test(String(a.assetType||'').trim()) || /\\bETC\\b/i.test(String(a.name||''));
+            const isEtc=a=>/^(METALES)$/i.test(String(a.assetType||'').trim()) || /\bETC\b/i.test(String(a.name||''));
             const etcs=funds.filter(isEtc), etfs=funds.filter(a=>!isEtc(a));
             const etfMarketValue=sum(etfs),etcMarketValue=sum(etcs);
             const money=v=>Number(v||0).toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:2});
@@ -8320,7 +8320,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const currentByName=new Map((assetsData||[]).map(a=>[String(a.name||a.ticker||'').trim().toLowerCase(),a]));
             const classify=asset=>{
                 const type=String(asset.assetType||'').trim().toUpperCase();
-                return type==='ETFS'||type==='METALES'||/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(asset.name||''))?'fund':'stock';
+                return type==='ETFS'||type==='METALES'||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(asset.name||''))?'fund':'stock';
             };
             const points=history.map(point=>{
                 let stocks=0,funds=0,total=0;
@@ -8328,7 +8328,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     const value=Math.max(0,Number(item.marketValue)||0);
                     if(!value)return;
                     const current=currentByName.get(String(item.name||'').trim().toLowerCase());
-                    const group=item.group==='fund'||item.group==='stock'?item.group:(current?classify(current):(/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(item.name||''))?'fund':'stock'));
+                    const group=item.group==='fund'||item.group==='stock'?item.group:(current?classify(current):(/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(item.name||''))?'fund':'stock'));
                     if(group==='fund')funds+=value;else stocks+=value;
                     total+=value;
                 });
@@ -8344,7 +8344,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
             if(!Number.isFinite(Number(currentStockValue))||!Number.isFinite(Number(currentFundValue))){
                 const live=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0&&Number(a.marketValue)>0);
-                const liveFunds=live.filter(a=>/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim())||/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(a.name||'')));
+                const liveFunds=live.filter(a=>/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim())||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(a.name||'')));
                 const fundSet=new Set(liveFunds);
                 currentFundValue=liveFunds.reduce((n,a)=>n+(Number(a.marketValue)||0),0);
                 currentStockValue=live.filter(a=>!fundSet.has(a)).reduce((n,a)=>n+(Number(a.marketValue)||0),0);
@@ -8942,8 +8942,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 document.getElementById('daily-worst').textContent=worst?String(worst.asset.name||worst.asset.ticker||'—'):'—';
                 document.getElementById('daily-worst-detail').textContent=worst?fmtPct(worst.dailyPct)+' · '+signed(worst.dailyGain):'Sin datos diarios';
                 const findReference=(patterns)=>measured.find(x=>patterns.some(re=>re.test(String(x.asset.ticker||'')+' '+String(x.asset.yahooTicker||'')+' '+String(x.asset.name||''))));
-                const sp=findReference([/\\bVUAA\\b/i,/S.?P.?500/i]);
-                const ndx=findReference([/\\bXNAS\\b/i,/NASDAQ.?100/i]);
+                const sp=findReference([/\bVUAA\b/i,/S.?P.?500/i]);
+                const ndx=findReference([/\bXNAS\b/i,/NASDAQ.?100/i]);
                 const benchmarkLine=(label,item)=>item?`<p class="flex justify-between gap-2"><span>${label}</span><span class="${item.dailyPct>0?'text-emerald-600':item.dailyPct<0?'text-rose-600':'text-slate-600'}">${fmtPct(item.dailyPct)}</span></p>`:`<p class="flex justify-between gap-2"><span>${label}</span><span class="text-slate-400">Sin dato</span></p>`;
                 document.getElementById('daily-benchmarks').innerHTML=benchmarkLine('S&P 500',sp)+benchmarkLine('Nasdaq 100',ndx);
                 const byContribution=[...measured].sort((a,b)=>b.dailyGain-a.dailyGain);
