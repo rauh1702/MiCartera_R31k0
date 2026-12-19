@@ -9287,6 +9287,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     recalculatePortfolioCalculations();
                     renderTaxonomySelects();
                     renderDashboard();
+                    if (!document.getElementById('portfolio-distribution-view')?.classList.contains('hidden') && typeof renderPortfolioDistribution==='function') renderPortfolioDistribution();
                     if (!document.getElementById('strategies-view').classList.contains('hidden')) renderStrategies();
                     if (!document.getElementById('watchlist-view').classList.contains('hidden')) renderWatchlist();
                     if (!document.getElementById('daily-summary-view').classList.contains('hidden')) renderDailySummary();
