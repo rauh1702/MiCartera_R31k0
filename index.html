@@ -2005,7 +2005,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </section>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2 flex-wrap justify-end"><span id="daily-data-quality" class="rounded-full px-2 py-1 text-[10px] font-bold border border-cyan-300/30 bg-cyan-950/60 text-cyan-100">Datos: —</span><select id="daily-table-sort" aria-label="Ordenar resultado por activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="eur-desc">Mayor ganancia (€)</option><option value="eur-asc">Mayor pérdida (€)</option><option value="pct-desc">Mayor subida (%)</option><option value="pct-asc">Mayor caída (%)</option><option value="name">Nombre (A-Z)</option></select><span id="daily-assets-count" class="text-[10px] font-bold text-slate-300"></span></div></div>
+                <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2 flex-wrap justify-end"><span id="daily-data-quality" class="rounded-full px-2 py-1 text-[10px] font-bold border border-cyan-300/30 bg-cyan-950/60 text-cyan-100">Datos: —</span><select id="daily-table-filter" aria-label="Filtrar resultado por tipo de activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="all">Todos</option><option value="etf">ETF</option><option value="etc">ETC</option><option value="stocks">Acciones</option></select><select id="daily-table-sort" aria-label="Ordenar resultado por activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="eur-desc">Mayor ganancia (€)</option><option value="eur-asc">Mayor pérdida (€)</option><option value="pct-desc">Mayor subida (%)</option><option value="pct-asc">Mayor caída (%)</option><option value="name">Nombre (A-Z)</option></select><span id="daily-assets-count" class="text-[10px] font-bold text-slate-300"></span></div></div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[760px] text-sm">
                         <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide"><tr><th class="text-left px-4 py-3">Activo</th><th class="text-right px-4 py-3">Variación (€)</th><th class="text-right px-4 py-3">Variación (%)</th><th class="text-right px-4 py-3">Unidades</th><th class="text-right px-4 py-3">PMP</th><th class="text-right px-4 py-3">Precio actual</th></tr></thead>
@@ -9143,7 +9143,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(dailySummaryMode==='daily') refreshDailyBenchmarks(true);
         }
         document.addEventListener('change', event => {
-            if(event.target && event.target.id==='daily-table-sort') renderDailySummary();
+            if(event.target && ['daily-table-sort','daily-table-filter'].includes(event.target.id)) renderDailySummary();
         });
 
         function renderDailySummary() {
@@ -9290,17 +9290,34 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if (!positions.length) { rows.innerHTML=''; empty.classList.remove('hidden'); return; }
             empty.classList.add('hidden');
             const sortSelect=document.getElementById('daily-table-sort');
+            const filterSelect=document.getElementById('daily-table-filter');
             const sortMode=sortSelect?.value || 'eur-desc';
+            const filterMode=filterSelect?.value || 'all';
+            const isEtc=x=>/^METALES$/i.test(String(x.asset.assetType||'').trim()) || /\\bETC\\b/i.test(String(x.asset.name||''));
+            const isFund=x=>/^(ETFS|METALES)$/i.test(String(x.asset.assetType||'').trim()) || /\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(x.asset.name||''));
+            const filteredPositions=positions.filter(x=>{
+                if(filterMode==='etc') return isEtc(x);
+                if(filterMode==='etf') return isFund(x)&&!isEtc(x);
+                if(filterMode==='stocks') return !isFund(x);
+                return true;
+            });
             const valueForSort=x=>mode==='daily'?x.dailyGain:x.gain;
             const pctForSort=x=>mode==='daily'?x.dailyPct:x.pct;
-            positions.sort((a,b)=> {
+            filteredPositions.sort((a,b)=> {
                 if(sortMode==='name') return String(a.asset.name||a.asset.ticker||'').localeCompare(String(b.asset.name||b.asset.ticker||''),'es');
                 if(sortMode==='pct-desc') return (pctForSort(b)??-Infinity)-(pctForSort(a)??-Infinity);
                 if(sortMode==='pct-asc') return (pctForSort(a)??Infinity)-(pctForSort(b)??Infinity);
                 if(sortMode==='eur-asc') return (valueForSort(a)??Infinity)-(valueForSort(b)??Infinity);
                 return (valueForSort(b)??-Infinity)-(valueForSort(a)??-Infinity);
             });
-            rows.innerHTML = positions.map(x => {
+            if(!filteredPositions.length){
+                rows.innerHTML='';
+                empty.textContent='No hay activos de este tipo para mostrar.';
+                empty.classList.remove('hidden');
+                return;
+            }
+            empty.textContent='No hay posiciones con unidades vivas para mostrar.';
+            rows.innerHTML = filteredPositions.map(x => {
                 const value = mode==='daily' ? x.dailyGain : x.gain;
                 const percent = mode==='daily' ? x.dailyPct : x.pct;
                 const available = mode!=='daily' || x.hasDaily;
