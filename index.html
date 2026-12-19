@@ -1976,6 +1976,20 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <button type="button" onclick="showDashboardView()" aria-label="Volver a Mi cartera" title="Volver a Mi cartera" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-arrow-left sm:mr-2"></i><span class="hidden sm:inline">Volver a Mi cartera</span></button>
                 </div>
             </div>
+            <div id="daily-ai-panel" class="rounded-2xl border border-cyan-200 bg-gradient-to-br from-slate-950 to-slate-900 p-3 sm:p-4 shadow-sm text-white">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-[10px] font-black uppercase tracking-[.16em] text-cyan-300">Analista IA · sesión de mercado</p>
+                        <p class="mt-1 text-sm font-bold text-white">Lectura de la jornada y perspectivas</p>
+                        <p id="daily-ai-status" class="mt-1 text-[11px] text-slate-400" aria-live="polite">Analiza todos tus activos, sus movimientos y las noticias disponibles.</p>
+                    </div>
+                    <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis()" class="shrink-0 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar jornada
+                    </button>
+                </div>
+                <div id="daily-ai-result" class="hidden mt-3 border-t border-slate-700 pt-3 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
+                <div id="daily-ai-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+            </div>
             <div class="grid grid-cols-1 gap-2">
                 <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                     <p id="daily-total-label" class="text-xs font-bold uppercase text-slate-500">Ganancia / pérdida total desde la compra</p>
@@ -3913,6 +3927,80 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             document.querySelectorAll('#mainMenu .menu-submenu').forEach(el=>el.classList.remove('open'));
             window.scrollTo({top:0,behavior:'smooth'});
         }
+        const DAILY_AI_HISTORY_KEY='micartera_daily_ai_history_v1';
+        function buildDailyMarketAnalysisPayload(){
+            const positions=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0).map(a=>{
+                const qty=Number(a.shares)||0,price=Number(a.currentPrice)||0,prev=Number(a.previousCloseEUR);
+                const hasPrev=Number.isFinite(prev)&&prev>0&&price>0;
+                const dailyPct=hasPrev?(price-prev)/prev*100:null;
+                const dailyEUR=hasPrev?(price-prev)*qty:null;
+                return {
+                    name:String(a.name||a.companyName||a.ticker||a.symbol||'Activo').slice(0,90),
+                    ticker:String(a.ticker||a.symbol||'').slice(0,24),isin:String(a.isin||'').slice(0,20),
+                    type:String(a.assetType||a.type||a.category||'Sin clasificar').slice(0,40),
+                    currency:String(a.currency||'EUR').slice(0,8),shares:qty,
+                    currentPrice:price||null,previousCloseEUR:hasPrev?prev:null,
+                    dailyChangePct:dailyPct===null?null:Number(dailyPct.toFixed(3)),
+                    dailyChangeEUR:dailyEUR===null?null:Number(dailyEUR.toFixed(2)),
+                    marketValueEUR:Number(a.marketValue)||Number((price*qty).toFixed(2)),
+                    priceSource:String(a.priceSource||'').slice(0,50),
+                    lastPriceUpdate:a.lastPriceUpdate||null
+                };
+            });
+            const news=(Array.isArray(assetNewsItems)?assetNewsItems:[]).filter(n=>n&&n.title).slice(0,30).map(n=>({
+                title:String(n.title||'').slice(0,180),summary:String(n.summary||'').slice(0,420),
+                publisher:String(n.publisher||n.source||'').slice(0,70),
+                publishedAt:String(n.publishedAt||n.date||'').slice(0,32),
+                symbols:Array.isArray(n.symbols)?n.symbols.slice(0,8):[],
+                impact:String(n.impact||'no evaluado').slice(0,30),url:String(n.url||'').slice(0,300)
+            }));
+            const measured=positions.filter(p=>p.dailyChangePct!==null);
+            const totalEUR=measured.reduce((sum,p)=>sum+(p.dailyChangeEUR||0),0);
+            const base=measured.reduce((sum,p)=>sum+(p.previousCloseEUR*p.shares),0);
+            const benchmarks=window.dailyBenchmarkCache?{
+                generatedAt:window.dailyBenchmarkCache.generatedAt||null,
+                sp500:window.dailyBenchmarkCache.sp500||null,nasdaq100:window.dailyBenchmarkCache.nasdaq100||null
+            }:null;
+            return {
+                generatedAt:new Date().toISOString(),date:new Date().toLocaleDateString('es-ES'),
+                portfolio:{positionCount:positions.length,measuredCount:measured.length,unmeasuredCount:positions.length-measured.length,
+                    dailyResultEUR:Number(totalEUR.toFixed(2)),dailyResultPct:base>0?Number((totalEUR/base*100).toFixed(3)):null},
+                positions,news,benchmarks,
+                forecastHorizonDays:3,
+                instruction:'Analiza todos los activos abiertos, sin omitir ninguno. No atribuyas causalidad a noticias salvo que exista relación clara. La previsión debe ser condicional y probabilística, no una certeza.'
+            };
+        }
+        async function generateDailyMarketAnalysis(){
+            const button=document.getElementById('daily-ai-button'),status=document.getElementById('daily-ai-status');
+            const result=document.getElementById('daily-ai-result'),meta=document.getElementById('daily-ai-meta');
+            if(!button||!status||!result||!meta)return;
+            if(!(assetsData||[]).some(a=>(Number(a.shares)||0)>0)){status.textContent='No hay posiciones abiertas para analizar.';return;}
+            button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-1"></i>Analizando…';
+            status.textContent='Revisando todos los activos, movimientos y noticias disponibles…';result.classList.add('hidden');meta.classList.add('hidden');
+            try{
+                const payload=buildDailyMarketAnalysisPayload();
+                const response=await fetch(ASSET_NEWS_WORKER+'/ai/daily-market-analysis',{
+                    method:'POST',headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({...payload,_ai:getAIRequestConfig("portfolio")})
+                });
+                const data=await response.json().catch(()=>({}));
+                if(!response.ok)throw new Error(data.error||'Servicio IA HTTP '+response.status);
+                result.textContent=data.analysis||'El motor IA no devolvió un análisis.';
+                result.classList.remove('hidden');
+                const stamp=new Date(data.generatedAt||Date.now()).toLocaleString('es-ES');
+                meta.textContent='Generado: '+stamp+' · '+formatAIModelLabel(data)+(data.fallbackFrom?' · motor de respaldo':'')+
+                    ' · '+payload.portfolio.measuredCount+'/'+payload.portfolio.positionCount+' activos con variación diaria';
+                meta.classList.remove('hidden');
+                status.textContent='Análisis completado.';
+                try{
+                    const history=JSON.parse(localStorage.getItem(DAILY_AI_HISTORY_KEY)||'[]');
+                    history.unshift({date:data.generatedAt||new Date().toISOString(),analysis:data.analysis||'',provider:data.provider||'',model:data.model||'',portfolio:payload.portfolio});
+                    localStorage.setItem(DAILY_AI_HISTORY_KEY,JSON.stringify(history.slice(0,30)));
+                }catch(_){}
+            }catch(error){status.textContent='No se pudo generar el análisis: '+String(error.message||error);}
+            finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar jornada';}
+        }
+
         function buildPortfolioAnalystPayload(){
             const positions=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0).map(a=>({
                 name:String(a.name||a.companyName||a.ticker||a.symbol||'Activo').slice(0,100),ticker:String(a.ticker||a.symbol||'').slice(0,24),isin:String(a.isin||'').slice(0,20),
