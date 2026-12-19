@@ -1592,11 +1592,17 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
                 <div class="pt-4 mt-2 border-t border-slate-200 space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-                        <div><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-400">Evolución histórica</p><h3 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">Cómo ha cambiado el reparto</h3><p class="text-xs sm:text-sm text-slate-500 mt-1">Porcentaje del valor de mercado de cada bloque en cada punto guardado.</p></div>
+                        <div><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-400">Evolución histórica</p><h3 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">Cómo ha cambiado el reparto</h3><p id="distribution-history-description" class="text-xs sm:text-sm text-slate-500 mt-1">Porcentaje del valor de mercado de cada bloque en cada punto guardado.</p></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap gap-1" role="group" aria-label="Tipo de dato histórico">
+                            <button type="button" data-distribution-mode="percentage" onclick="setPortfolioDistributionMode('percentage')" class="distribution-mode-btn rounded-lg border px-3 py-2 text-xs font-bold">Porcentaje</button>
+                            <button type="button" data-distribution-mode="value" onclick="setPortfolioDistributionMode('value')" class="distribution-mode-btn rounded-lg border px-3 py-2 text-xs font-bold">Valor en €</button>
+                        </div>
                         <div class="flex flex-wrap gap-2" role="group" aria-label="Periodo del histórico">
                             <button type="button" data-distribution-range="180" onclick="setPortfolioDistributionRange(180)" class="distribution-range-btn rounded-lg border px-3 py-2 text-xs font-bold">6 meses</button>
                             <button type="button" data-distribution-range="365" onclick="setPortfolioDistributionRange(365)" class="distribution-range-btn rounded-lg border px-3 py-2 text-xs font-bold">1 año</button>
                             <button type="button" data-distribution-range="all" onclick="setPortfolioDistributionRange('all')" class="distribution-range-btn rounded-lg border px-3 py-2 text-xs font-bold">Todo</button>
+                        </div>
                         </div>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
@@ -8281,17 +8287,13 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
 
         let portfolioDistributionHistoryChart = null;
         let portfolioDistributionRange = 365;
+        let portfolioDistributionMode = 'percentage';
         function setPortfolioDistributionRange(days) {
             portfolioDistributionRange = days;
-            document.querySelectorAll('.distribution-range-btn').forEach(btn=>{
-                const active=String(btn.dataset.distributionRange)===String(days);
-                btn.classList.toggle('bg-emerald-600',active);
-                btn.classList.toggle('text-white',active);
-                btn.classList.toggle('border-emerald-500',active);
-                btn.classList.toggle('bg-slate-800',!active);
-                btn.classList.toggle('text-slate-300',!active);
-                btn.classList.toggle('border-slate-600',!active);
-            });
+            renderPortfolioDistributionHistory();
+        }
+        function setPortfolioDistributionMode(mode) {
+            portfolioDistributionMode = mode === 'value' ? 'value' : 'percentage';
             renderPortfolioDistributionHistory();
         }
         function renderPortfolioDistributionHistory(currentStockValue,currentFundValue) {
@@ -8299,7 +8301,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const currentByName=new Map((assetsData||[]).map(a=>[String(a.name||a.ticker||'').trim().toLowerCase(),a]));
             const classify=asset=>{
                 const type=String(asset.assetType||'').trim().toUpperCase();
-                return type==='ETFS'||type==='METALES'||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(asset.name||''))?'fund':'stock';
+                return type==='ETFS'||type==='METALES'||/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(asset.name||''))?'fund':'stock';
             };
             const points=history.map(point=>{
                 let stocks=0,funds=0,total=0;
@@ -8307,34 +8309,44 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     const value=Math.max(0,Number(item.marketValue)||0);
                     if(!value)return;
                     const current=currentByName.get(String(item.name||'').trim().toLowerCase());
-                    const group=item.group==='fund'||item.group==='stock'?item.group:(current?classify(current):(/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(item.name||''))?'fund':'stock'));
+                    const group=item.group==='fund'||item.group==='stock'?item.group:(current?classify(current):(/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(item.name||''))?'fund':'stock'));
                     if(group==='fund')funds+=value;else stocks+=value;
                     total+=value;
                 });
-                return total>0?{date:point.date,stocks:stocks/total*100,funds:funds/total*100}:null;
+                return total>0?{date:point.date,stocksValue:stocks,fundsValue:funds,total,stocks:stocks/total*100,funds:funds/total*100}:null;
             }).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
-            const now=points[points.length-1]||null, first=points[0]||null;
-            const fmt=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
-            const change=(v,start)=>{const d=v-start;return (d>0?'+':'')+d.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' puntos';};
+            const first=points[0]||null;
+            const fmtPct=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+            const fmtEuro=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+            const fmt=portfolioDistributionMode==='value'?fmtEuro:fmtPct;
+            const change=(v,start)=>{const d=v-start;return (d>0?'+':'')+fmt(d);};
             const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
             if(!Number.isFinite(Number(currentStockValue))||!Number.isFinite(Number(currentFundValue))){
                 const live=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0&&Number(a.marketValue)>0);
-                const liveFunds=live.filter(a=>/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim())||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(a.name||'')));
+                const liveFunds=live.filter(a=>/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim())||/\\b(ETF|ETC|ETN|UCITS)\\b/i.test(String(a.name||'')));
                 const fundSet=new Set(liveFunds);
                 currentFundValue=liveFunds.reduce((n,a)=>n+(Number(a.marketValue)||0),0);
                 currentStockValue=live.filter(a=>!fundSet.has(a)).reduce((n,a)=>n+(Number(a.marketValue)||0),0);
             }
-            const liveTotal=(Number(currentStockValue)||0)+(Number(currentFundValue)||0);
-            const liveStocks=liveTotal>0?(Number(currentStockValue)||0)/liveTotal*100:null;
-            const liveFunds=liveTotal>0?(Number(currentFundValue)||0)/liveTotal*100:null;
-            put('distribution-history-stocks-now',liveStocks===null?'—':fmt(liveStocks));
-            put('distribution-history-funds-now',liveFunds===null?'—':fmt(liveFunds));
-            put('distribution-history-stocks-change',now&&first?'Desde el inicio: '+change(now.stocks,first.stocks):'Sin histórico suficiente');
-            put('distribution-history-funds-change',now&&first?'Desde el inicio: '+change(now.funds,first.funds):'Sin histórico suficiente');
+            const liveStocks=Number(currentStockValue)||0, liveFunds=Number(currentFundValue)||0;
+            const liveTotal=liveStocks+liveFunds;
+            const liveStocksPct=liveTotal>0?liveStocks/liveTotal*100:null;
+            const liveFundsPct=liveTotal>0?liveFunds/liveTotal*100:null;
+            const latest=points[points.length-1]||null;
+            const nowStocks=portfolioDistributionMode==='value'?liveStocks:liveStocksPct;
+            const nowFunds=portfolioDistributionMode==='value'?liveFunds:liveFundsPct;
+            const startStocks=first?(portfolioDistributionMode==='value'?first.stocksValue:first.stocks):null;
+            const startFunds=first?(portfolioDistributionMode==='value'?first.fundsValue:first.funds):null;
+            put('distribution-history-stocks-now',nowStocks===null?'—':fmt(nowStocks));
+            put('distribution-history-funds-now',nowFunds===null?'—':fmt(nowFunds));
+            put('distribution-history-stocks-change',latest&&first?'Desde el inicio: '+change(portfolioDistributionMode==='value'?latest.stocksValue:latest.stocks,startStocks):'Sin histórico suficiente');
+            put('distribution-history-funds-change',latest&&first?'Desde el inicio: '+change(portfolioDistributionMode==='value'?latest.fundsValue:latest.funds,startFunds):'Sin histórico suficiente');
             put('distribution-history-points',String(points.length));
             put('distribution-history-period',points.length?new Date(points[0].date+'T12:00:00').toLocaleDateString('es-ES')+' – '+new Date(points[points.length-1].date+'T12:00:00').toLocaleDateString('es-ES'):'Aún no hay datos');
+            const desc=document.getElementById('distribution-history-description');
+            if(desc)desc.textContent=portfolioDistributionMode==='value'?'Valor de mercado en euros de cada bloque en cada punto guardado.':'Porcentaje del valor de mercado de cada bloque en cada punto guardado.';
             const note=document.getElementById('distribution-history-note');
-            if(note)note.textContent=points.length<2?'El gráfico necesita al menos dos días con puntos guardados. Puedes guardar un punto desde Rentabilidad real de la cartera; al actualizar cotizaciones también se registra automáticamente.': 'Los puntos antiguos se clasifican con el tipo actual del activo cuando el registro original no guardaba esa etiqueta. Los nuevos puntos ya conservarán la clasificación de cada activo.';
+            if(note)note.textContent=points.length<2?'El gráfico necesita al menos dos días con puntos guardados. Puedes guardar un punto desde Rentabilidad real de la cartera; al actualizar cotizaciones también se registra automáticamente.':'Los puntos antiguos se clasifican con el tipo actual del activo cuando el registro original no guardaba esa etiqueta. Los nuevos puntos ya conservarán la clasificación de cada activo.';
             const canvas=document.getElementById('distribution-history-chart');
             if(!canvas||typeof Chart==='undefined')return;
             if(portfolioDistributionHistoryChart)portfolioDistributionHistoryChart.destroy();
@@ -8342,12 +8354,20 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const cutoff=days===Infinity?null:new Date(Date.now()-days*86400000).toISOString().slice(0,10);
             const visible=points.filter(p=>!cutoff||p.date>=cutoff);
             const labels=visible.map(p=>new Date(p.date+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:days>365?'2-digit':undefined}));
+            const valueMode=portfolioDistributionMode==='value';
+            const seriesStocks=visible.map(p=>Number((valueMode?p.stocksValue:p.stocks).toFixed(2)));
+            const seriesFunds=visible.map(p=>Number((valueMode?p.fundsValue:p.funds).toFixed(2)));
             portfolioDistributionHistoryChart=new Chart(canvas,{type:'line',data:{labels,datasets:[
-                {label:'Acciones individuales',data:visible.map(p=>Number(p.stocks.toFixed(2))),borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false},
-                {label:'ETF y ETC',data:visible.map(p=>Number(p.funds.toFixed(2))),borderColor:'#34d399',backgroundColor:'rgba(52,211,153,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false}
-            ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{color:'#cbd5e1',usePointStyle:true,padding:16}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+fmt(ctx.raw)}}},scales:{x:{ticks:{color:'#94a3b8',maxTicksLimit:6,maxRotation:0},grid:{display:false}},y:{min:0,max:100,ticks:{color:'#94a3b8',callback:v=>v+' %'},grid:{color:'rgba(148,163,184,.14)'}}}}});
+                {label:'Acciones individuales',data:seriesStocks,borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false},
+                {label:'ETF y ETC',data:seriesFunds,borderColor:'#34d399',backgroundColor:'rgba(52,211,153,.12)',borderWidth:2.5,pointRadius:visible.length>45?0:2,pointHoverRadius:5,tension:.25,fill:false}
+            ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{color:'#cbd5e1',usePointStyle:true,padding:16}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+fmt(ctx.raw)}}},scales:{x:{ticks:{color:'#94a3b8',maxTicksLimit:6,maxRotation:0},grid:{display:false}},y:{beginAtZero:true,...(valueMode?{}:{max:100}),ticks:{color:'#94a3b8',callback:v=>valueMode?fmtEuro(v):v+' %'},grid:{color:'rgba(148,163,184,.14)'}}}}});
             document.querySelectorAll('.distribution-range-btn').forEach(btn=>{
                 const active=String(btn.dataset.distributionRange)===String(portfolioDistributionRange);
+                btn.classList.toggle('bg-emerald-600',active);btn.classList.toggle('text-white',active);btn.classList.toggle('border-emerald-500',active);
+                btn.classList.toggle('bg-slate-800',!active);btn.classList.toggle('text-slate-300',!active);btn.classList.toggle('border-slate-600',!active);
+            });
+            document.querySelectorAll('.distribution-mode-btn').forEach(btn=>{
+                const active=btn.dataset.distributionMode===portfolioDistributionMode;
                 btn.classList.toggle('bg-emerald-600',active);btn.classList.toggle('text-white',active);btn.classList.toggle('border-emerald-500',active);
                 btn.classList.toggle('bg-slate-800',!active);btn.classList.toggle('text-slate-300',!active);btn.classList.toggle('border-slate-600',!active);
             });
