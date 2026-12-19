@@ -3788,7 +3788,7 @@ export default {
         if (!Array.isArray(data?.positions) || !data.positions.length) return json({ error: "No hay activos abiertos para analizar." }, 400, origin);
         const compact = JSON.stringify(data);
         const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact)))].map(b => b.toString(16).padStart(2,"0")).join("");
-        const cacheKey = "ai:daily-market-analysis:v1:" + digest + ":" + String(aiConfig.provider || "auto") + ":" + String(aiConfig.model || "auto");
+        const cacheKey = "ai:daily-market-analysis:v2:" + digest + ":gemini:gemini-3.8-flash";
         if (env.NEWS_KV) {
           const cached = await env.NEWS_KV.get(cacheKey);
           if (cached) { try { return json({ ...JSON.parse(cached), cached: true }, 200, origin); } catch (_) {} }
@@ -3799,7 +3799,7 @@ export default {
             { role: "user", content: "Resume la jornada de mi cartera y ofrece una perspectiva prudente a 3-5 días. No omitas posiciones. Datos JSON:\n" + compact }
           ],
           max_tokens: 700
-        }, {...aiConfig, section:"daily"});
+        }, {...aiConfig, provider:"gemini", model:"gemini-3.8-flash", section:"daily"});
         const analysis = String(result?.response || result?.result?.response || "").trim().slice(0, 10500);
         if (!analysis) throw new Error("El modelo no devolvió contenido.");
         const responseData = { analysis, generatedAt: new Date().toISOString(), model: result.model, provider: result.provider, ...(result.fallbackFrom ? { fallbackFrom: result.fallbackFrom } : {}) };
