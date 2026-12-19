@@ -1571,8 +1571,8 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-extrabold text-slate-900">Acciones individuales</h3><span id="distribution-stocks-subtotal" class="text-sm font-bold text-slate-700"></span></div><div id="distribution-stocks-list" class="divide-y divide-slate-100"></div></div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-extrabold text-slate-900">ETF y ETC</h3><span id="distribution-funds-subtotal" class="text-sm font-bold text-slate-700"></span></div><div id="distribution-funds-list" class="divide-y divide-slate-100"></div></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="min-w-0"><h3 class="font-extrabold text-slate-900">Acciones individuales</h3><span id="distribution-stocks-subtotal" class="text-xs font-bold text-slate-500"></span></div><label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500">Ordenar <select id="distribution-stocks-sort" onchange="setPortfolioDistributionSort('stocks',this.value)" class="max-w-[145px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-400"><option value="market">Valor actual</option><option value="capital">Capital invertido</option><option value="return">Rentabilidad</option><option value="loss">Mayores pérdidas</option><option value="weight">Peso en cartera</option></select></label></div><div id="distribution-stocks-list" class="divide-y divide-slate-100"></div></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="min-w-0"><h3 class="font-extrabold text-slate-900">ETF y ETC</h3><span id="distribution-funds-subtotal" class="block text-xs font-bold text-slate-500"></span></div><label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500">Ordenar <select id="distribution-funds-sort" onchange="setPortfolioDistributionSort('funds',this.value)" class="max-w-[145px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-400"><option value="market">Valor actual</option><option value="capital">Capital invertido</option><option value="return">Rentabilidad</option><option value="loss">Mayores pérdidas</option><option value="weight">Peso en cartera</option></select></label></div><div id="distribution-funds-list" class="divide-y divide-slate-100"></div></div>
             </div>
             <p class="text-[11px] text-slate-400">Cálculo basado en el valor de mercado actual de cada posición. No modifica activos, operaciones, precios ni aportaciones.</p>
             <div class="pt-3 border-t border-slate-200 space-y-4">
@@ -8228,6 +8228,12 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{color:'#cbd5e1',usePointStyle:true,padding:14}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+fmtPct(ctx.raw)}}},scales:{x:{ticks:{color:'#94a3b8',maxRotation:0},grid:{display:false}},y:{min:0,max:100,ticks:{color:'#94a3b8',callback:v=>v+' %'},grid:{color:'rgba(148,163,184,.14)'}}}}});
         }
 
+        let portfolioDistributionSort = {stocks:'market',funds:'market'};
+        function setPortfolioDistributionSort(group,mode){
+            if(!['stocks','funds'].includes(group))return;
+            portfolioDistributionSort[group]=['market','capital','return','loss','weight'].includes(mode)?mode:'market';
+            renderPortfolioDistribution();
+        }
         let portfolioDistributionChart = null;
         let portfolioInvestedDistributionChart = null;
         function showPortfolioDistributionView(){
@@ -8261,7 +8267,17 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             renderDistributionContributionSimulator();
             set('distribution-stocks-subtotal',money(stockValue)+' · '+fmtPct(stockValue));
             set('distribution-funds-subtotal',money(fundValue)+' · '+fmtPct(fundValue));
-            const rows=(list,base)=>list.slice().sort((a,b)=>(Number(b.marketValue)||0)-(Number(a.marketValue)||0)).map(a=>{
+            const rows=(list,base,group)=>list.slice().sort((a,b)=>{
+                const valueA=Number(a.marketValue)||0,valueB=Number(b.marketValue)||0;
+                const capitalA=Math.max(0,Number(a.capital)||0),capitalB=Math.max(0,Number(b.capital)||0);
+                const profitA=valueA-capitalA,profitB=valueB-capitalB;
+                const returnA=capitalA>0?profitA/capitalA*100:-Infinity,returnB=capitalB>0?profitB/capitalB*100:-Infinity;
+                const mode=portfolioDistributionSort[group]||'market';
+                if(mode==='capital')return capitalB-capitalA;
+                if(mode==='return')return returnB-returnA;
+                if(mode==='loss')return profitA-profitB;
+                return valueB-valueA;
+            }).map(a=>{
                 const value=Number(a.marketValue)||0,share=base>0?value/base*100:0;
                 const invested=Math.max(0,Number(a.capital)||0),profit=value-invested,profitPct=invested>0?profit/invested*100:0;
                 const profitColor=profit>0.005?'text-emerald-600':profit< -0.005?'text-rose-600':'text-slate-500';
@@ -8270,8 +8286,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 return '<div class="flex items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="text-sm font-bold text-slate-800 truncate">'+escapeHtml(a.name||a.ticker||'Activo')+'</p><p class="text-xs text-slate-500">'+escapeHtml(a.ticker||a.symbol||a.isin||'')+'</p></div><div class="text-right shrink-0"><p class="text-sm font-bold text-slate-800">'+money(value)+'</p><p class="text-xs text-slate-500">'+share.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' % del bloque · '+(total>0?(value/total*100):0).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' % de cartera</p><p class="mt-1 text-[10px] leading-4 text-slate-500">'+resultText+'</p></div></div>';
             }).join('');
             const stockList=document.getElementById('distribution-stocks-list'),fundList=document.getElementById('distribution-funds-list');
-            if(stockList)stockList.innerHTML=stocks.length?rows(stocks,stockValue):'<p class="py-4 text-sm text-slate-400">No hay acciones individuales abiertas.</p>';
-            if(fundList)fundList.innerHTML=funds.length?rows(funds,fundValue):'<p class="py-4 text-sm text-slate-400">No hay ETF ni ETC abiertos.</p>';
+            if(stockList)stockList.innerHTML=stocks.length?rows(stocks,stockValue,'stocks'):'<p class="py-4 text-sm text-slate-400">No hay acciones individuales abiertas.</p>';
+            if(fundList)fundList.innerHTML=funds.length?rows(funds,fundValue,'funds'):'<p class="py-4 text-sm text-slate-400">No hay ETF ni ETC abiertos.</p>';
             const concentration=document.getElementById('distribution-fund-concentration');
             if(concentration){
                 concentration.innerHTML=funds.length?funds.slice().sort((a,b)=>(Number(b.marketValue)||0)-(Number(a.marketValue)||0)).map(a=>{
