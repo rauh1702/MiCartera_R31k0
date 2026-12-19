@@ -1970,7 +1970,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </section>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2"><span id="daily-data-quality" class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">Datos: —</span><span id="daily-assets-count" class="text-[10px] font-bold text-slate-500"></span></div></div>
+                <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div class="flex items-center gap-2 flex-wrap justify-end"><span id="daily-data-quality" class="rounded-full px-2 py-1 text-[10px] font-bold border border-cyan-300/30 bg-cyan-950/60 text-cyan-100">Datos: —</span><select id="daily-table-sort" aria-label="Ordenar resultado por activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="eur-desc">Mayor ganancia (€)</option><option value="eur-asc">Mayor pérdida (€)</option><option value="pct-desc">Mayor subida (%)</option><option value="pct-asc">Mayor caída (%)</option><option value="name">Nombre (A-Z)</option></select><span id="daily-assets-count" class="text-[10px] font-bold text-slate-300"></span></div></div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[760px] text-sm">
                         <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide"><tr><th class="text-left px-4 py-3">Activo</th><th class="text-right px-4 py-3">Variación (€)</th><th class="text-right px-4 py-3">Variación (%)</th><th class="text-right px-4 py-3">Unidades</th><th class="text-right px-4 py-3">PMP</th><th class="text-right px-4 py-3">Precio actual</th></tr></thead>
@@ -8980,6 +8980,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             renderDailySummary();
             if(dailySummaryMode==='daily') refreshDailyBenchmarks(true);
         }
+        document.addEventListener('change', event => {
+            if(event.target && event.target.id==='daily-table-sort') renderDailySummary();
+        });
+
         function renderDailySummary() {
             const fmt = value => Number(value || 0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
             const fmtPct = value => (value > 0 ? '+' : '') + Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' %';
@@ -9074,7 +9078,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const quality=document.getElementById('daily-data-quality');
             if(quality) {
                 quality.textContent = mode==='daily' ? (measured.length===positions.length && positions.length ? 'Datos completos' : `Datos parciales · ${measured.length}/${positions.length}`) : `${positions.length} posiciones`;
-                quality.className = 'rounded-full px-2 py-1 text-[10px] font-bold ' + (mode!=='daily' ? 'bg-slate-100 text-slate-600' : measured.length===positions.length && positions.length ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800');
+                quality.className = 'rounded-full px-2 py-1 text-[10px] font-bold border ' + (mode!=='daily' ? 'bg-slate-800 text-slate-200 border-slate-600' : measured.length===positions.length && positions.length ? 'bg-emerald-950/70 text-emerald-200 border-emerald-400/40' : 'bg-amber-950/70 text-amber-200 border-amber-400/40');
             }
             if(mode==='daily') {
                 const winners=measured.filter(x=>x.dailyPct>0).length;
@@ -9096,15 +9100,21 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 renderDailyMoversModal();
             }
             const qualityBadge=document.getElementById('daily-data-quality');
-            if(qualityBadge && mode==='daily' && !measured.length) { qualityBadge.textContent='Sin datos diarios'; qualityBadge.className='rounded-full bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700'; }
+            if(qualityBadge && mode==='daily' && !measured.length) { qualityBadge.textContent='Sin datos diarios'; qualityBadge.className='rounded-full border border-rose-400/40 bg-rose-950/70 px-2 py-1 text-[10px] font-bold text-rose-200'; }
             const rows = document.getElementById('daily-summary-rows');
             const empty = document.getElementById('daily-summary-empty');
             if (!positions.length) { rows.innerHTML=''; empty.classList.remove('hidden'); return; }
             empty.classList.add('hidden');
+            const sortSelect=document.getElementById('daily-table-sort');
+            const sortMode=sortSelect?.value || 'eur-desc';
+            const valueForSort=x=>mode==='daily'?x.dailyGain:x.gain;
+            const pctForSort=x=>mode==='daily'?x.dailyPct:x.pct;
             positions.sort((a,b)=> {
-                const av=mode==='daily'?(a.dailyGain??-Infinity):a.gain;
-                const bv=mode==='daily'?(b.dailyGain??-Infinity):b.gain;
-                return bv-av;
+                if(sortMode==='name') return String(a.asset.name||a.asset.ticker||'').localeCompare(String(b.asset.name||b.asset.ticker||''),'es');
+                if(sortMode==='pct-desc') return (pctForSort(b)??-Infinity)-(pctForSort(a)??-Infinity);
+                if(sortMode==='pct-asc') return (pctForSort(a)??Infinity)-(pctForSort(b)??Infinity);
+                if(sortMode==='eur-asc') return (valueForSort(a)??Infinity)-(valueForSort(b)??Infinity);
+                return (valueForSort(b)??-Infinity)-(valueForSort(a)??-Infinity);
             });
             rows.innerHTML = positions.map(x => {
                 const value = mode==='daily' ? x.dailyGain : x.gain;
