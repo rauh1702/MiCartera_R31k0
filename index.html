@@ -1997,6 +1997,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <p class="mt-2 text-[9px] text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>Pulsa para ver el impacto en euros</p>
                 </button>
                 <button type="button" onclick="openDailyBenchmarkModal()" aria-label="Comparar la variación diaria de mi cartera con el S&P 500 y el Nasdaq 100" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500"><div class="flex items-center justify-between gap-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div><div id="daily-benchmarks" class="mt-2 space-y-1 text-xs sm:text-sm font-bold text-slate-700"><p>S&amp;P 500: —</p><p>Nasdaq 100: —</p></div><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">Índices reales · retorno convertido a euros.</p></button>
+                <button type="button" onclick="openDailyDispersionModal()" aria-label="Consultar la dispersión de movimientos de la cartera" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500"><div class="flex items-center justify-between gap-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Dispersión de la cartera</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div><div class="mt-2 space-y-1.5"><p class="flex justify-between gap-2 text-xs sm:text-sm"><span class="text-slate-500">Rango del día</span><strong id="daily-dispersion-range" class="font-bold text-slate-700">—</strong></p><p class="flex justify-between gap-2 text-xs sm:text-sm"><span class="text-slate-500">Movimiento medio</span><strong id="daily-dispersion-average" class="font-bold text-slate-700">—</strong></p></div><p class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-400">Diferencias entre activos · Pulsa para detalle</p></button>
             </div>
             <div id="daily-threshold-modal" class="hidden fixed inset-0 z-[193] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-threshold-title" onclick="if(event.target===this)closeDailyThresholdModal()">
                 <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-2xl">
@@ -2036,6 +2037,19 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         </div>
                         <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-cyan-300">Mi lectura</p><p id="daily-compare-conclusion" class="text-sm leading-relaxed text-slate-100">—</p></div>
                         <p id="daily-compare-note" class="text-[10px] leading-relaxed text-slate-500">—</p>
+                    </div>
+                </section>
+            </div>
+            <div id="daily-dispersion-modal" class="hidden fixed inset-0 z-[194] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-dispersion-title" onclick="if(event.target===this)closeDailyDispersionModal()">
+                <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-2xl">
+                    <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4"><div><h3 id="daily-dispersion-title" class="font-extrabold text-white">Dispersión de la cartera</h3><p class="mt-1 text-xs text-slate-400">Mide cuánto se separan los movimientos diarios de tus activos.</p></div><button type="button" onclick="closeDailyDispersionModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button></header>
+                    <div class="max-h-[70dvh] space-y-4 overflow-y-auto p-4">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="rounded-xl border border-cyan-500/20 bg-cyan-950/30 p-3"><p class="text-[10px] font-bold uppercase text-cyan-200">Rango del día</p><p id="daily-dispersion-modal-range" class="mt-1 text-xl font-black text-white">—</p><p class="mt-1 text-[10px] text-slate-400">Distancia entre la mayor subida y la mayor caída.</p></div>
+                            <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p class="text-[10px] font-bold uppercase text-slate-300">Movimiento medio</p><p id="daily-dispersion-modal-average" class="mt-1 text-xl font-black text-white">—</p><p class="mt-1 text-[10px] text-slate-400">Media de la variación absoluta de los activos.</p></div>
+                        </div>
+                        <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-cyan-300">Lectura de la sesión</p><p id="daily-dispersion-reading" class="text-sm leading-relaxed text-slate-100">—</p></div>
+                        <p id="daily-dispersion-note" class="text-[10px] leading-relaxed text-slate-500">—</p>
                     </div>
                 </section>
             </div>
@@ -9153,6 +9167,40 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
         }
+        function openDailyDispersionModal() {
+            if (dailySummaryMode !== 'daily') return;
+            renderDailyDispersionModal();
+            const modal=document.getElementById('daily-dispersion-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+        }
+        function closeDailyDispersionModal() {
+            const modal=document.getElementById('daily-dispersion-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+        }
+        function renderDailyDispersionModal() {
+            const rows=Array.isArray(window.dailyContributionRows)?window.dailyContributionRows:[];
+            const valid=rows.filter(x=>Number.isFinite(Number(x.dailyPct)));
+            const rangeEl=document.getElementById('daily-dispersion-modal-range');
+            const averageEl=document.getElementById('daily-dispersion-modal-average');
+            const readingEl=document.getElementById('daily-dispersion-reading');
+            const noteEl=document.getElementById('daily-dispersion-note');
+            const fmt=value=>Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+            if(valid.length<2) {
+                if(rangeEl)rangeEl.textContent='—';
+                if(averageEl)averageEl.textContent=valid.length?fmt(Math.abs(Number(valid[0].dailyPct))):'—';
+                if(readingEl)readingEl.textContent='Se necesitan al menos dos activos con cotización diaria para medir la dispersión.';
+                if(noteEl)noteEl.textContent='Activos con dato diario: '+valid.length+'.';
+                return;
+            }
+            const values=valid.map(x=>Number(x.dailyPct));
+            const highest=Math.max(...values), lowest=Math.min(...values);
+            const range=highest-lowest;
+            const average=values.reduce((sum,value)=>sum+Math.abs(value),0)/values.length;
+            if(rangeEl)rangeEl.textContent=fmt(range)+' pp';
+            if(averageEl)averageEl.textContent=fmt(average);
+            if(readingEl)readingEl.textContent='El activo con mejor comportamiento supera al de peor comportamiento por '+fmt(range)+' puntos porcentuales. La media de movimiento absoluto es '+fmt(average)+'. '+(range>0?'Cuanto mayor es el rango, más diferentes han sido los movimientos entre posiciones.':'Todos los activos registrados han tenido la misma variación.');
+            if(noteEl)noteEl.textContent='Cálculo sobre '+valid.length+' activos con cierre anterior disponible. Cada activo cuenta por igual, independientemente de su peso en la cartera; no es una rentabilidad ponderada.';
+        }
         function openDailyMarketModal() {
             if (dailySummaryMode !== 'daily') return;
             renderDailyMarketModal();
@@ -9250,7 +9298,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const note=document.getElementById('daily-movers-note');
             if(note)note.textContent=rows.length?'Porcentaje calculado sobre el resultado neto de todos los activos con cierre anterior disponible. Un valor negativo resta al resultado.':'No hay datos diarios suficientes para mostrar el desglose.';
         }
-        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();closeDailyBenchmarkModal();closeDailyThresholdModal();}});
+        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();closeDailyBenchmarkModal();closeDailyThresholdModal();closeDailyDispersionModal();}});
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
@@ -9395,7 +9443,16 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 renderDailyBenchmarkValues();
 
                 window.dailyContributionRows = measured.map(x=>({...x}));
+                const dispersionValues=measured.filter(x=>Number.isFinite(Number(x.dailyPct))).map(x=>Number(x.dailyPct));
+                const dispersionRange=dispersionValues.length>=2?Math.max(...dispersionValues)-Math.min(...dispersionValues):null;
+                const dispersionAverage=dispersionValues.length?dispersionValues.reduce((sum,value)=>sum+Math.abs(value),0)/dispersionValues.length:null;
+                const dispersionFmt=value=>Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+                const dispersionRangeEl=document.getElementById('daily-dispersion-range');
+                const dispersionAverageEl=document.getElementById('daily-dispersion-average');
+                if(dispersionRangeEl)dispersionRangeEl.textContent=dispersionRange===null?'—':dispersionFmt(dispersionRange)+' pp';
+                if(dispersionAverageEl)dispersionAverageEl.textContent=dispersionAverage===null?'—':dispersionFmt(dispersionAverage);
                 renderDailyMoversModal();
+                if(!document.getElementById('daily-dispersion-modal')?.classList.contains('hidden')) renderDailyDispersionModal();
             }
             const qualityBadge=document.getElementById('daily-data-quality');
             if(qualityBadge && mode==='daily' && !measured.length) { qualityBadge.textContent='Sin datos diarios'; qualityBadge.className='rounded-full border border-rose-400/40 bg-rose-950/70 px-2 py-1 text-[10px] font-bold text-rose-200'; }
