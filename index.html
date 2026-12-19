@@ -1952,7 +1952,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
             </div>
             <div id="daily-insights" class="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><p id="daily-breadth" class="mt-1.5 sm:mt-2 text-sm sm:text-lg font-black leading-tight text-slate-800 break-words">—</p><p id="daily-breadth-detail" class="mt-1 text-[10px] sm:text-xs leading-tight text-slate-500">Activos en positivo y negativo</p></div>
+                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><div class="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2"><div class="rounded-lg bg-emerald-50 px-1.5 py-2 text-center"><p id="daily-breadth-positive" class="text-base sm:text-xl font-black leading-tight text-emerald-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-emerald-800">Positivos</p></div><div class="rounded-lg bg-rose-50 px-1.5 py-2 text-center"><p id="daily-breadth-negative" class="text-base sm:text-xl font-black leading-tight text-rose-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-rose-800">Negativos</p></div><div class="rounded-lg bg-slate-100 px-1.5 py-2 text-center"><p id="daily-breadth-unchanged" class="text-base sm:text-xl font-black leading-tight text-slate-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-slate-700">Sin cambios</p></div></div><p id="daily-breadth-detail" class="mt-2 text-[9px] sm:text-[10px] leading-tight text-slate-500 text-center">Activos con dato diario</p></div>
                 <button type="button" onclick="openDailyMoversModal()" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500" aria-label="Consultar los activos que más impulsan y frenan el resultado">
                     <div class="flex items-center justify-between gap-2 mb-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-500">Mejor y peor activo</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div>
                     <div class="grid grid-cols-2 gap-2">
@@ -9093,10 +9093,14 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const winners=measured.filter(x=>x.dailyPct>0).length;
                 const losers=measured.filter(x=>x.dailyPct<0).length;
                 const unchanged=measured.length-winners-losers;
-                const breadth=document.getElementById('daily-breadth');
-                if(breadth) breadth.textContent=`${winners} positivas · ${losers} negativas`;
+                const breadthPositive=document.getElementById('daily-breadth-positive');
+                const breadthNegative=document.getElementById('daily-breadth-negative');
+                const breadthUnchanged=document.getElementById('daily-breadth-unchanged');
+                if(breadthPositive) breadthPositive.textContent=String(winners);
+                if(breadthNegative) breadthNegative.textContent=String(losers);
+                if(breadthUnchanged) breadthUnchanged.textContent=String(unchanged);
                 const breadthDetail=document.getElementById('daily-breadth-detail');
-                if(breadthDetail) breadthDetail.textContent=`${unchanged} sin cambios · ${measured.length} con dato`;
+                if(breadthDetail) breadthDetail.textContent=`${measured.length} activos con dato diario`;
                 const ranked=[...measured].sort((a,b)=>b.dailyPct-a.dailyPct);
                 const best=ranked[0], worst=ranked[ranked.length-1];
                 document.getElementById('daily-best').textContent=best?String(best.asset.name||best.asset.ticker||'—'):'—';
