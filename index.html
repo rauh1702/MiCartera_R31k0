@@ -8319,7 +8319,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const fmtPct=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
             const fmtEuro=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:0});
             const fmt=portfolioDistributionMode==='value'?fmtEuro:fmtPct;
-            const change=(v,start)=>{const d=v-start;return (d>0?'+':'')+fmt(d);};
+            const change=(v,start)=>{const d=v-start;return (d>0?'+':'')+(portfolioDistributionMode==='value'?fmtEuro(d):Number(d).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' puntos');};
             const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
             if(!Number.isFinite(Number(currentStockValue))||!Number.isFinite(Number(currentFundValue))){
                 const live=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0&&Number(a.marketValue)>0);
