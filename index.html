@@ -1546,8 +1546,12 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
                 <p class="text-[11px] text-slate-400">La desviación es informativa: no genera órdenes ni implica vender posiciones.</p>
             </div>
-            <div class="rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4 sm:p-5 space-y-4">
-                <div><p class="text-xs font-bold uppercase tracking-[.16em] text-blue-400">Planificación</p><h3 class="text-lg sm:text-xl font-extrabold text-slate-100 mt-1">Simulador de aportaciones</h3><p class="text-sm text-slate-400 mt-1">Calcula cómo cambiaría el reparto si mantienes las acciones individuales y destinas las nuevas aportaciones a ETF y ETC.</p></div>
+            <details id="distribution-contribution-simulator" class="rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4 sm:p-5 space-y-4">
+                <summary class="cursor-pointer list-none flex items-center justify-between gap-3 min-h-[44px] [&::-webkit-details-marker]:hidden">
+                    <span><span class="block text-xs font-bold uppercase tracking-[.16em] text-blue-400">Planificación</span><span class="block text-lg sm:text-xl font-extrabold text-slate-100 mt-1">Simulador de aportaciones</span><span class="block text-sm text-slate-400 mt-1">Calcula cómo cambiaría el reparto con tus próximas aportaciones.</span></span>
+                    <span class="shrink-0 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">Mostrar / ocultar <span aria-hidden="true">⌄</span></span>
+                </summary>
+                <div class="space-y-4 pt-2">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label for="distribution-simulator-monthly" class="block text-xs font-bold text-slate-300 mb-2">Aportación mensual (€)</label><input id="distribution-simulator-monthly" type="number" min="0" max="1000000" step="1" value="130" oninput="renderDistributionContributionSimulator()" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-3 text-lg font-bold text-white focus:border-emerald-400 focus:outline-none"></div>
                     <div><label for="distribution-simulator-years" class="block text-xs font-bold text-slate-300 mb-2">Plazo (años)</label><input id="distribution-simulator-years" type="number" min="1" max="40" step="1" value="10" oninput="renderDistributionContributionSimulator()" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-3 text-lg font-bold text-white focus:border-emerald-400 focus:outline-none"></div>
@@ -1560,7 +1564,8 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 <div class="rounded-xl border border-slate-700 bg-slate-800/50 p-3 sm:p-4"><div class="flex flex-wrap justify-between gap-2 mb-2"><h4 class="text-sm font-bold text-slate-200">Evolución estimada del reparto</h4><span class="text-[11px] text-slate-400">Aportaciones al final de cada mes</span></div><div class="relative h-[240px] sm:h-[300px]"><canvas id="distribution-contribution-chart"></canvas></div></div>
                 <p id="distribution-simulator-target-time" class="text-sm font-semibold text-emerald-300">—</p>
                 <p class="text-[11px] leading-relaxed text-slate-400">Simulación orientativa sin rentabilidad, pérdidas, inflación, impuestos ni comisiones. Mantiene constante el valor actual de las acciones y añade el 100 % de las aportaciones a ETF y ETC. No altera tu cartera real.</p>
-            </div>
+                </div>
+            </details>
             <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
                 <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <h3 class="font-extrabold text-slate-900">Peso de cada bloque</h3>
