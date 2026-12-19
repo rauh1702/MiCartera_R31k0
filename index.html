@@ -1530,13 +1530,21 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
 
         <section id="portfolio-distribution-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-600">MiCartera · Composición</p><h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Distribución de cartera</h2><p class="text-sm text-slate-500 mt-1">Separa las acciones individuales del bloque de fondos y materias primas cotizadas.</p></div>
+                <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-600">MiCartera · Composición</p><div class="flex flex-wrap items-center gap-3 mt-1"><h2 class="text-2xl sm:text-3xl font-black text-slate-900">Distribución de cartera</h2><button type="button" onclick="openPortfolioDistributionGoal()" class="inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-emerald-500/20"><i class="fa-solid fa-bullseye"></i> Objetivo</button></div><p class="text-sm text-slate-500 mt-1">Separa las acciones individuales del bloque de fondos y materias primas cotizadas.</p></div>
                 <button onclick="showDashboardView()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a Mi cartera</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-xs font-bold uppercase text-slate-500">Cartera total</p><p id="distribution-total" class="mt-1 text-2xl font-black text-slate-900">—</p><p id="distribution-count" class="mt-1 text-xs text-slate-500">—</p></div>
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-xs font-bold uppercase text-slate-500">Acciones individuales</p><p id="distribution-stocks-value" class="mt-1 text-2xl font-black text-slate-900">—</p><p id="distribution-stocks-pct" class="mt-1 text-xs text-slate-500">—</p></div>
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-xs font-bold uppercase text-slate-500">ETF y ETC</p><p id="distribution-funds-value" class="mt-1 text-2xl font-black text-slate-900">—</p><p id="distribution-funds-pct" class="mt-1 text-xs text-slate-500">—</p></div>
+            </div>
+            <div id="distribution-goal-summary" class="rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4 sm:p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-400">Reparto objetivo</p><h3 class="text-lg font-extrabold text-slate-100 mt-1">Actual frente a objetivo</h3></div><span class="text-[11px] text-slate-400">Basado en valor de mercado</span></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-200">Acciones individuales</span><span id="distribution-goal-stocks-delta" class="text-xs font-bold text-slate-300">—</span></div><p class="mt-2 text-xl font-black text-blue-300"><span id="distribution-goal-stocks-current">—</span><span class="text-xs font-semibold text-slate-400"> actual</span></p><p class="text-xs text-slate-400 mt-1">Objetivo: <strong id="distribution-goal-stocks-target" class="text-slate-200">20 %</strong></p><div class="h-2 rounded-full bg-slate-700 mt-3 overflow-hidden"><div id="distribution-goal-stocks-bar" class="h-full rounded-full bg-blue-400" style="width:0%"></div></div></div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-200">ETF y ETC</span><span id="distribution-goal-funds-delta" class="text-xs font-bold text-slate-300">—</span></div><p class="mt-2 text-xl font-black text-emerald-300"><span id="distribution-goal-funds-current">—</span><span class="text-xs font-semibold text-slate-400"> actual</span></p><p class="text-xs text-slate-400 mt-1">Objetivo: <strong id="distribution-goal-funds-target" class="text-slate-200">80 %</strong></p><div class="h-2 rounded-full bg-slate-700 mt-3 overflow-hidden"><div id="distribution-goal-funds-bar" class="h-full rounded-full bg-emerald-400" style="width:0%"></div></div></div>
+                </div>
+                <p class="text-[11px] text-slate-400">La desviación es informativa: no genera órdenes ni implica vender posiciones.</p>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
                 <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1591,6 +1599,19 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
             </div>
         </section>
+
+        <div id="portfolio-distribution-goal-modal" class="hidden fixed inset-0 z-[12000] items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-labelledby="distribution-goal-modal-title" onclick="if(event.target===this)closePortfolioDistributionGoal()">
+            <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-6 shadow-2xl" onclick="event.stopPropagation()">
+                <div class="flex items-start justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-400">MiCartera · Configuración</p><h3 id="distribution-goal-modal-title" class="text-xl font-black text-white mt-1">Objetivo de distribución</h3><p class="text-sm text-slate-400 mt-1">Define el reparto que quieres alcanzar.</p></div><button type="button" onclick="closePortfolioDistributionGoal()" aria-label="Cerrar" class="rounded-lg px-3 py-2 text-slate-400 hover:bg-slate-800 hover:text-white"><i class="fa-solid fa-xmark"></i></button></div>
+                <form class="mt-5 space-y-4" onsubmit="savePortfolioDistributionGoal(event)">
+                    <div><label for="distribution-goal-input-stocks" class="block text-sm font-semibold text-slate-200 mb-2">Acciones individuales (%)</label><input id="distribution-goal-input-stocks" type="number" min="0" max="100" step="1" value="20" required class="w-full rounded-xl border border-slate-600 bg-slate-800 px-4 py-3 text-lg font-bold text-white focus:border-emerald-400 focus:outline-none"></div>
+                    <div><label for="distribution-goal-input-funds" class="block text-sm font-semibold text-slate-200 mb-2">ETF y ETC (%)</label><input id="distribution-goal-input-funds" type="number" min="0" max="100" step="1" value="80" required class="w-full rounded-xl border border-slate-600 bg-slate-800 px-4 py-3 text-lg font-bold text-white focus:border-emerald-400 focus:outline-none"></div>
+                    <p id="distribution-goal-validation" class="hidden text-sm font-semibold text-rose-300" role="alert"></p>
+                    <p class="text-xs text-slate-400">La suma debe ser exactamente 100 %. El objetivo solo sirve como referencia visual.</p>
+                    <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2"><button type="button" onclick="closePortfolioDistributionGoal()" class="rounded-xl border border-slate-600 px-4 py-3 text-sm font-bold text-slate-300 hover:bg-slate-800">Cancelar</button><button type="submit" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500"><i class="fa-solid fa-check mr-2"></i>Guardar objetivo</button></div>
+                </form>
+            </div>
+        </div>
 
         <section id="risk-analysis-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2321,6 +2342,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
         let assetTypes = [...DEFAULT_ASSET_TYPES];
 
         const STORAGE_KEY = 'portfolio_control_acciones_v3';
+        const DISTRIBUTION_GOAL_KEY = 'micartera_r31k0_distribution_goal_v1';
         const PERFORMANCE_HISTORY_KEY = 'portfolio_performance_history_v1';
         const RISK_HISTORY_KEY = 'micartera_r31k0_risk_history_v1';
         const BENCHMARK_FLOWS_KEY = 'micartera_r31k0_benchmark_flows_v1';
@@ -7965,6 +7987,64 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             window.scrollTo({top:0,behavior:'smooth'});
         }
 
+        function getPortfolioDistributionGoal(){
+            const fallback={stocks:20,funds:80};
+            try{
+                const saved=JSON.parse(localStorage.getItem(DISTRIBUTION_GOAL_KEY)||'null');
+                const stocks=Number(saved?.stocks),funds=Number(saved?.funds);
+                if(Number.isFinite(stocks)&&Number.isFinite(funds)&&stocks>=0&&funds>=0&&Math.abs(stocks+funds-100)<0.001)return {stocks,funds};
+            }catch(_){}
+            return fallback;
+        }
+        function openPortfolioDistributionGoal(){
+            const goal=getPortfolioDistributionGoal();
+            const stocks=document.getElementById('distribution-goal-input-stocks');
+            const funds=document.getElementById('distribution-goal-input-funds');
+            if(stocks)stocks.value=goal.stocks;
+            if(funds)funds.value=goal.funds;
+            const error=document.getElementById('distribution-goal-validation');
+            if(error){error.textContent='';error.classList.add('hidden');}
+            const modal=document.getElementById('portfolio-distribution-goal-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+            setTimeout(()=>stocks?.focus(),50);
+        }
+        function closePortfolioDistributionGoal(){
+            const modal=document.getElementById('portfolio-distribution-goal-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+        }
+        function savePortfolioDistributionGoal(event){
+            event?.preventDefault();
+            const stocks=Number(document.getElementById('distribution-goal-input-stocks')?.value);
+            const funds=Number(document.getElementById('distribution-goal-input-funds')?.value);
+            const error=document.getElementById('distribution-goal-validation');
+            if(!Number.isFinite(stocks)||!Number.isFinite(funds)||stocks<0||funds<0||stocks>100||funds>100||Math.abs(stocks+funds-100)>0.001){
+                if(error){error.textContent='Los dos porcentajes deben estar entre 0 y 100 y sumar exactamente 100 %.';error.classList.remove('hidden');}
+                return;
+            }
+            localStorage.setItem(DISTRIBUTION_GOAL_KEY,JSON.stringify({stocks,funds}));
+            if(typeof pushToCloud==='function')pushToCloud();
+            closePortfolioDistributionGoal();
+            renderPortfolioDistribution();
+        }
+        function renderPortfolioDistributionGoal(stockValue,fundValue,total){
+            const goal=getPortfolioDistributionGoal();
+            const stockPct=total>0?stockValue/total*100:0;
+            const fundPct=total>0?fundValue/total*100:0;
+            const fmt=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+            const delta=v=>{const d=v;return (d>0?'+':'')+d.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' pp';};
+            const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+            put('distribution-goal-stocks-current',fmt(stockPct));
+            put('distribution-goal-funds-current',fmt(fundPct));
+            put('distribution-goal-stocks-target',fmt(goal.stocks));
+            put('distribution-goal-funds-target',fmt(goal.funds));
+            put('distribution-goal-stocks-delta',delta(stockPct-goal.stocks));
+            put('distribution-goal-funds-delta',delta(fundPct-goal.funds));
+            const sb=document.getElementById('distribution-goal-stocks-bar');
+            const fb=document.getElementById('distribution-goal-funds-bar');
+            if(sb)sb.style.width=Math.max(0,Math.min(100,stockPct))+'%';
+            if(fb)fb.style.width=Math.max(0,Math.min(100,fundPct))+'%';
+        }
+
         let portfolioDistributionChart = null;
         let portfolioInvestedDistributionChart = null;
         function showPortfolioDistributionView(){
@@ -7990,6 +8070,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             set('distribution-total',money(total));set('distribution-count',positions.length+' posiciones abiertas');
             set('distribution-stocks-value',money(stockValue));set('distribution-stocks-pct',fmtPct(stockValue)+' de la cartera');
             set('distribution-funds-value',money(fundValue));set('distribution-funds-pct',fmtPct(fundValue)+' de la cartera');
+            renderPortfolioDistributionGoal(stockValue,fundValue,total);
             set('distribution-stocks-subtotal',money(stockValue)+' · '+fmtPct(stockValue));
             set('distribution-funds-subtotal',money(fundValue)+' · '+fmtPct(fundValue));
             const rows=(list,base)=>list.slice().sort((a,b)=>(Number(b.marketValue)||0)-(Number(a.marketValue)||0)).map(a=>{
@@ -9055,6 +9136,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 investmentJournal: readCloudArray(INVESTMENT_JOURNAL_KEY),
                 benchmarkFlows: readCloudArray(BENCHMARK_FLOWS_KEY),
                 benchmarkTwrStart: localStorage.getItem(BENCHMARK_TWR_START_KEY) || '',
+                portfolioDistributionGoal: getPortfolioDistributionGoal(),
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             };
             setCloudStatus('<i class="fa-solid fa-arrows-rotate fa-spin mr-1"></i>Guardando...', 'bg-amber-500/20 text-amber-200 border-amber-400/30');
@@ -9103,7 +9185,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         const CLOUD_SYNC_STORAGE_KEYS = new Set([
             PERFORMANCE_HISTORY_KEY, RISK_HISTORY_KEY, FINANCIAL_EVENTS_KEY,
             FINANCIAL_EVENTS_SYNC_KEY, INVESTMENT_JOURNAL_KEY,
-            BENCHMARK_FLOWS_KEY, BENCHMARK_TWR_START_KEY
+            BENCHMARK_FLOWS_KEY, BENCHMARK_TWR_START_KEY, DISTRIBUTION_GOAL_KEY
         ]);
         const originalStorageSetItem = Storage.prototype.setItem;
         const originalStorageRemoveItem = Storage.prototype.removeItem;
@@ -9171,6 +9253,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     // Históricos y módulos personales: se restauran incluso si están vacíos para
                     // que las eliminaciones realizadas en otro dispositivo también se propaguen.
                     if (Array.isArray(data.performanceHistory)) localStorage.setItem(PERFORMANCE_HISTORY_KEY, JSON.stringify(data.performanceHistory));
+                    if (data.portfolioDistributionGoal && Number.isFinite(Number(data.portfolioDistributionGoal.stocks)) && Number.isFinite(Number(data.portfolioDistributionGoal.funds)) && Number(data.portfolioDistributionGoal.stocks)>=0 && Number(data.portfolioDistributionGoal.funds)>=0 && Math.abs(Number(data.portfolioDistributionGoal.stocks)+Number(data.portfolioDistributionGoal.funds)-100)<0.001) localStorage.setItem(DISTRIBUTION_GOAL_KEY, JSON.stringify({stocks:Number(data.portfolioDistributionGoal.stocks),funds:Number(data.portfolioDistributionGoal.funds)}));
                     if (Array.isArray(data.riskHistory)) localStorage.setItem(RISK_HISTORY_KEY, JSON.stringify(data.riskHistory));
                     if (Array.isArray(data.financialEvents)) {
                         financialEventsData = data.financialEvents;
