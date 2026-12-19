@@ -2297,7 +2297,8 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
     let lastDiagnostic="";
     for(let attempt=1;attempt<=2;attempt++){
       audit.attempts=attempt;
-      const outputBudget=attempt===1?Math.max(Number(options.max_tokens)||800,1800):Math.max(Number(options.max_tokens)||800,3500);
+      const isDaily=String(selection.section||"")==="daily";
+      const outputBudget=isDaily?(attempt===1?1200:1600):(attempt===1?Math.max(Number(options.max_tokens)||800,1800):Math.max(Number(options.max_tokens)||800,3500));
       audit.outputTokenLimit=outputBudget;
       const requestBody={model,messages:options.messages,max_tokens:outputBudget,temperature:0.2,stream:false,reasoning:{effort:"low",exclude:true}};
       audit.requestChars=JSON.stringify(requestBody).length;
@@ -3794,11 +3795,11 @@ export default {
         }
         const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", {
           messages: [
-            { role: "system", content: "Eres un analista de mercado independiente especializado en interpretar sesiones bursátiles y carteras multiactivo. Responde en español de España, con criterio propio, directo y conciso. Analiza TODOS los activos del JSON: menciona cada activo por nombre o ticker y su variación diaria cuando exista; agrupa los que se mueven por factores comunes. Distingue datos observados, hipótesis y opinión. Usa las noticias proporcionadas y cita el titular/medio/fecha cuando ayuden a explicar movimientos; nunca inventes noticias ni relaciones causales. Señala cobertura incompleta, precios desactualizados y activos sin cierre anterior. No confundas el resultado en euros de una posición con su variación porcentual. Para la perspectiva de los próximos 3-5 días, ofrece escenarios alcista, central y bajista, con factores que los activarían y confianza cualitativa (baja/media/alta). No presentes una predicción como certeza ni inventes objetivos de precio, probabilidades numéricas, soportes o resistencias. Si faltan datos de mercado amplios o catalizadores, dilo y limita el pronóstico. No des órdenes de compra/venta. Formato: 1) Balance de la jornada; 2) Repaso de TODOS los activos; 3) Qué explica los movimientos y noticias relevantes; 4) Perspectiva 3-5 días (tres escenarios y escenario central); 5) Qué vigilar en la próxima sesión. Máximo 700 palabras." },
-            { role: "user", content: "Analiza la jornada de mi cartera y formula una perspectiva prudente para los próximos días. No omitas ninguna posición; si un activo carece de variación diaria, indícalo expresamente. Datos JSON:\n" + compact }
+            { role: "system", content: "Eres un analista de mercado independiente. Responde en español de España, directo y conciso. Analiza TODOS los activos del JSON: nombra cada uno e indica su variación diaria si existe; si no existe, dilo brevemente. Agrupa movimientos con factores comunes. Separa hechos de hipótesis. Usa noticias solo si están relacionadas de forma razonable; no inventes causas. Señala datos incompletos o precios desactualizados. Para los próximos 3-5 días da tres escenarios (alcista, central y bajista), cada uno en una frase con su factor desencadenante y confianza cualitativa. No inventes objetivos, probabilidades numéricas, soportes ni resistencias. No des órdenes de compra/venta. Formato compacto: 1) Balance de la jornada; 2) Repaso de todos los activos; 3) Noticias/factores; 4) Tres escenarios 3-5 días; 5) Qué vigilar. Máximo 350 palabras; evita introducciones y repeticiones." },
+            { role: "user", content: "Resume la jornada de mi cartera y ofrece una perspectiva prudente a 3-5 días. No omitas posiciones. Datos JSON:\n" + compact }
           ],
-          max_tokens: 1100
-        }, aiConfig);
+          max_tokens: 700
+        }, {...aiConfig, section:"daily"});
         const analysis = String(result?.response || result?.result?.response || "").trim().slice(0, 10500);
         if (!analysis) throw new Error("El modelo no devolvió contenido.");
         const responseData = { analysis, generatedAt: new Date().toISOString(), model: result.model, provider: result.provider, ...(result.fallbackFrom ? { fallbackFrom: result.fallbackFrom } : {}) };
