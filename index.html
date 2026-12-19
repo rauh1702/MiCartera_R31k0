@@ -8214,6 +8214,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const stocks=positions.filter(a=>!fundSet.has(a));
             const sum=list=>list.reduce((n,a)=>n+(Number(a.marketValue)||0),0);
             const stockValue=sum(stocks),fundValue=sum(funds),total=stockValue+fundValue;
+            const isEtc=a=>/^(METALES)$/i.test(String(a.assetType||'').trim()) || /\\bETC\\b/i.test(String(a.name||''));
+            const etcs=funds.filter(isEtc), etfs=funds.filter(a=>!isEtc(a));
+            const etfMarketValue=sum(etfs),etcMarketValue=sum(etcs);
             const money=v=>Number(v||0).toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:2});
             const pct=v=>total>0?(v/total*100):0;
             const fmtPct=v=>pct(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
@@ -8232,8 +8235,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const stockList=document.getElementById('distribution-stocks-list'),fundList=document.getElementById('distribution-funds-list');
             if(stockList)stockList.innerHTML=stocks.length?rows(stocks,stockValue):'<p class="py-4 text-sm text-slate-400">No hay acciones individuales abiertas.</p>';
             if(fundList)fundList.innerHTML=funds.length?rows(funds,fundValue):'<p class="py-4 text-sm text-slate-400">No hay ETF ni ETC abiertos.</p>';
+            const marketFundSubbar='<div class="mt-2 ml-3 pl-3 border-l border-slate-600/60"><div class="flex justify-between gap-2 text-[10px] text-slate-400"><span>ETF '+money(etfMarketValue)+' · '+(fundValue?((etfMarketValue/fundValue)*100):0).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %</span><span>ETC '+money(etcMarketValue)+' · '+(fundValue?((etcMarketValue/fundValue)*100):0).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %</span></div><div class="h-1.5 rounded-full bg-slate-700 mt-1.5 overflow-hidden flex"><div class="h-full bg-cyan-400" style="width:'+(fundValue?etfMarketValue/fundValue*100:0)+'%"></div><div class="h-full bg-amber-400" style="width:'+(fundValue?etcMarketValue/fundValue*100:0)+'%"></div></div></div>';
             const breakdown=document.getElementById('distribution-breakdown');
-            if(breakdown)breakdown.innerHTML=[{label:'Acciones individuales',value:stockValue,color:'bg-blue-500'},{label:'ETF y ETC',value:fundValue,color:'bg-emerald-500'}].map(x=>'<div><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">'+x.label+'</span><strong class="text-slate-900">'+money(x.value)+' · '+fmtPct(x.value)+'</strong></div><div class="h-2.5 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full '+x.color+' rounded-full" style="width:'+(total?Math.max(0,Math.min(100,pct(x.value))):0)+'%"></div></div></div>').join('');
+            if(breakdown)breakdown.innerHTML=[{label:'Acciones individuales',value:stockValue,color:'bg-blue-500'},{label:'ETF y ETC',value:fundValue,color:'bg-emerald-500'}].map(x=>'<div><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">'+x.label+'</span><strong class="text-slate-900">'+money(x.value)+' · '+fmtPct(x.value)+'</strong></div><div class="h-2.5 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full '+x.color+' rounded-full" style="width:'+(total?Math.max(0,Math.min(100,pct(x.value))):0)+'%"></div></div>'+(x.label==='ETF y ETC'?marketFundSubbar:'')+'</div>').join('');
             const canvas=document.getElementById('distribution-chart');
             if(canvas&&typeof Chart!=='undefined'){
                 if(portfolioDistributionChart)portfolioDistributionChart.destroy();
@@ -8245,6 +8249,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const investedStocks=stocks, investedFunds=funds;
             const investedStockValue=investedStocks.reduce((n,a)=>n+investedValue(a),0);
             const investedFundValue=investedFunds.reduce((n,a)=>n+investedValue(a),0);
+            const investedEtfValue=etfs.reduce((n,a)=>n+investedValue(a),0);
+            const investedEtcValue=etcs.reduce((n,a)=>n+investedValue(a),0);
             const investedTotal=investedStockValue+investedFundValue;
             const investedPct=v=>investedTotal>0?v/investedTotal*100:0;
             const investedFmtPct=v=>investedPct(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
@@ -8262,8 +8268,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const investedFundsList=document.getElementById('invested-distribution-funds-list');
             if(investedStocksList)investedStocksList.innerHTML=investedStocks.length?investedRows(investedStocks,investedStockValue):'<p class="py-4 text-sm text-slate-400">No hay acciones individuales abiertas.</p>';
             if(investedFundsList)investedFundsList.innerHTML=investedFunds.length?investedRows(investedFunds,investedFundValue):'<p class="py-4 text-sm text-slate-400">No hay ETF ni ETC abiertos.</p>';
+            const investedFundSubbar='<div class="mt-2 ml-3 pl-3 border-l border-slate-600/60"><div class="flex justify-between gap-2 text-[10px] text-slate-400"><span>ETF '+money(investedEtfValue)+' · '+(investedFundValue?((investedEtfValue/investedFundValue)*100):0).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %</span><span>ETC '+money(investedEtcValue)+' · '+(investedFundValue?((investedEtcValue/investedFundValue)*100):0).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %</span></div><div class="h-1.5 rounded-full bg-slate-700 mt-1.5 overflow-hidden flex"><div class="h-full bg-cyan-400" style="width:'+(investedFundValue?investedEtfValue/investedFundValue*100:0)+'%"></div><div class="h-full bg-amber-400" style="width:'+(investedFundValue?investedEtcValue/investedFundValue*100:0)+'%"></div></div></div>';
             const investedBreakdown=document.getElementById('invested-distribution-breakdown');
-            if(investedBreakdown)investedBreakdown.innerHTML=[{label:'Acciones individuales',value:investedStockValue,color:'bg-blue-500'},{label:'ETF y ETC',value:investedFundValue,color:'bg-emerald-500'}].map(x=>'<div><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">'+x.label+'</span><strong class="text-slate-900">'+money(x.value)+' · '+investedFmtPct(x.value)+'</strong></div><div class="h-2.5 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full '+x.color+' rounded-full" style="width:'+(investedTotal?Math.max(0,Math.min(100,investedPct(x.value))):0)+'%"></div></div></div>').join('');
+            if(investedBreakdown)investedBreakdown.innerHTML=[{label:'Acciones individuales',value:investedStockValue,color:'bg-blue-500'},{label:'ETF y ETC',value:investedFundValue,color:'bg-emerald-500'}].map(x=>'<div><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">'+x.label+'</span><strong class="text-slate-900">'+money(x.value)+' · '+investedFmtPct(x.value)+'</strong></div><div class="h-2.5 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full '+x.color+' rounded-full" style="width:'+(investedTotal?Math.max(0,Math.min(100,investedPct(x.value))):0)+'%"></div></div>'+(x.label==='ETF y ETC'?investedFundSubbar:'')+'</div>').join('');
             const investedCanvas=document.getElementById('invested-distribution-chart');
             if(investedCanvas&&typeof Chart!=='undefined'){
                 if(portfolioInvestedDistributionChart)portfolioInvestedDistributionChart.destroy();
