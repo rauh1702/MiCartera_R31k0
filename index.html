@@ -1961,7 +1961,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     </div>
                     <p class="mt-2 text-[9px] text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>Pulsa para ver el impacto en euros</p>
                 </button>
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><div id="daily-benchmarks" class="mt-1.5 sm:mt-2 space-y-1 sm:space-y-2 text-xs sm:text-sm font-bold text-slate-700"><p>S&amp;P 500: —</p><p>Nasdaq 100: —</p></div><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">Índices reales · retorno convertido a euros.</p></div>
+                <button type="button" onclick="openDailyBenchmarkModal()" aria-label="Comparar la variación diaria de mi cartera con el S&P 500 y el Nasdaq 100" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500"><div class="flex items-center justify-between gap-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div><p class="mt-2 text-xs sm:text-sm font-bold text-slate-700">Comparar mi cartera</p><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">S&amp;P 500 · Nasdaq 100 · Pulsa para ver diferencias</p></button>
             </div>
             <div id="daily-movers-modal" class="hidden fixed inset-0 z-[190] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-movers-title" onclick="if(event.target===this)closeDailyMoversModal()">
                 <section class="w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl">
@@ -1970,6 +1970,20 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         <div><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-emerald-300"><i class="fa-solid fa-arrow-trend-up mr-1"></i>Los que más impulsan</h4><div id="daily-movers-positive" class="space-y-2"></div></div>
                         <div class="border-t border-slate-700 pt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-rose-300"><i class="fa-solid fa-arrow-trend-down mr-1"></i>Los que más frenan</h4><div id="daily-movers-negative" class="space-y-2"></div></div>
                         <p id="daily-movers-note" class="text-[10px] text-slate-400">Importes calculados frente al cierre anterior disponible, según las unidades actuales.</p>
+                    </div>
+                </section>
+            </div>
+            <div id="daily-benchmark-modal" class="hidden fixed inset-0 z-[192] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-benchmark-title" onclick="if(event.target===this)closeDailyBenchmarkModal()">
+                <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-2xl">
+                    <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4"><div><h3 id="daily-benchmark-title" class="font-extrabold text-white">Mi cartera frente al mercado</h3><p class="mt-1 text-xs text-slate-400">Comparación de la variación diaria en porcentaje.</p></div><button type="button" onclick="closeDailyBenchmarkModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button></header>
+                    <div class="max-h-[70dvh] space-y-4 overflow-y-auto p-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div class="rounded-xl border border-cyan-500/20 bg-cyan-950/30 p-3"><p class="text-[10px] font-bold uppercase text-cyan-200">Mi cartera</p><p id="daily-compare-portfolio" class="mt-1 text-xl font-black text-white">—</p><p class="mt-1 text-[10px] text-slate-400">Variación diaria</p></div>
+                            <div class="rounded-xl border border-blue-500/20 bg-blue-950/25 p-3"><p class="text-[10px] font-bold uppercase text-blue-200">S&amp;P 500</p><p id="daily-compare-sp" class="mt-1 text-xl font-black text-white">—</p><p id="daily-compare-sp-diff" class="mt-1 text-[10px] font-semibold text-slate-300">Diferencia: —</p></div>
+                            <div class="rounded-xl border border-violet-500/20 bg-violet-950/25 p-3"><p class="text-[10px] font-bold uppercase text-violet-200">Nasdaq 100</p><p id="daily-compare-ndx" class="mt-1 text-xl font-black text-white">—</p><p id="daily-compare-ndx-diff" class="mt-1 text-[10px] font-semibold text-slate-300">Diferencia: —</p></div>
+                        </div>
+                        <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-cyan-300">Mi lectura</p><p id="daily-compare-conclusion" class="text-sm leading-relaxed text-slate-100">—</p></div>
+                        <p id="daily-compare-note" class="text-[10px] leading-relaxed text-slate-500">—</p>
                     </div>
                 </section>
             </div>
@@ -8914,6 +8928,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         let dailyConcentrationMessage = 'No hay datos suficientes para calcular la concentración del resultado diario.';
         let dailyBenchmarkCache = null;
         let dailyBenchmarkRequest = null;
+        let dailySummaryDailyStats = { totalPct: null, measuredCount: 0, totalCount: 0 };
+
         async function refreshDailyBenchmarks(force=false) {
             if (dailyBenchmarkRequest) return dailyBenchmarkRequest;
             if (!force && dailyBenchmarkCache && Date.now()-dailyBenchmarkCache.updatedAt < 5*60*1000) return dailyBenchmarkCache;
@@ -8951,19 +8967,66 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             return dailyBenchmarkRequest;
         }
         function renderDailyBenchmarkValues() {
-            const target=document.getElementById('daily-benchmarks');
             const note=document.getElementById('daily-benchmarks-note');
-            if(!target)return;
+            if(!note)return;
             const cache=dailyBenchmarkCache;
-            if(!cache) { target.innerHTML='<p>S&amp;P 500: —</p><p>Nasdaq 100: —</p>'; return; }
-            if(cache.error) {
-                target.innerHTML='<p>S&amp;P 500: <span class="text-slate-400">Sin dato</span></p><p>Nasdaq 100: <span class="text-slate-400">Sin dato</span></p>';
-                if(note) note.textContent='No se han podido consultar los índices reales.';
+            note.textContent = cache?.error
+                ? 'No se pudieron consultar los índices · Pulsa para reintentar'
+                : cache
+                    ? 'Comparación disponible · Pulsa para ver diferencias'
+                    : 'S&amp;P 500 · Nasdaq 100 · Pulsa para comparar';
+            if(!document.getElementById('daily-benchmark-modal')?.classList.contains('hidden')) renderDailyBenchmarkModal();
+        }
+        const dailyCompareFmt = value => (value>0?'+':'')+Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+        const dailyCompareTone = value => value>0?'text-emerald-300':value<0?'text-rose-300':'text-slate-200';
+        function renderDailyBenchmarkModal() {
+            const cache=dailyBenchmarkCache, stats=dailySummaryDailyStats;
+            const portfolio=document.getElementById('daily-compare-portfolio');
+            const sp=document.getElementById('daily-compare-sp');
+            const ndx=document.getElementById('daily-compare-ndx');
+            const spDiff=document.getElementById('daily-compare-sp-diff');
+            const ndxDiff=document.getElementById('daily-compare-ndx-diff');
+            const conclusion=document.getElementById('daily-compare-conclusion');
+            const note=document.getElementById('daily-compare-note');
+            if(!portfolio||!sp||!ndx)return;
+            const hasPortfolio=Number.isFinite(stats.totalPct)&&stats.measuredCount>0;
+            portfolio.textContent=hasPortfolio?dailyCompareFmt(stats.totalPct):'Sin dato';
+            portfolio.className='mt-1 text-xl font-black '+(hasPortfolio?dailyCompareTone(stats.totalPct):'text-slate-400');
+            if(!cache||cache.error) {
+                sp.textContent=ndx.textContent='Sin dato';
+                spDiff.textContent=ndxDiff.textContent='Diferencia: —';
+                conclusion.textContent=cache?.error?'No se han podido obtener los índices. Puedes volver a intentarlo al cerrar y abrir esta ventana.':'Consultando los índices…';
+                note.textContent='Los índices se consultan mediante el histórico de mercado y se expresan en euros.';
                 return;
             }
-            const line=(label,value)=>'<p class="flex justify-between gap-2"><span>'+label+'</span><span class="'+(value>0?'text-emerald-600':value<0?'text-rose-600':'text-slate-600')+'">'+(value>0?'+':'')+value.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %</span></p>';
-            target.innerHTML=line('S&P 500',cache.sp)+line('Nasdaq 100',cache.ndx);
-            if(note) note.textContent='Última sesión cerrada: '+(cache.sessionDate?new Date(cache.sessionDate+'T12:00:00').toLocaleDateString('es-ES'):'—')+' · en euros, incluye efecto divisa.';
+            sp.textContent=dailyCompareFmt(cache.sp); sp.className='mt-1 text-xl font-black '+dailyCompareTone(cache.sp);
+            ndx.textContent=dailyCompareFmt(cache.ndx); ndx.className='mt-1 text-xl font-black '+dailyCompareTone(cache.ndx);
+            if(hasPortfolio) {
+                const dSp=stats.totalPct-cache.sp, dNdx=stats.totalPct-cache.ndx;
+                spDiff.textContent='Diferencia: '+(dSp>0?'+':'')+dSp.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
+                ndxDiff.textContent='Diferencia: '+(dNdx>0?'+':'')+dNdx.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
+                spDiff.className='mt-1 text-[10px] font-semibold '+dailyCompareTone(dSp);
+                ndxDiff.className='mt-1 text-[10px] font-semibold '+dailyCompareTone(dNdx);
+                const betterSp=dSp>0.005?'por encima':dSp< -0.005?'por debajo':'en línea';
+                const betterNdx=dNdx>0.005?'por encima':dNdx< -0.005?'por debajo':'en línea';
+                conclusion.textContent='Tu cartera está '+betterSp+' del S&P 500 ('+Math.abs(dSp).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' puntos) y '+betterNdx+' del Nasdaq 100 ('+Math.abs(dNdx).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' puntos).';
+            } else {
+                spDiff.textContent=ndxDiff.textContent='Diferencia: sin dato comparable';
+                conclusion.textContent='No hay suficientes cierres anteriores en las posiciones para calcular la variación diaria de la cartera.';
+            }
+            const session=cache.sessionDate?new Date(cache.sessionDate+'T12:00:00').toLocaleDateString('es-ES'):'—';
+            note.textContent='Índices: última sesión cerrada ('+session'), en euros e incluyendo efecto divisa. Cartera: cotizaciones disponibles frente al cierre anterior de cada activo ('+stats.measuredCount+'/'+stats.totalCount+' activos con dato). Si las horas de actualización no coinciden, la diferencia es orientativa.';
+        }
+        function openDailyBenchmarkModal() {
+            if(dailySummaryMode!=='daily') return;
+            renderDailyBenchmarkModal();
+            const modal=document.getElementById('daily-benchmark-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+            if(!dailyBenchmarkCache||dailyBenchmarkCache.error) refreshDailyBenchmarks(true);
+        }
+        function closeDailyBenchmarkModal() {
+            const modal=document.getElementById('daily-benchmark-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
         }
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
@@ -9065,7 +9128,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const note=document.getElementById('daily-movers-note');
             if(note)note.textContent=rows.length?'Porcentaje calculado sobre el resultado neto de todos los activos con cierre anterior disponible. Un valor negativo resta al resultado.':'No hay datos diarios suficientes para mostrar el desglose.';
         }
-        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();}});
+        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();closeDailyBenchmarkModal();}});
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
@@ -9095,6 +9158,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const totalGain = measured.reduce((sum,x)=>sum+(mode==='daily'?x.dailyGain:x.gain),0);
             const base = measured.reduce((sum,x)=>sum+(mode==='daily'?Number(x.asset.previousCloseEUR)*x.qty:x.pmp*x.qty),0);
             const totalPct = base > 0 ? totalGain / base * 100 : null;
+            if(mode==='daily') dailySummaryDailyStats={totalPct,measuredCount:measured.length,totalCount:positions.length};
             const concentrationButton = document.getElementById('daily-concentration-indicator');
             const concentrationDot = document.getElementById('daily-concentration-dot');
             const absoluteMovement = measured.reduce((sum,x)=>sum+Math.abs(Number(x.dailyGain)||0),0);
