@@ -9015,7 +9015,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 conclusion.textContent='No hay suficientes cierres anteriores en las posiciones para calcular la variación diaria de la cartera.';
             }
             const session=cache.sessionDate?new Date(cache.sessionDate+'T12:00:00').toLocaleDateString('es-ES'):'—';
-            note.textContent='Índices: última sesión cerrada ('+session'), en euros e incluyendo efecto divisa. Cartera: cotizaciones disponibles frente al cierre anterior de cada activo ('+stats.measuredCount+'/'+stats.totalCount+' activos con dato). Si las horas de actualización no coinciden, la diferencia es orientativa.';
+            note.textContent='Índices: última sesión cerrada ('+session+'), en euros e incluyendo efecto divisa. Cartera: cotizaciones disponibles frente al cierre anterior de cada activo ('+stats.measuredCount+'/'+stats.totalCount+' activos con dato). Si las horas de actualización no coinciden, la diferencia es orientativa.';
         }
         function openDailyBenchmarkModal() {
             if(dailySummaryMode!=='daily') return;
