@@ -1952,7 +1952,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
             </div>
             <div id="daily-insights" class="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><div class="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2"><div class="rounded-lg bg-emerald-50 px-1.5 py-2 text-center"><p id="daily-breadth-positive" class="text-base sm:text-xl font-black leading-tight text-emerald-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-emerald-800">Positivos</p></div><div class="rounded-lg bg-rose-50 px-1.5 py-2 text-center"><p id="daily-breadth-negative" class="text-base sm:text-xl font-black leading-tight text-rose-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-rose-800">Negativos</p></div><div class="rounded-lg bg-slate-100 px-1.5 py-2 text-center"><p id="daily-breadth-unchanged" class="text-base sm:text-xl font-black leading-tight text-slate-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-slate-700">Sin cambios</p></div></div><p id="daily-breadth-detail" class="mt-2 text-[9px] sm:text-[10px] leading-tight text-slate-500 text-center">Activos con dato diario</p></div>
+                <button type="button" onclick="openDailyMarketModal()" aria-label="Consultar el pulso del mercado de la cartera" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500"><div class="flex items-center justify-between gap-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Mercado de la cartera</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div><div class="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2"><div class="rounded-lg bg-emerald-50 px-1.5 py-2 text-center"><p id="daily-breadth-positive" class="text-base sm:text-xl font-black leading-tight text-emerald-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-emerald-800">Positivos</p></div><div class="rounded-lg bg-rose-50 px-1.5 py-2 text-center"><p id="daily-breadth-negative" class="text-base sm:text-xl font-black leading-tight text-rose-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-rose-800">Negativos</p></div><div class="rounded-lg bg-slate-100 px-1.5 py-2 text-center"><p id="daily-breadth-unchanged" class="text-base sm:text-xl font-black leading-tight text-slate-700">—</p><p class="mt-0.5 text-[9px] sm:text-[10px] font-bold leading-tight text-slate-700">Sin cambios</p></div></div><p id="daily-breadth-detail" class="mt-2 text-[9px] sm:text-[10px] leading-tight text-slate-500 text-center">Activos con dato diario · Pulsa para más información</p></button>
                 <button type="button" onclick="openDailyMoversModal()" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500" aria-label="Consultar los activos que más impulsan y frenan el resultado">
                     <div class="flex items-center justify-between gap-2 mb-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-500">Mejor y peor activo</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div>
                     <div class="grid grid-cols-2 gap-2">
@@ -1970,6 +1970,22 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         <div><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-emerald-300"><i class="fa-solid fa-arrow-trend-up mr-1"></i>Los que más impulsan</h4><div id="daily-movers-positive" class="space-y-2"></div></div>
                         <div class="border-t border-slate-700 pt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-rose-300"><i class="fa-solid fa-arrow-trend-down mr-1"></i>Los que más frenan</h4><div id="daily-movers-negative" class="space-y-2"></div></div>
                         <p id="daily-movers-note" class="text-[10px] text-slate-400">Importes calculados frente al cierre anterior disponible, según las unidades actuales.</p>
+                    </div>
+                </section>
+            </div>
+            <div id="daily-market-modal" class="hidden fixed inset-0 z-[191] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-market-title" onclick="if(event.target===this)closeDailyMarketModal()">
+                <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-2xl">
+                    <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4"><div><h3 id="daily-market-title" class="font-extrabold text-white">Pulso del mercado de mi cartera</h3><p class="mt-1 text-xs text-slate-400">Amplitud y distribución del movimiento diario de los activos con cotización disponible.</p></div><button type="button" onclick="closeDailyMarketModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button></header>
+                    <div class="max-h-[70dvh] space-y-4 overflow-y-auto p-4">
+                        <section><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-cyan-300">Distribución del mercado</h4><div class="grid grid-cols-3 gap-2">
+                            <div class="rounded-xl border border-emerald-500/20 bg-emerald-950/35 p-3 text-center"><p id="daily-market-positive" class="text-xl font-black text-emerald-300">—</p><p class="text-[10px] font-bold text-emerald-200">Positivos</p><p id="daily-market-positive-pct" class="mt-1 text-xs text-emerald-100/70">—</p></div>
+                            <div class="rounded-xl border border-rose-500/20 bg-rose-950/35 p-3 text-center"><p id="daily-market-negative" class="text-xl font-black text-rose-300">—</p><p class="text-[10px] font-bold text-rose-200">Negativos</p><p id="daily-market-negative-pct" class="mt-1 text-xs text-rose-100/70">—</p></div>
+                            <div class="rounded-xl border border-slate-600 bg-slate-800/70 p-3 text-center"><p id="daily-market-unchanged" class="text-xl font-black text-slate-200">—</p><p class="text-[10px] font-bold text-slate-300">Sin cambios</p><p id="daily-market-unchanged-pct" class="mt-1 text-xs text-slate-400">—</p></div>
+                        </div><p id="daily-market-coverage" class="mt-2 text-[10px] text-slate-400">—</p></section>
+                        <section class="border-t border-slate-700 pt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-cyan-300">Balance del mercado</h4><div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p id="daily-market-balance" class="text-sm font-extrabold text-white">—</p><p id="daily-market-balance-detail" class="mt-1 text-xs leading-relaxed text-slate-400">—</p></div></section>
+                        <section class="border-t border-slate-700 pt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-cyan-300">Concentración del movimiento</h4><div class="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><div class="flex items-center justify-between gap-3"><p id="daily-market-concentration" class="text-sm font-extrabold text-white">—</p><p id="daily-market-concentration-pct" class="text-sm font-black tabular-nums text-cyan-300">—</p></div><p id="daily-market-concentration-detail" class="mt-1 text-xs leading-relaxed text-slate-400">—</p></div></section>
+                        <div class="rounded-xl border border-cyan-500/20 bg-cyan-950/25 p-3"><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-cyan-300">Lectura de la jornada</p><p id="daily-market-conclusion" class="text-sm leading-relaxed text-slate-100">—</p></div>
+                        <p class="text-[10px] leading-relaxed text-slate-500">Se excluyen los activos sin cierre anterior disponible. El balance se basa en el número de activos, no en su peso económico.</p>
                     </div>
                 </section>
             </div>
@@ -8952,6 +8968,72 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         function showDailyConcentrationDetails() {
             if (typeof showToast === 'function') showToast(dailyConcentrationMessage);
         }
+        function openDailyMarketModal() {
+            if (dailySummaryMode !== 'daily') return;
+            renderDailyMarketModal();
+            const modal=document.getElementById('daily-market-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+        }
+        function closeDailyMarketModal() {
+            const modal=document.getElementById('daily-market-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+        }
+        function renderDailyMarketModal() {
+            const rows=Array.isArray(window.dailyContributionRows)?window.dailyContributionRows:[];
+            const total=rows.length;
+            const positive=rows.filter(x=>Number(x.dailyPct)>0).length;
+            const negative=rows.filter(x=>Number(x.dailyPct)<0).length;
+            const unchanged=total-positive-negative;
+            const pct=n=>total?(n/total*100).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'—';
+            const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+            set('daily-market-positive',String(positive));
+            set('daily-market-negative',String(negative));
+            set('daily-market-unchanged',String(unchanged));
+            set('daily-market-positive-pct',pct(positive));
+            set('daily-market-negative-pct',pct(negative));
+            set('daily-market-unchanged-pct',pct(unchanged));
+            set('daily-market-coverage',total?total+' de '+assetsData.filter(a=>(Number(a.shares)||0)>0).length+' activos con posición tienen dato diario.':'No hay activos con cotización diaria disponible.');
+
+            if(!total) {
+                set('daily-market-balance','Sin datos suficientes');
+                set('daily-market-balance-detail','Cuando haya cierres anteriores disponibles, aquí aparecerá el balance de la sesión.');
+                set('daily-market-concentration','No evaluable');
+                set('daily-market-concentration-pct','—');
+                set('daily-market-concentration-detail','No hay movimientos diarios disponibles para medir su concentración.');
+                set('daily-market-conclusion','No se puede extraer una lectura del mercado de la cartera en este momento.');
+                return;
+            }
+
+            const positiveShare=positive/total, negativeShare=negative/total;
+            let balance='Comportamiento mixto', balanceDetail='No hay un predominio claro: las subidas y bajadas están relativamente equilibradas.';
+            if(positiveShare>0.6) {
+                balance='Predominio positivo';
+                balanceDetail=positive+' de '+total+' activos ('+pct(positive)+') avanzan en la sesión.';
+            } else if(negativeShare>0.6) {
+                balance='Predominio negativo';
+                balanceDetail=negative+' de '+total+' activos ('+pct(negative)+') retroceden en la sesión.';
+            } else {
+                balanceDetail=positive+' activos suben, '+negative+' bajan y '+unchanged+' permanecen sin cambios.';
+            }
+            set('daily-market-balance',balance);
+            set('daily-market-balance-detail',balanceDetail);
+
+            const grossMovement=rows.reduce((sum,x)=>sum+Math.abs(Number(x.dailyGain)||0),0);
+            const ranked=[...rows].sort((a,b)=>Math.abs(Number(b.dailyGain)||0)-Math.abs(Number(a.dailyGain)||0));
+            const topThree=ranked.slice(0,3).reduce((sum,x)=>sum+Math.abs(Number(x.dailyGain)||0),0);
+            const concentration=grossMovement>0?topThree/grossMovement:null;
+            const concentrationText=concentration===null?'Sin movimiento neto en euros':concentration<0.45?'Movimiento repartido':concentration<0.65?'Concentración moderada':'Movimiento concentrado';
+            set('daily-market-concentration',concentrationText);
+            set('daily-market-concentration-pct',concentration===null?'—':(concentration*100).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %');
+            set('daily-market-concentration-detail',concentration===null?'Los activos no registran variación monetaria apreciable.': 'Los 3 activos con mayor movimiento absoluto representan esta proporción del movimiento bruto total'+(total<3?' (todos los activos medidos).':'.'));
+
+            let conclusion;
+            if(positiveShare>0.6) conclusion='Jornada mayoritariamente positiva: la mayoría de los activos sube'+(concentration!==null&&concentration>=0.65?', aunque el movimiento está concentrado en unos pocos.':', con un avance '+(concentration!==null&&concentration<0.45?'bastante repartido.':'sin una concentración extrema.')) ;
+            else if(negativeShare>0.6) conclusion='Jornada mayoritariamente negativa: la mayoría de los activos cae'+(concentration!==null&&concentration>=0.65?', y el movimiento depende especialmente de unos pocos activos.':'.');
+            else conclusion='Jornada mixta: no hay un dominio claro de subidas o bajadas'+(concentration!==null&&concentration>=0.65?', y buena parte del movimiento se concentra en pocos activos.':'.');
+            set('daily-market-conclusion',conclusion);
+        }
+
         function openDailyMoversModal() {
             if (dailySummaryMode !== 'daily') return;
             renderDailyMoversModal();
@@ -8983,7 +9065,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const note=document.getElementById('daily-movers-note');
             if(note)note.textContent=rows.length?'Porcentaje calculado sobre el resultado neto de todos los activos con cierre anterior disponible. Un valor negativo resta al resultado.':'No hay datos diarios suficientes para mostrar el desglose.';
         }
-        document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDailyMoversModal();});
+        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();}});
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
