@@ -1530,7 +1530,8 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
 
         <section id="portfolio-distribution-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-600">MiCartera · Composición</p><div class="flex flex-wrap items-center gap-2 sm:gap-3 mt-1"><h2 class="text-2xl sm:text-3xl font-black text-slate-900">Distribución de cartera</h2><button type="button" onclick="openPortfolioDistributionSummary()" class="inline-flex items-center gap-2 rounded-xl border border-blue-500/50 bg-blue-500/10 px-3 py-2 text-xs sm:text-sm font-bold text-blue-300 hover:bg-blue-500/20"><i class="fa-solid fa-chart-pie"></i> Distribución</button></div><p class="text-sm text-slate-500 mt-1">Separa las acciones individuales del bloque de fondos y materias primas cotizadas.</p></div>
+                <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-[.18em] text-emerald-600">MiCartera · Composición</p><div class="flex flex-wrap items-center gap-2 sm:gap-3 mt-1"><h2 class="text-2xl sm:text-3xl font-black text-slate-900">Distribución de cartera</h2><button type="button" onclick="openPortfolioDistributionSummary()" class="inline-flex items-center gap-2 rounded-xl border border-blue-500/50 bg-blue-500/10 px-3 py-2 text-xs sm:text-sm font-bold text-blue-300 hover:bg-blue-500/20"><i class="fa-solid fa-chart-pie"></i> Distribución</button></div><p class="text-sm text-slate-500 mt-1">Separa las acciones individuales del bloque de fondos y materias primas cotizadas.</p>
+                <p id="distribution-last-updated" class="text-[10px] text-slate-500/80 mt-1">Actualización: —</p></div>
                 <button onclick="showDashboardView()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a Mi cartera</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -8247,6 +8248,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             window.scrollTo({top:0,behavior:'smooth'});
         }
         function renderPortfolioDistribution(){
+            const updatedEl=document.getElementById('distribution-last-updated');
+            if(updatedEl)updatedEl.textContent='Actualizado: '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
             const positions=(assetsData||[]).filter(a=>(Number(a.shares)||0)>0 && Number(a.marketValue)>0);
             const funds=positions.filter(a=>/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim()) || /\b(ETF|ETC|ETN|UCITS)\b/i.test(String(a.name||'')));
             const fundSet=new Set(funds);
