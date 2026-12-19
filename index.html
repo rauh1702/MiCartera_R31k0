@@ -1996,6 +1996,23 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </button>
                 <button type="button" onclick="openDailyBenchmarkModal()" aria-label="Comparar la variación diaria de mi cartera con el S&P 500 y el Nasdaq 100" class="min-w-0 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm text-left hover:border-cyan-400 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-cyan-500"><div class="flex items-center justify-between gap-2"><p class="text-[9px] sm:text-[11px] font-bold uppercase tracking-wide leading-tight text-slate-500">Frente a índices</p><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i></div><div id="daily-benchmarks" class="mt-2 space-y-1 text-xs sm:text-sm font-bold text-slate-700"><p>S&amp;P 500: —</p><p>Nasdaq 100: —</p></div><p id="daily-benchmarks-note" class="mt-1 text-[9px] sm:text-[10px] leading-tight text-slate-500">Índices reales · retorno convertido a euros.</p></button>
             </div>
+            <div id="daily-threshold-modal" class="hidden fixed inset-0 z-[193] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-threshold-title" onclick="if(event.target===this)closeDailyThresholdModal()">
+                <section class="w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-2xl">
+                    <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4">
+                        <div><h3 id="daily-threshold-title" class="font-extrabold text-white">Umbral de movimiento por activo</h3><p class="mt-1 text-xs text-slate-400">Define a partir de qué variación diaria quieres ver el pequeño indicador. El umbral se aplica por igual al alza y a la baja.</p></div>
+                        <button type="button" onclick="closeDailyThresholdModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+                    </header>
+                    <div class="max-h-[65dvh] overflow-y-auto p-4">
+                        <div class="mb-3 flex items-center justify-between gap-2 text-[10px] text-slate-400"><span>Activo</span><span class="text-right">Aviso desde ± (%)</span></div>
+                        <div id="daily-threshold-list" class="space-y-2"></div>
+                        <p class="mt-3 text-[10px] leading-relaxed text-slate-500">Valor inicial: 3 %. Puedes personalizarlo para cada activo. El punto solo aparece en «Variación del día».</p>
+                    </div>
+                    <footer class="flex items-center justify-between gap-2 border-t border-slate-700 p-3">
+                        <button type="button" onclick="resetDailyThresholds()" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white">Restablecer 3 %</button>
+                        <div class="flex gap-2"><button type="button" onclick="closeDailyThresholdModal()" class="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold text-slate-300">Cancelar</button><button type="button" onclick="saveDailyThresholds()" class="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-600">Guardar</button></div>
+                    </footer>
+                </section>
+            </div>
             <div id="daily-movers-modal" class="hidden fixed inset-0 z-[190] items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="daily-movers-title" onclick="if(event.target===this)closeDailyMoversModal()">
                 <section class="w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl">
                     <header class="flex items-center justify-between gap-3 border-b border-slate-700 p-4"><div><h3 id="daily-movers-title" class="font-extrabold text-white">Qué mueve el resultado</h3><p class="text-xs text-slate-400 mt-1">Impacto individual de cada activo en la variación diaria de la cartera.</p></div><button type="button" onclick="closeDailyMoversModal()" aria-label="Cerrar" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button></header>
@@ -2040,7 +2057,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 <div class="p-3 sm:p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:justify-between items-stretch sm:items-center gap-2"><div><h3 class="font-extrabold text-slate-900">Resultado por activo</h3><p id="daily-table-description" class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Rentabilidad acumulada desde el PMP. Importes positivos en verde y negativos en rojo.</p></div><div id="daily-table-controls" class="ml-auto w-full sm:w-auto flex items-center gap-2 flex-wrap justify-end"><span id="daily-data-quality" class="rounded-full px-2 py-1 text-[10px] font-bold border border-cyan-300/30 bg-cyan-950/60 text-cyan-100">Datos: —</span><select id="daily-table-filter" aria-label="Filtrar resultado por tipo de activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="all">Todos</option><option value="etf">ETF</option><option value="etc">ETC</option><option value="stocks">Acciones</option></select><select id="daily-table-sort" aria-label="Ordenar resultado por activo" class="rounded-lg border border-cyan-300/25 bg-slate-900/80 px-2 py-1.5 text-[10px] font-bold text-cyan-100 outline-none focus:border-cyan-400"><option value="eur-desc">Mayor ganancia (€)</option><option value="eur-asc">Mayor pérdida (€)</option><option value="pct-desc">Mayor subida (%)</option><option value="pct-asc">Mayor caída (%)</option><option value="name">Nombre (A-Z)</option></select><span id="daily-assets-count" class="text-[10px] font-bold text-slate-300"></span></div></div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[760px] text-sm">
-                        <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide"><tr><th class="text-left px-4 py-3">Activo</th><th class="text-right px-4 py-3">Variación (€)</th><th class="text-right px-4 py-3">Variación (%)</th><th class="text-right px-4 py-3">Unidades</th><th class="text-right px-4 py-3">PMP</th><th class="text-right px-4 py-3">Precio actual</th></tr></thead>
+                        <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide"><tr><th class="text-left px-4 py-3">Activo</th><th class="text-right px-4 py-3">Variación (€)</th><th class="text-right px-4 py-3"><button type="button" onclick="openDailyThresholdModal()" class="inline-flex items-center gap-1 text-slate-500 hover:text-cyan-700 transition" title="Configurar umbral por activo">Variación (%) <i class="fa-solid fa-sliders text-[9px] opacity-60"></i></button></th><th class="text-right px-4 py-3">Unidades</th><th class="text-right px-4 py-3">PMP</th><th class="text-right px-4 py-3">Precio actual</th></tr></thead>
                         <tbody id="daily-summary-rows" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
@@ -8958,10 +8975,73 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             window.scrollTo({top:0,behavior:'smooth'});
         }
         let dailySummaryMode = 'daily';
+        const DAILY_MOVE_THRESHOLDS_KEY = 'micartera_r31k0_daily_move_thresholds_v1';
+        const DAILY_MOVE_THRESHOLD_DEFAULT = 3;
+        let dailyMoveThresholds = {};
+        try {
+            const savedDailyThresholds = JSON.parse(localStorage.getItem(DAILY_MOVE_THRESHOLDS_KEY) || '{}');
+            if (savedDailyThresholds && typeof savedDailyThresholds === 'object' && !Array.isArray(savedDailyThresholds)) dailyMoveThresholds = savedDailyThresholds;
+        } catch (_) { dailyMoveThresholds = {}; }
+        const dailyMoveAssetKey = asset => String(asset.ticker || asset.isin || asset.name || '').trim().toUpperCase();
+        const dailyMoveThresholdFor = asset => {
+            const value = Number(dailyMoveThresholds[dailyMoveAssetKey(asset)]);
+            return Number.isFinite(value) && value >= 0.1 && value <= 100 ? value : DAILY_MOVE_THRESHOLD_DEFAULT;
+        };
         let dailyConcentrationMessage = 'No hay datos suficientes para calcular la concentración del resultado diario.';
         let dailyBenchmarkCache = null;
         let dailyBenchmarkRequest = null;
         let dailySummaryDailyStats = { totalPct: null, measuredCount: 0, totalCount: 0 };
+
+        function openDailyThresholdModal() {
+            if (dailySummaryMode !== 'daily') {
+                if (typeof showToast === 'function') showToast('Cambia a «Variación del día» para configurar estos avisos.');
+                return;
+            }
+            renderDailyThresholdSettings();
+            const modal=document.getElementById('daily-threshold-modal');
+            if(modal){modal.classList.remove('hidden');modal.classList.add('flex');}
+        }
+        function closeDailyThresholdModal() {
+            const modal=document.getElementById('daily-threshold-modal');
+            if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+        }
+        function renderDailyThresholdSettings() {
+            const list=document.getElementById('daily-threshold-list');
+            if(!list) return;
+            const liveAssets=assetsData.filter(a=>Number(a.shares)>0);
+            if(!liveAssets.length){list.innerHTML='<p class="text-sm text-slate-400">No hay activos en cartera.</p>';return;}
+            list.innerHTML=liveAssets.map(asset=>{
+                const key=dailyMoveAssetKey(asset);
+                const safeKey=escapeStrategyHtml(encodeURIComponent(key));
+                const name=escapeStrategyHtml(asset.name||asset.ticker||'Activo');
+                const ticker=escapeStrategyHtml(asset.ticker||'');
+                return `<label class="flex items-center justify-between gap-3 rounded-lg border border-slate-700/70 bg-slate-800/60 px-3 py-2.5"><span class="min-w-0"><span class="block truncate text-xs font-bold text-slate-100">${name}</span><span class="block text-[10px] text-slate-500">${ticker}</span></span><span class="flex shrink-0 items-center gap-1.5"><input type="number" min="0.1" max="100" step="0.1" inputmode="decimal" data-daily-threshold-key="${safeKey}" value="${dailyMoveThresholdFor(asset)}" aria-label="Umbral porcentual de ${name}" class="w-20 rounded-lg border border-slate-600 bg-slate-950 px-2 py-2 text-right text-sm font-bold text-white outline-none focus:border-cyan-400"><span class="text-xs text-slate-400">%</span></span></label>`;
+            }).join('');
+        }
+        function saveDailyThresholds() {
+            const inputs=[...document.querySelectorAll('#daily-threshold-list input[data-daily-threshold-key]')];
+            const next={...dailyMoveThresholds};
+            for(const input of inputs){
+                const value=Number(input.value);
+                if(!Number.isFinite(value)||value<0.1||value>100){
+                    input.focus();
+                    if(typeof showToast==='function') showToast('Introduce un umbral entre 0,1 % y 100 % para cada activo.');
+                    return;
+                }
+                next[decodeURIComponent(input.dataset.dailyThresholdKey)]=Math.round(value*10)/10;
+            }
+            dailyMoveThresholds=next;
+            try { localStorage.setItem(DAILY_MOVE_THRESHOLDS_KEY,JSON.stringify(dailyMoveThresholds)); }
+            catch(err){ console.error('Error guardando umbrales diarios:',err); if(typeof showToast==='function') showToast('No se pudieron guardar los umbrales.'); return; }
+            if(typeof pushToCloud==='function') pushToCloud();
+            closeDailyThresholdModal();
+            renderDailySummary();
+            if(typeof showToast==='function') showToast('Umbrales por activo guardados.');
+        }
+        function resetDailyThresholds() {
+            const inputs=[...document.querySelectorAll('#daily-threshold-list input[data-daily-threshold-key]')];
+            inputs.forEach(input=>input.value=String(DAILY_MOVE_THRESHOLD_DEFAULT));
+        }
 
         async function refreshDailyBenchmarks(force=false) {
             if (dailyBenchmarkRequest) return dailyBenchmarkRequest;
@@ -9168,7 +9248,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const note=document.getElementById('daily-movers-note');
             if(note)note.textContent=rows.length?'Porcentaje calculado sobre el resultado neto de todos los activos con cierre anterior disponible. Un valor negativo resta al resultado.':'No hay datos diarios suficientes para mostrar el desglose.';
         }
-        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();closeDailyBenchmarkModal();}});
+        document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDailyMoversModal();closeDailyMarketModal();closeDailyBenchmarkModal();closeDailyThresholdModal();}});
         function setDailySummaryMode(mode) {
             dailySummaryMode = mode === 'daily' ? 'daily' : 'purchase';
             renderDailySummary();
@@ -9358,8 +9438,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const percentClass = !available ? 'daily-neutral' : percent > 0 ? 'daily-positive' : percent < 0 ? 'daily-negative' : 'daily-neutral';
                 const pctText = available ? `${percent > 0 ? '+' : ''}${percent.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} %` : 'Sin dato';
                 // Señal discreta para movimientos diarios especialmente amplios (±3 % o más).
-                const unusualMove = mode==='daily' && available && Math.abs(Number(percent))>=3;
-                const unusualMoveMark = unusualMove ? `<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/80 ml-1 align-middle" title="Movimiento diario destacado (±3 % o más)" aria-label="Movimiento diario destacado"></span>` : '';
+                const moveThreshold = dailyMoveThresholdFor(x.asset);
+                const unusualMove = mode==='daily' && available && Math.abs(Number(percent))>=moveThreshold;
+                const unusualMoveMark = unusualMove ? `<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/80 ml-1 align-middle" title="Movimiento diario destacado (±${moveThreshold.toLocaleString('es-ES',{maximumFractionDigits:1})} % o más)" aria-label="Movimiento diario destacado"></span>` : '';
                 const weightPct = portfolioMarketValue>0 && x.price>0 ? (x.qty*x.price)/portfolioMarketValue*100 : null;
                 const weightText = weightPct===null ? '' : `<div class="mt-0.5 text-[9px] leading-tight font-semibold text-cyan-300/75">${weightPct.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})} % cartera</div>`;
                 const valueText = available ? `${value>0?'+':''}${fmt(value)}` : 'Sin dato';
