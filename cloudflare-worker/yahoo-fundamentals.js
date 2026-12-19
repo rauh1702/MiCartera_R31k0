@@ -3787,6 +3787,29 @@ export default {
         const aiConfig = data?._ai || {};
         delete data._ai;
         if (!Array.isArray(data?.positions) || !data.positions.length) return json({ error: "No hay activos abiertos para analizar." }, 400, origin);
+        // Añade una valoración agregada calculada a partir de las posiciones recibidas.
+        const categoryTotals = { acciones: 0, ETF: 0, ETC: 0 };
+        let totalMarketValueEUR = 0;
+        const valuedPositions = [];
+        for (const p of data.positions) {
+          const value = Number(p.marketValueEUR);
+          if (!Number.isFinite(value) || value < 0) continue;
+          totalMarketValueEUR += value;
+          const type = String(p.type || "").toUpperCase();
+          const name = String(p.name || "").toUpperCase();
+          const isEtc = /ETC/.test(type) || /ETC/.test(name) || /METALES/.test(type);
+          const isFund = isEtc || /ETF|ETN|UCITS/.test(type) || /ETF|ETN|UCITS/.test(name);
+          categoryTotals[isEtc ? "ETC" : isFund ? "ETF" : "acciones"] += value;
+          valuedPositions.push({ name: p.name, value });
+        }
+        valuedPositions.sort((a,b) => b.value - a.value);
+        data.portfolio = {
+          ...(data.portfolio || {}),
+          totalMarketValueEUR: Number(totalMarketValueEUR.toFixed(2)),
+          categoryMarketValueEUR: Object.fromEntries(Object.entries(categoryTotals).map(([k,v]) => [k, Number(v.toFixed(2))])),
+          categoryWeightsPct: Object.fromEntries(Object.entries(categoryTotals).map(([k,v]) => [k, totalMarketValueEUR > 0 ? Number((v / totalMarketValueEUR * 100).toFixed(1)) : null])),
+          largestPositions: valuedPositions.slice(0,3).map(p => ({ name: p.name, marketValueEUR: Number(p.value.toFixed(2)), weightPct: totalMarketValueEUR > 0 ? Number((p.value / totalMarketValueEUR * 100).toFixed(1)) : null }))
+        };
         const compact = JSON.stringify(data);
         const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact)))].map(b => b.toString(16).padStart(2,"0")).join("");
         const cacheKey = "ai:daily-market-analysis:v4:" + digest + ":cloudflare:@cf/meta/llama-3.1-8b-instruct-fast";
