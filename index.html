@@ -3947,12 +3947,13 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     lastPriceUpdate:a.lastPriceUpdate||null
                 };
             });
-            const news=(Array.isArray(assetNewsItems)?assetNewsItems:[]).filter(n=>n&&n.title).slice(0,30).map(n=>({
-                title:String(n.title||'').slice(0,180),summary:String(n.summary||'').slice(0,420),
-                publisher:String(n.publisher||n.source||'').slice(0,70),
-                publishedAt:String(n.publishedAt||n.date||'').slice(0,32),
-                symbols:Array.isArray(n.symbols)?n.symbols.slice(0,8):[],
-                impact:String(n.impact||'no evaluado').slice(0,30),url:String(n.url||'').slice(0,300)
+            // Enviar una muestra breve de noticias para no superar el límite del Worker.
+            const news=(Array.isArray(assetNewsItems)?assetNewsItems:[]).filter(n=>n&&n.title).slice(0,8).map(n=>({
+                title:String(n.title||'').slice(0,150),summary:String(n.summary||'').slice(0,180),
+                publisher:String(n.publisher||n.source||'').slice(0,50),
+                publishedAt:String(n.publishedAt||n.date||'').slice(0,24),
+                symbols:Array.isArray(n.symbols)?n.symbols.slice(0,4):[],
+                impact:String(n.impact||'no evaluado').slice(0,20)
             }));
             const measured=positions.filter(p=>p.dailyChangePct!==null);
             const totalEUR=measured.reduce((sum,p)=>sum+(p.dailyChangeEUR||0),0);
@@ -3979,9 +3980,19 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             status.textContent='Revisando todos los activos, movimientos y noticias disponibles…';result.classList.add('hidden');meta.classList.add('hidden');
             try{
                 const payload=buildDailyMarketAnalysisPayload();
+                const requestData={...payload,_ai:getAIRequestConfig("portfolio")};
+                // Mantener todas las posiciones y reducir noticias si el cuerpo se acerca al límite de 24 KB.
+                let requestBody=JSON.stringify(requestData);
+                while(new TextEncoder().encode(requestBody).length>22000 && payload.news.length){
+                    payload.news.pop();
+                    requestBody=JSON.stringify(requestData);
+                }
+                if(new TextEncoder().encode(requestBody).length>22000){
+                    throw new Error('Los datos de las posiciones siguen siendo demasiado grandes. Reduce el número de campos de información adicional e inténtalo de nuevo.');
+                }
                 const response=await fetch(ASSET_NEWS_WORKER+'/ai/daily-market-analysis',{
                     method:'POST',headers:{'Content-Type':'application/json'},
-                    body:JSON.stringify({...payload,_ai:getAIRequestConfig("portfolio")})
+                    body:requestBody
                 });
                 const data=await response.json().catch(()=>({}));
                 if(!response.ok)throw new Error(data.error||'Servicio IA HTTP '+response.status);
