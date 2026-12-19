@@ -9196,9 +9196,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const highest=Math.max(...values), lowest=Math.min(...values);
             const range=highest-lowest;
             const average=values.reduce((sum,value)=>sum+Math.abs(value),0)/values.length;
-            if(rangeEl)rangeEl.textContent=fmt(range)+' pp';
+            if(rangeEl)rangeEl.textContent=Number(range).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
             if(averageEl)averageEl.textContent=fmt(average);
-            if(readingEl)readingEl.textContent='El activo con mejor comportamiento supera al de peor comportamiento por '+fmt(range)+' puntos porcentuales. La media de movimiento absoluto es '+fmt(average)+'. '+(range>0?'Cuanto mayor es el rango, más diferentes han sido los movimientos entre posiciones.':'Todos los activos registrados han tenido la misma variación.');
+            if(readingEl)readingEl.textContent='El activo con mejor comportamiento supera al de peor comportamiento por '+Number(range).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' puntos porcentuales. La media de movimiento absoluto es '+fmt(average)+'. '+(range>0?'Cuanto mayor es el rango, más diferentes han sido los movimientos entre posiciones.':'Todos los activos registrados han tenido la misma variación.');
             if(noteEl)noteEl.textContent='Cálculo sobre '+valid.length+' activos con cierre anterior disponible. Cada activo cuenta por igual, independientemente de su peso en la cartera; no es una rentabilidad ponderada.';
         }
         function openDailyMarketModal() {
@@ -9449,7 +9449,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 const dispersionFmt=value=>Number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
                 const dispersionRangeEl=document.getElementById('daily-dispersion-range');
                 const dispersionAverageEl=document.getElementById('daily-dispersion-average');
-                if(dispersionRangeEl)dispersionRangeEl.textContent=dispersionRange===null?'—':dispersionFmt(dispersionRange)+' pp';
+                if(dispersionRangeEl)dispersionRangeEl.textContent=dispersionRange===null?'—':Number(dispersionRange).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
                 if(dispersionAverageEl)dispersionAverageEl.textContent=dispersionAverage===null?'—':dispersionFmt(dispersionAverage);
                 renderDailyMoversModal();
                 if(!document.getElementById('daily-dispersion-modal')?.classList.contains('hidden')) renderDailyDispersionModal();
