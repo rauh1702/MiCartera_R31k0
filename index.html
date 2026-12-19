@@ -8964,11 +8964,16 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function renderDailyMoversModal() {
             const rows=Array.isArray(window.dailyContributionRows)?window.dailyContributionRows:[];
+            const netDailyResult=rows.reduce((sum,x)=>sum+(Number(x.dailyGain)||0),0);
+            const hasNetResult=Math.abs(netDailyResult)>0.005;
             const fmtImpact=v=>(v>0?'+':'')+Number(v||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+            const fmtContribution=v=>(v>0?'+':'')+Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
             const render=(items,emptyText,tone)=>items.length?items.map(x=>{
                 const name=String(x.asset.name||x.asset.ticker||'Activo');
                 const ticker=String(x.asset.ticker||'');
-                return '<div class="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2"><div class="min-w-0"><p class="truncate text-sm font-bold text-white">'+escapeStrategyHtml(name)+'</p><p class="text-[10px] text-slate-400">'+escapeStrategyHtml(ticker)+'</p></div><p class="shrink-0 text-sm font-extrabold tabular-nums '+tone+'">'+fmtImpact(x.dailyGain)+'</p></div>';
+                const contribution=hasNetResult?(Number(x.dailyGain)||0)/netDailyResult*100:null;
+                const contributionHtml=contribution===null?'':'<p class="mt-0.5 text-[9px] font-semibold text-slate-400">'+fmtContribution(contribution)+' del resultado neto</p>';
+                return '<div class="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2"><div class="min-w-0"><p class="truncate text-sm font-bold text-white">'+escapeStrategyHtml(name)+'</p><p class="text-[10px] text-slate-400">'+escapeStrategyHtml(ticker)+'</p></div><div class="shrink-0 text-right"><p class="text-sm font-extrabold tabular-nums '+tone+'">'+fmtImpact(x.dailyGain)+'</p>'+contributionHtml+'</div></div>';
             }).join(''):'<p class="rounded-lg bg-slate-800/60 p-3 text-xs text-slate-400">'+emptyText+'</p>';
             const positive=[...rows].filter(x=>x.dailyGain>0).sort((a,b)=>b.dailyGain-a.dailyGain).slice(0,3);
             const negative=[...rows].filter(x=>x.dailyGain<0).sort((a,b)=>a.dailyGain-b.dailyGain).slice(0,3);
@@ -8976,7 +8981,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(pos)pos.innerHTML=render(positive,'Ningún activo está aportando en positivo.','text-emerald-300');
             if(neg)neg.innerHTML=render(negative,'Ningún activo está restando al resultado.','text-rose-300');
             const note=document.getElementById('daily-movers-note');
-            if(note)note.textContent=rows.length?'Se muestran hasta tres activos por lado. Solo se incluyen posiciones con cierre anterior disponible.':'No hay datos diarios suficientes para mostrar el desglose.';
+            if(note)note.textContent=rows.length?'Porcentaje calculado sobre el resultado neto de todos los activos con cierre anterior disponible. Un valor negativo resta al resultado.':'No hay datos diarios suficientes para mostrar el desglose.';
         }
         document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDailyMoversModal();});
         function setDailySummaryMode(mode) {
