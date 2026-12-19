@@ -1613,6 +1613,14 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <div class="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
                         <div class="relative w-full h-[260px] sm:h-[340px]"><canvas id="distribution-history-chart"></canvas></div>
                     </div>
+                    <div id="distribution-flows-summary" class="hidden rounded-xl border border-slate-700/60 bg-slate-900/35 px-3 py-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Aportaciones y evolución desde el primer registro</p><span id="distribution-flows-period" class="text-[10px] text-slate-500"></span></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div class="flex items-center justify-between gap-3"><span class="text-xs font-semibold text-blue-300">Acciones</span><span id="distribution-flows-stocks" class="text-xs text-slate-200 text-right">—</span></div>
+                            <div class="flex items-center justify-between gap-3"><span class="text-xs font-semibold text-emerald-300">ETF y ETC</span><span id="distribution-flows-funds" class="text-xs text-slate-200 text-right">—</span></div>
+                        </div>
+                        <p id="distribution-flows-note" class="text-[10px] leading-relaxed text-slate-500">Se registrarán los movimientos a partir de los nuevos puntos históricos.</p>
+                    </div>
                     <p id="distribution-history-note" class="text-[11px] leading-relaxed text-slate-500">La evolución comienza en los puntos históricos guardados. No se inventan datos anteriores.</p>
                 </div>
             </div>
@@ -3506,7 +3514,18 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     group:(/^(ETFS|METALES)$/i.test(String(a.assetType||'').trim())||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(a.name||'')))?'fund':'stock',
                     marketValue:Number(a.marketValue)||0,
                     totalProfit:(Number(a.realizedProfit)||0)+(Number(a.latentProfit)||0)
-                }))
+                })),
+                netContributions:(assetsData||[]).reduce((tot,a)=>{
+                    const type=String(a.assetType||'').trim().toUpperCase();
+                    const group=type==='ETFS'||type==='METALES'||/\b(ETF|ETC|ETN|UCITS)\b/i.test(String(a.name||''))?'fund':'stock';
+                    (a.history||[]).forEach(tx=>{
+                        if(!tx.date||tx.date>today)return;
+                        const qty=Number(tx.qty)||0,price=Number(tx.price)||0,comm=Number(tx.comm)||0;
+                        if(tx.type==='Compra')tot[group]+=qty*price+comm;
+                        else if(tx.type==='Venta')tot[group]-=qty*price-comm;
+                    });
+                    return tot;
+                },{stocks:0,funds:0})
             };
             const existing = history.findIndex(x => x.date === today);
             if (existing >= 0) history[existing] = point;
@@ -8316,6 +8335,8 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 return total>0?{date:point.date,stocksValue:stocks,fundsValue:funds,total,stocks:stocks/total*100,funds:funds/total*100}:null;
             }).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
             const first=points[0]||null;
+            const flowPoints=history.filter(p=>p.netContributions&&Number.isFinite(Number(p.netContributions.stocks))&&Number.isFinite(Number(p.netContributions.funds))).sort((a,b)=>a.date.localeCompare(b.date));
+            const flowFirst=flowPoints[0]||null,flowLast=flowPoints[flowPoints.length-1]||null;
             const fmtPct=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
             const fmtEuro=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:0});
             const fmt=portfolioDistributionMode==='value'?fmtEuro:fmtPct;
@@ -8347,6 +8368,26 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(desc)desc.textContent=portfolioDistributionMode==='value'?'Valor de mercado en euros de cada bloque en cada punto guardado.':'Porcentaje del valor de mercado de cada bloque en cada punto guardado.';
             const note=document.getElementById('distribution-history-note');
             if(note)note.textContent=points.length<2?'El gráfico necesita al menos dos días con puntos guardados. Puedes guardar un punto desde Rentabilidad real de la cartera; al actualizar cotizaciones también se registra automáticamente.':'Los puntos antiguos se clasifican con el tipo actual del activo cuando el registro original no guardaba esa etiqueta. Los nuevos puntos ya conservarán la clasificación de cada activo.';
+            const flowsBox=document.getElementById('distribution-flows-summary');
+            const flowMoney=v=>(v>0?'+':'')+Number(v||0).toLocaleString('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:0});
+            const flowPut=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+            if(flowsBox){
+                const ready=flowFirst&&flowLast&&flowFirst!==flowLast;
+                flowsBox.classList.toggle('hidden',!ready);
+                if(ready){
+                    const stockFlow=Number(flowLast.netContributions.stocks)-Number(flowFirst.netContributions.stocks);
+                    const fundFlow=Number(flowLast.netContributions.funds)-Number(flowFirst.netContributions.funds);
+                    const firstValues=points.find(p=>p.date===flowFirst.date),lastValues=points.filter(p=>p.date<=flowLast.date).slice(-1)[0];
+                    const stockChange=firstValues&&lastValues?lastValues.stocksValue-firstValues.stocksValue:0;
+                    const fundChange=firstValues&&lastValues?lastValues.fundsValue-firstValues.fundsValue:0;
+                    flowPut('distribution-flows-stocks','Aportaciones netas '+flowMoney(stockFlow)+' · cambio de valor '+flowMoney(stockChange-stockFlow));
+                    flowPut('distribution-flows-funds','Aportaciones netas '+flowMoney(fundFlow)+' · cambio de valor '+flowMoney(fundChange-fundFlow));
+                    flowPut('distribution-flows-period','Desde '+new Date(flowFirst.date+'T12:00:00').toLocaleDateString('es-ES'));
+                    flowPut('distribution-flows-note','El cambio de valor es la diferencia entre la variación del valor de mercado y los flujos netos registrados; incluye revalorización y otros efectos. Solo hay desglose desde que se empezó a guardar este dato.');
+                }else{
+                    flowPut('distribution-flows-note','El desglose empezará a mostrarse cuando haya al menos dos puntos guardados con movimientos históricos. No se reconstruyen aportaciones anteriores.');
+                }
+            }
             const canvas=document.getElementById('distribution-history-chart');
             if(!canvas||typeof Chart==='undefined')return;
             if(portfolioDistributionHistoryChart)portfolioDistributionHistoryChart.destroy();
