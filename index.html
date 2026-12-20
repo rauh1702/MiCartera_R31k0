@@ -3958,9 +3958,11 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             const measured=positions.filter(p=>p.dailyChangePct!==null);
             const totalEUR=measured.reduce((sum,p)=>sum+(p.dailyChangeEUR||0),0);
             const base=measured.reduce((sum,p)=>sum+(p.previousCloseEUR*p.shares),0);
-            const benchmarks=window.dailyBenchmarkCache?{
-                generatedAt:window.dailyBenchmarkCache.generatedAt||null,
-                sp500:window.dailyBenchmarkCache.sp500||null,nasdaq100:window.dailyBenchmarkCache.nasdaq100||null
+            const benchmarks=window.dailyBenchmarkCache&&!window.dailyBenchmarkCache.error?{
+                sessionDate:window.dailyBenchmarkCache.sessionDate||null,
+                currency:'EUR',
+                sp500:window.dailyBenchmarkCache.sp??null,
+                nasdaq100:window.dailyBenchmarkCache.ndx??null
             }:null;
             return {
                 generatedAt:new Date().toISOString(),date:new Date().toLocaleDateString('es-ES'),
