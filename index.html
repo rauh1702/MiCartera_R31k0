@@ -1973,34 +1973,33 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <label for="daily-summary-mode" class="hidden sm:inline text-xs font-bold text-slate-600">Mostrar:</label>
                     <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" aria-label="Modo del resumen" class="min-w-0 w-[118px] sm:w-auto rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-800 px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
                     <button type="button" onclick="refreshDailySummary()" id="daily-summary-refresh" aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate sm:mr-2"></i><span class="hidden sm:inline">Actualizar cotizaciones</span></button>
+                    <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="shrink-0 rounded-lg sm:rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 px-2.5 sm:px-3 py-2 sm:py-2.5 text-[10px] sm:text-xs font-black text-slate-950 transition"><i class="fa-solid fa-microchip sm:mr-1"></i><span>Analista Groq</span></button>
+                    <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="shrink-0 rounded-lg sm:rounded-xl border border-cyan-400/60 bg-cyan-950/60 hover:bg-cyan-900 disabled:opacity-50 px-2.5 sm:px-3 py-2 sm:py-2.5 text-[10px] sm:text-xs font-black text-cyan-200 transition"><i class="fa-solid fa-cloud sm:mr-1"></i><span>Analista Cloudflare</span></button>
                     <button type="button" onclick="showDashboardView()" aria-label="Volver a Mi cartera" title="Volver a Mi cartera" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-arrow-left sm:mr-2"></i><span class="hidden sm:inline">Volver a Mi cartera</span></button>
                 </div>
             </div>
-            <div id="daily-ai-panel" class="rounded-2xl border border-cyan-200 bg-gradient-to-br from-slate-950 to-slate-900 p-3 sm:p-4 shadow-sm text-white">
-                <div class="flex flex-wrap items-center justify-between gap-3">
+            <div id="daily-ai-panel" class="hidden rounded-2xl border border-cyan-200 bg-gradient-to-br from-slate-950 to-slate-900 p-3 sm:p-4 shadow-sm text-white">
+                <div class="flex items-center justify-between gap-3">
                     <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[.16em] text-cyan-300">Analista IA · sesión de mercado</p>
                         <p class="mt-1 text-sm font-bold text-white">Lectura de la jornada y perspectivas</p>
-                        <p id="daily-ai-status" class="mt-1 text-[11px] text-slate-400" aria-live="polite">Analiza todos tus activos, sus movimientos y las noticias disponibles.</p>
                     </div>
-                    <div class="flex flex-wrap gap-2 shrink-0">
-                        <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
-                            <i class="fa-solid fa-microchip mr-1"></i>Analizar con Groq · principal
-                        </button>
-                        <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="rounded-xl border border-cyan-400/60 bg-cyan-950/60 hover:bg-cyan-900 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-cyan-200 transition">
-                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar con Cloudflare
-                        </button>
+                    <button id="daily-ai-collapse-button" type="button" onclick="toggleDailyAIResults()" aria-expanded="true" aria-controls="daily-ai-content" class="shrink-0 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-[11px] font-bold text-slate-200 hover:bg-slate-700">
+                        <i id="daily-ai-collapse-icon" class="fa-solid fa-chevron-up mr-1"></i><span id="daily-ai-collapse-label">Plegar</span>
+                    </button>
+                </div>
+                <div id="daily-ai-content" class="mt-3 border-t border-slate-700 pt-3">
+                    <p id="daily-ai-status" class="mb-3 text-[11px] text-slate-400" aria-live="polite">Preparando análisis…</p>
+                    <div id="daily-ai-cloudflare-section" class="hidden">
+                        <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Resultado · Cloudflare</p>
+                        <div id="daily-ai-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
+                        <div id="daily-ai-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
                     </div>
-                </div>
-                <div class="mt-3 border-t border-slate-700 pt-3">
-                    <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Resultado · Cloudflare</p>
-                    <div id="daily-ai-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
-                    <div id="daily-ai-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
-                </div>
-                <div class="mt-3 border-t border-slate-700 pt-3">
-                    <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Resultado · Groq</p>
-                    <div id="daily-ai-groq-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
-                    <div id="daily-ai-groq-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+                    <div id="daily-ai-groq-section" class="hidden">
+                        <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Resultado · Groq</p>
+                        <div id="daily-ai-groq-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
+                        <div id="daily-ai-groq-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+                    </div>
                 </div>
             </div>
             <div class="grid grid-cols-1 gap-2">
@@ -3986,6 +3985,17 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 instruction:'Analiza todos los activos abiertos, sin omitir ninguno. No atribuyas causalidad a noticias salvo que exista relación clara. La previsión debe ser condicional y probabilística, no una certeza.'
             };
         }
+        function toggleDailyAIResults(){
+            const content=document.getElementById('daily-ai-content');
+            const button=document.getElementById('daily-ai-collapse-button');
+            const icon=document.getElementById('daily-ai-collapse-icon');
+            const label=document.getElementById('daily-ai-collapse-label');
+            if(!content||!button)return;
+            const collapsed=content.classList.toggle('hidden');
+            button.setAttribute('aria-expanded',String(!collapsed));
+            if(icon)icon.className='fa-solid '+(collapsed?'fa-chevron-down':'fa-chevron-up')+' mr-1';
+            if(label)label.textContent=collapsed?'Desplegar':'Plegar';
+        }
         async function generateDailyMarketAnalysis(provider="groq"){
             const isGroq=String(provider).toLowerCase()==="groq";
             const button=document.getElementById(isGroq?'daily-ai-groq-button':'daily-ai-button');
@@ -3993,7 +4003,19 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             const status=document.getElementById('daily-ai-status');
             const result=document.getElementById(isGroq?'daily-ai-groq-result':'daily-ai-result');
             const meta=document.getElementById(isGroq?'daily-ai-groq-meta':'daily-ai-meta');
-            if(!button||!status||!result||!meta)return;
+            const panel=document.getElementById('daily-ai-panel');
+            const content=document.getElementById('daily-ai-content');
+            const section=document.getElementById(isGroq?'daily-ai-groq-section':'daily-ai-cloudflare-section');
+            if(!button||!status||!result||!meta||!panel||!content||!section)return;
+            panel.classList.remove('hidden');
+            content.classList.remove('hidden');
+            const collapseButton=document.getElementById('daily-ai-collapse-button');
+            const collapseIcon=document.getElementById('daily-ai-collapse-icon');
+            const collapseLabel=document.getElementById('daily-ai-collapse-label');
+            if(collapseButton)collapseButton.setAttribute('aria-expanded','true');
+            if(collapseIcon)collapseIcon.className='fa-solid fa-chevron-up mr-1';
+            if(collapseLabel)collapseLabel.textContent='Plegar';
+            section.classList.remove('hidden');
             if(!(assetsData||[]).some(a=>(Number(a.shares)||0)>0)){status.textContent='No hay posiciones abiertas para analizar.';return;}
             button.disabled=true;if(otherButton)otherButton.disabled=true;
             const originalButton=button.innerHTML;
@@ -4033,7 +4055,8 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             }catch(error){
                 status.textContent='No se pudo generar el análisis con '+(isGroq?'Groq':'Cloudflare')+': '+String(error.message||error);
             }finally{
-                button.disabled=false;button.innerHTML=originalButton;
+                button.disabled=false;
+                button.innerHTML=isGroq?'<i class="fa-solid fa-microchip sm:mr-1"></i><span>Analista Groq</span>':'<i class="fa-solid fa-cloud sm:mr-1"></i><span>Analista Cloudflare</span>';
                 if(otherButton)otherButton.disabled=false;
             }
         }
