@@ -3804,24 +3804,83 @@ export default {
         }
         valuedPositions.sort((a,b) => b.value - a.value);
         const top3Value = valuedPositions.slice(0,3).reduce((sum,p) => sum + p.value, 0);
+        // Métricas agregadas para que el modelo razone sobre amplitud, contribución y exposición, no solo repita porcentajes.
+        const measuredDaily = data.positions.filter(p => p.dailyChangePct !== null && Number.isFinite(Number(p.dailyChangePct)));
+        const dailyBreadth = { positive: 0, negative: 0, flat: 0, measured: measuredDaily.length };
+        const categoryDaily = {
+          acciones: { marketValueEUR: 0, previousValueEUR: 0, dailyChangeEUR: 0 },
+          ETF: { marketValueEUR: 0, previousValueEUR: 0, dailyChangeEUR: 0 },
+          ETC: { marketValueEUR: 0, previousValueEUR: 0, dailyChangeEUR: 0 }
+        };
+        const dailyImpactPositions = [];
+        for (const p of data.positions) {
+          const pct = p.dailyChangePct === null ? null : Number(p.dailyChangePct);
+          if (pct !== null && Number.isFinite(pct)) {
+            if (pct > 0.05) dailyBreadth.positive++;
+            else if (pct < -0.05) dailyBreadth.negative++;
+            else dailyBreadth.flat++;
+          }
+          const type = String(p.type || "").toUpperCase();
+          const name = String(p.name || "").toUpperCase();
+          const isEtc = /ETC/.test(type) || /ETC/.test(name) || /METALES/.test(type);
+          const isFund = isEtc || /ETF|ETN|UCITS/.test(type) || /ETF|ETN|UCITS/.test(name);
+          const bucket = categoryDaily[isEtc ? "ETC" : isFund ? "ETF" : "acciones"];
+          const marketValue = Number(p.marketValueEUR);
+          const previousValue = Number(p.previousCloseEUR) * Number(p.shares);
+          if (Number.isFinite(marketValue) && marketValue >= 0) bucket.marketValueEUR += marketValue;
+          if (Number.isFinite(previousValue) && previousValue > 0) bucket.previousValueEUR += previousValue;
+          const changeEUR = Number(p.dailyChangeEUR);
+          if (Number.isFinite(changeEUR)) {
+            bucket.dailyChangeEUR += changeEUR;
+            dailyImpactPositions.push({ name: p.name, dailyChangeEUR: changeEUR, dailyChangePct: pct });
+          }
+        }
+        const categoryDailySummary = Object.fromEntries(Object.entries(categoryDaily).map(([k,v]) => [k, {
+          marketValueEUR: Number(v.marketValueEUR.toFixed(2)),
+          weightPct: totalMarketValueEUR > 0 ? Number((v.marketValueEUR / totalMarketValueEUR * 100).toFixed(1)) : null,
+          dailyChangeEUR: Number(v.dailyChangeEUR.toFixed(2)),
+          dailyChangePct: v.previousValueEUR > 0 ? Number((v.dailyChangeEUR / v.previousValueEUR * 100).toFixed(3)) : null
+        }]));
+        const grossDailyMovement = dailyImpactPositions.reduce((sum,p) => sum + Math.abs(p.dailyChangeEUR), 0);
+        dailyImpactPositions.sort((a,b) => Math.abs(b.dailyChangeEUR) - Math.abs(a.dailyChangeEUR));
         data.portfolio = {
           ...(data.portfolio || {}),
           totalMarketValueEUR: Number(totalMarketValueEUR.toFixed(2)),
           categoryMarketValueEUR: Object.fromEntries(Object.entries(categoryTotals).map(([k,v]) => [k, Number(v.toFixed(2))])),
           categoryWeightsPct: Object.fromEntries(Object.entries(categoryTotals).map(([k,v]) => [k, totalMarketValueEUR > 0 ? Number((v / totalMarketValueEUR * 100).toFixed(1)) : null])),
           largestPositions: valuedPositions.slice(0,3).map(p => ({ name: p.name, marketValueEUR: Number(p.value.toFixed(2)), weightPct: totalMarketValueEUR > 0 ? Number((p.value / totalMarketValueEUR * 100).toFixed(1)) : null })),
-          top3ConcentrationPct: totalMarketValueEUR > 0 ? Number((top3Value / totalMarketValueEUR * 100).toFixed(1)) : null
+          top3ConcentrationPct: totalMarketValueEUR > 0 ? Number((top3Value / totalMarketValueEUR * 100).toFixed(1)) : null,
+          dailyBreadth,
+          categoryDailySummary,
+          largestDailyContributors: dailyImpactPositions.slice(0,3).map(p => ({ name: p.name, dailyChangeEUR: Number(p.dailyChangeEUR.toFixed(2)), dailyChangePct: p.dailyChangePct, grossMovementSharePct: grossDailyMovement > 0 ? Number((Math.abs(p.dailyChangeEUR) / grossDailyMovement * 100).toFixed(1)) : null }))
+        };
+        data.analysisLimitations = {
+          multiDayPortfolioHistoryProvided: false,
+          benchmarkWindow: data.benchmarks ? "solo la ventana indicada por la caché; no asumir que es una serie de varios días" : "no disponible",
+          forecastRule: "No afirmar una tendencia de varios días a partir de una sola variación diaria."
         };
         const compact = JSON.stringify(data);
         const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact)))].map(b => b.toString(16).padStart(2,"0")).join("");
-        const cacheKey = "ai:daily-market-analysis:v5:" + digest + ":cloudflare:@cf/meta/llama-3.1-8b-instruct-fast";
+        const cacheKey = "ai:daily-market-analysis:v6:" + digest + ":cloudflare:@cf/meta/llama-3.1-8b-instruct-fast";
         if (env.NEWS_KV) {
           const cached = await env.NEWS_KV.get(cacheKey);
           if (cached) { try { return json({ ...JSON.parse(cached), cached: true }, 200, origin); } catch (_) {} }
         }
         const result = await runConfiguredPortfolioAI(env, "@cf/meta/llama-3.1-8b-instruct-fast", {
           messages: [
-            { role: "system", content: "Eres un analista de mercado independiente, crítico y no complaciente. Responde en español de España, con criterio propio, directo y conciso. Analiza el JSON y NO hagas un repaso activo por activo ni enumeres ticker por ticker. No intentes agradar al inversor ni suavices conclusiones negativas: prioriza exactitud sobre tono positivo. 1) BALANCE DE LA JORNADA: resume resultado global y amplitud real (número/porcentaje de activos positivos, negativos y planos, si esos datos están disponibles). No llames amplitud al valor total de cartera. Explica los movimientos solo con evidencias; distingue correlación de causalidad y no atribuyas subidas o caídas a noticias sin relación demostrable. Una sola sesión no basta para deducir una tendencia. 2) MI OPINIÓN SOBRE LA CARTERA: indica valor de mercado total en euros, pesos por categoría y concentración. Evalúa de forma crítica qué convence y qué preocupa, y explica las consecuencias prácticas de la composición. Compara los pesos actuales con objetivos de distribución únicamente si el JSON contiene objetivos explícitos; cuantifica desviaciones. Si no hay objetivos, dilo claramente y no califiques la cartera de equilibrada, diversificada o razonable sin justificarlo con datos. Examina la concentración de las tres mayores posiciones: usa el porcentaje agregado calculado, explica qué implica que una parte elevada dependa de pocas posiciones y evita etiquetas vagas como «moderada» sin argumento. No confundas valor de mercado con capital invertido, beneficio latente ni valoración fundamental. No inventes objetivos, precios de compra ni datos ausentes. 3) PREVISIÓN 3-5 DÍAS: elige obligatoriamente UN escenario más probable (alcista, lateral/central o bajista), con confianza baja/media/alta. Justifica la elección con señales observables del JSON, evolución reciente, índices y noticias actuales que tengan relación concreta. No uses el resultado de una única sesión como prueba suficiente ni recurras a frases genéricas sobre macroeconomía o geopolítica. Si faltan datos o catalizadores verificables, reconoce esa limitación y baja la confianza; no fabriques una explicación para aparentar certeza. Añade solo un escenario alternativo y la señal concreta que lo activaría. 4) QUÉ VIGILAR: máximo tres señales concretas y relevantes para esta cartera. No recomiendes añadir posiciones por defecto ni incluyas consejos genéricos. No inventes probabilidades numéricas, objetivos, soportes ni resistencias. No des órdenes de compra/venta. Máximo 300 palabras. Cada conclusión importante debe apoyarse en un dato disponible o identificarse expresamente como incertidumbre." },
+            { role: "system", content: "Eres un analista de mercado independiente, crítico y no complaciente. Responde en español de España, con criterio propio, directo y conciso. Usa solo el JSON; no inventes datos, tendencias, noticias, causas ni señales técnicas. No enumeres activos ticker por ticker. Tu tarea es interpretar los datos y extraer consecuencias, no repetirlos.
+
+1) BALANCE DE LA JORNADA: resume el resultado global y la amplitud usando dailyBreadth (número y proporción de activos positivos, negativos y planos). Distingue amplitud por número de activos del impacto económico ponderado. Explica si el resultado depende de unos pocos movimientos: usa largestDailyContributors y su grossMovementSharePct. No atribuyas causalidad a noticias sin relación explícita.
+
+2) OPINIÓN SOBRE LA CARTERA: evalúa la exposición económica real, no solo los porcentajes. Usa pesos por categoría, categoríaDailySummary, concentración de las tres mayores posiciones y mayores contribuyentes diarios. Explica qué riesgos concretos introduce esa estructura (dependencia de pocas posiciones, predominio de acciones, exposición a fondos/ETC y posible solapamiento solo si los datos lo demuestran). Diferencia diversificación por número de activos de diversificación real por exposición. Compara con objetivos únicamente si están incluidos expresamente en el JSON; si no, no inventes un objetivo. No llames equilibrada, diversificada o razonable a la cartera sin demostrarlo. No confundas valor de mercado, capital invertido, resultado latente y valoración fundamental.
+
+3) PREVISIÓN 3-5 DÍAS: elige un único escenario más probable (alcista, lateral/central o bajista) y confianza baja/media/alta. Basa la lectura en señales disponibles: comportamiento relativo frente a S&P 500/Nasdaq 100, amplitud y concentración del movimiento, categorías que aportan o restan y noticias recientes con fecha y relación verificable con la cartera. Comprueba si las noticias son realmente recientes y relevantes; una noticia sin símbolo relacionado o sin conexión clara no es catalizador. IMPORTANTE: el JSON no contiene una serie histórica multidiaria de la cartera. Por tanto, no afirmes que existe una tendencia reciente ni extrapoles la sesión actual a 3-5 días. Si solo hay datos de una sesión y no hay catalizadores concretos, reconoce que la previsión tiene fundamento limitado y asigna confianza baja; elige el escenario más prudente que mejor encaje con las señales, sin fingir precisión.
+
+Incluye un solo escenario alternativo y una señal ANTICIPATORIA que lo activaría (por ejemplo, deterioro conjunto y sostenido de los índices frente a la cartera, pérdida de amplitud o noticias verificadas adversas sobre una exposición relevante). No uses como señal una caída que ya haya ocurrido ni frases circulares como «si baja, escenario bajista».
+
+4) QUÉ VIGILAR: máximo tres indicadores distintos, medibles y útiles para esta cartera: evolución relativa de índices, amplitud/concentración de movimientos y próximos catalizadores noticiosos confirmados. No repitas la misma advertencia con otras palabras ni confundas el índice S&P 500 con una posición de la cartera. Si mencionas un índice, identifícalo expresamente como referencia externa.
+
+No des órdenes de compra/venta, no inventes probabilidades numéricas, objetivos, soportes ni resistencias. Máximo 300 palabras. Cada conclusión importante debe apoyarse en un dato concreto o identificarse como incertidumbre. Si los datos no permiten una previsión sólida, dilo claramente en vez de rellenar con generalidades." },
             { role: "user", content: "Interpreta la jornada y emite una opinión razonada sobre el valor y la estructura actual de mi cartera. No enumeres activos individualmente. Elige el escenario más probable para los próximos 3-5 días y justifica tu elección. Datos JSON:\n" + compact }
           ],
           max_tokens: 700
