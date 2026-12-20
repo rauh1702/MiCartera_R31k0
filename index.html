@@ -510,14 +510,18 @@
             }
         }
 
-        /* Aprovechar mejor el espacio vertical entre el menú y el contenido */
-        header > div { gap:8px !important; padding-top:8px !important; padding-bottom:8px !important; }
-        #mainMenu.r31-horizontal-menu { margin-top:0 !important; }
-        main.max-w-7xl { padding-top:9px !important; }
+        /* Compactar de forma notable la cabecera y acercar el contenido al menú */
+        header > div { gap:3px !important; padding-top:5px !important; padding-bottom:2px !important; }
+        #mainMenu.r31-horizontal-menu { margin-top:0 !important; margin-bottom:0 !important; }
+        #headerToolbar { margin-top:0 !important; }
+        main.max-w-7xl { padding-top:0 !important; }
+        main.max-w-7xl > #dashboard-view { margin-top:0 !important; }
         @media (max-width:640px) {
-            header > div { gap:6px !important; padding-top:7px !important; padding-bottom:7px !important; }
-            #mainMenu.r31-horizontal-menu { margin-top:0 !important; }
-            main.max-w-7xl { padding-top:6px !important; }
+            header > div { gap:3px !important; padding-top:4px !important; padding-bottom:1px !important; }
+            #mainMenu.r31-horizontal-menu { margin-top:0 !important; margin-bottom:0 !important; }
+            #headerToolbar { margin-top:0 !important; }
+            main.max-w-7xl { padding-top:0 !important; }
+            main.max-w-7xl > #dashboard-view { margin-top:0 !important; }
         }
 
     </style>
