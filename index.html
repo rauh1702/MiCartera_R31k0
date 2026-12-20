@@ -1984,11 +1984,11 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         <p id="daily-ai-status" class="mt-1 text-[11px] text-slate-400" aria-live="polite">Analiza todos tus activos, sus movimientos y las noticias disponibles.</p>
                     </div>
                     <div class="flex flex-wrap gap-2 shrink-0">
-                        <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
-                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar con Cloudflare
+                        <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
+                            <i class="fa-solid fa-microchip mr-1"></i>Analizar con Groq · principal
                         </button>
-                        <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="rounded-xl border border-emerald-400/60 bg-emerald-950/60 hover:bg-emerald-900 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-emerald-200 transition">
-                            <i class="fa-solid fa-microchip mr-1"></i>Analizar con Groq
+                        <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="rounded-xl border border-cyan-400/60 bg-cyan-950/60 hover:bg-cyan-900 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-cyan-200 transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar con Cloudflare
                         </button>
                     </div>
                 </div>
@@ -3986,7 +3986,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 instruction:'Analiza todos los activos abiertos, sin omitir ninguno. No atribuyas causalidad a noticias salvo que exista relación clara. La previsión debe ser condicional y probabilística, no una certeza.'
             };
         }
-        async function generateDailyMarketAnalysis(provider="cloudflare"){
+        async function generateDailyMarketAnalysis(provider="groq"){
             const isGroq=String(provider).toLowerCase()==="groq";
             const button=document.getElementById(isGroq?'daily-ai-groq-button':'daily-ai-button');
             const otherButton=document.getElementById(isGroq?'daily-ai-button':'daily-ai-groq-button');
