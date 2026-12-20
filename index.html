@@ -1433,6 +1433,20 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
           #daily-summary-view table th,
           #daily-summary-view table td { padding:9px 8px !important; }
         }
+
+        /* Separación real entre la barra de búsqueda del header y los filtros del dashboard */
+        #dashboard-view > section:first-child {
+            margin-top: 30px !important;
+        }
+        #dashboard-view .portfolio-filters-row {
+            margin-top: 0 !important;
+        }
+        @media (max-width:640px) {
+            #dashboard-view > section:first-child {
+                margin-top: 24px !important;
+            }
+        }
+
 </style>
         <section id="company-deep-dive-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
