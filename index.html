@@ -4056,7 +4056,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 status.textContent='No se pudo generar el análisis con '+(isGroq?'Groq':'Cloudflare')+': '+String(error.message||error);
             }finally{
                 button.disabled=false;
-                button.innerHTML=isGroq?'<i class="fa-solid fa-microchip sm:mr-1"></i><span>Analista Groq</span>':'<i class="fa-solid fa-cloud sm:mr-1"></i><span>Analista Cloudflare</span>';
+                button.innerHTML=isGroq?'<i class="fa-solid fa-microchip sm:mr-1"></i><span class="hidden sm:inline">Analista Groq</span>':'<i class="fa-solid fa-cloud sm:mr-1"></i><span class="hidden sm:inline">Analista Cloudflare</span>';
                 if(otherButton)otherButton.disabled=false;
             }
         }
