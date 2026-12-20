@@ -509,7 +509,18 @@
                 text-align: right;
             }
         }
-</style>
+
+        /* Aprovechar mejor el espacio vertical entre el menú y el contenido */
+        header > div { gap:8px !important; padding-top:8px !important; padding-bottom:8px !important; }
+        #mainMenu.r31-horizontal-menu { margin-top:0 !important; }
+        main.max-w-7xl { padding-top:9px !important; }
+        @media (max-width:640px) {
+            header > div { gap:6px !important; padding-top:7px !important; padding-bottom:7px !important; }
+            #mainMenu.r31-horizontal-menu { margin-top:0 !important; }
+            main.max-w-7xl { padding-top:6px !important; }
+        }
+
+    </style>
 <style id="r31-analysis-dark-theme">
 
     /* Tema oscuro coherente con Comparativa de mercado en Riesgo, Simulador y Rentabilidad */
