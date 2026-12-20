@@ -210,7 +210,7 @@
 
 
         /* Filtros desplegables alineados en una misma fila */
-        .portfolio-filters-row { display:flex; align-items:center; gap:14px; flex-wrap:nowrap; }
+        .portfolio-filters-row { display:flex; align-items:center; gap:14px; flex-wrap:nowrap; margin-top:16px; }
         .portfolio-filter { display:flex; align-items:center; gap:9px; min-width:0; }
         .portfolio-filter-select { min-width:190px; max-width: min(320px, 42vw); padding:9px 34px 9px 12px; border:1px solid #cbd5e1; border-radius:11px; background:#fff; color:#1e293b; font-size:12px; font-weight:600; outline:none; }
         .portfolio-filter-select:focus { border-color:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.15); }
@@ -220,7 +220,7 @@
         #daily-summary-view table thead th:first-child { position:sticky; left:0; z-index:5; background:#f8fafc; box-shadow:3px 0 6px rgba(15,23,42,.10); }
         #dashboard-view > section.glass-card table thead th:first-child { position:sticky; left:0; z-index:5; background:#f1f5f9; box-shadow:3px 0 6px rgba(15,23,42,.10); }
         @media (max-width:640px) {
-            .portfolio-filters-row { gap:8px; width:100%; }
+            .portfolio-filters-row { gap:8px; width:100%; margin-top:14px; }
             .portfolio-filter { flex:1 1 0; min-width:0; flex-direction:column; align-items:stretch; gap:4px; }
             .portfolio-filter label { font-size:10px !important; }
             .portfolio-filter-select { width:100%; min-width:0; max-width:none; padding:9px 25px 9px 8px; font-size:10px; }
