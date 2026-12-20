@@ -3854,6 +3854,18 @@ export default {
           categoryDailySummary,
           largestDailyContributors: dailyImpactPositions.slice(0,3).map(p => ({ name: p.name, dailyChangeEUR: Number(p.dailyChangeEUR.toFixed(2)), dailyChangePct: p.dailyChangePct, grossMovementSharePct: grossDailyMovement > 0 ? Number((Math.abs(p.dailyChangeEUR) / grossDailyMovement * 100).toFixed(1)) : null }))
         };
+        const benchmarkData = data.benchmarks || null;
+        const portfolioDailyPct = Number(data.portfolio?.dailyResultPct);
+        const benchmarkComparison = benchmarkData && Number.isFinite(portfolioDailyPct) ? {
+          sessionDate: benchmarkData.sessionDate || null,
+          currency: benchmarkData.currency || "EUR",
+          portfolioDailyPct: Number(portfolioDailyPct.toFixed(3)),
+          sp500DailyPct: Number.isFinite(Number(benchmarkData.sp500)) ? Number(Number(benchmarkData.sp500).toFixed(3)) : null,
+          nasdaq100DailyPct: Number.isFinite(Number(benchmarkData.nasdaq100)) ? Number(Number(benchmarkData.nasdaq100).toFixed(3)) : null,
+          excessVsSP500Pp: Number.isFinite(Number(benchmarkData.sp500)) ? Number((portfolioDailyPct - Number(benchmarkData.sp500)).toFixed(3)) : null,
+          excessVsNasdaq100Pp: Number.isFinite(Number(benchmarkData.nasdaq100)) ? Number((portfolioDailyPct - Number(benchmarkData.nasdaq100)).toFixed(3)) : null
+        } : null;
+        data.benchmarkComparison = benchmarkComparison;
         data.analysisLimitations = {
           multiDayPortfolioHistoryProvided: false,
           benchmarkWindow: data.benchmarks ? "solo la ventana indicada por la caché; no asumir que es una serie de varios días" : "no disponible",
@@ -3861,7 +3873,7 @@ export default {
         };
         const compact = JSON.stringify(data);
         const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact)))].map(b => b.toString(16).padStart(2,"0")).join("");
-        const cacheKey = "ai:daily-market-analysis:v6:" + digest + ":cloudflare:@cf/meta/llama-3.1-8b-instruct-fast";
+        const cacheKey = "ai:daily-market-analysis:v7:" + digest + ":cloudflare:@cf/meta/llama-3.1-8b-instruct-fast";
         if (env.NEWS_KV) {
           const cached = await env.NEWS_KV.get(cacheKey);
           if (cached) { try { return json({ ...JSON.parse(cached), cached: true }, 200, origin); } catch (_) {} }
