@@ -1968,13 +1968,13 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Resumen diario</h2>
                     <p class="text-xs text-slate-500 mt-1">Rentabilidad acumulada o movimiento de la sesión.</p>
                 </div>
-                <div class="flex flex-nowrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 min-w-0">
+                <div id="daily-summary-toolbar" class="flex flex-nowrap items-center justify-between sm:justify-end gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
                     <button type="button" id="daily-concentration-indicator" onclick="showDailyConcentrationDetails()" aria-label="Concentración del resultado diario" title="Concentración del resultado diario" class="portfolio-quality-indicator shrink-0"><span id="daily-concentration-dot" class="portfolio-quality-dot pending"></span></button>
                     <label for="daily-summary-mode" class="hidden sm:inline text-xs font-bold text-slate-600">Mostrar:</label>
-                    <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" aria-label="Modo del resumen" class="min-w-0 w-[118px] sm:w-auto rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-800 px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
+                    <select id="daily-summary-mode" onchange="setDailySummaryMode(this.value)" aria-label="Modo del resumen" class="min-w-0 w-[142px] sm:w-auto rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-800 px-2 sm:px-3 py-2 sm:py-2.5 text-[11px] sm:text-sm font-bold"><option value="purchase">Desde la compra</option><option value="daily">Variación del día</option></select>
                     <button type="button" onclick="refreshDailySummary()" id="daily-summary-refresh" aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-rotate sm:mr-2"></i><span class="hidden sm:inline">Actualizar cotizaciones</span></button>
-                    <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="shrink-0 rounded-lg sm:rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 px-2.5 sm:px-3 py-2 sm:py-2.5 text-[10px] sm:text-xs font-black text-slate-950 transition"><i class="fa-solid fa-microchip sm:mr-1"></i><span>Analista Groq</span></button>
-                    <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="shrink-0 rounded-lg sm:rounded-xl border border-cyan-400/60 bg-cyan-950/60 hover:bg-cyan-900 disabled:opacity-50 px-2.5 sm:px-3 py-2 sm:py-2.5 text-[10px] sm:text-xs font-black text-cyan-200 transition"><i class="fa-solid fa-cloud sm:mr-1"></i><span>Analista Cloudflare</span></button>
+                    <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" aria-label="Analista Groq" title="Analista Groq" class="shrink-0 h-9 w-9 sm:h-auto sm:w-auto flex items-center justify-center rounded-lg sm:rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 p-0 sm:px-3 sm:py-2.5 text-[10px] sm:text-xs font-black text-slate-950 transition"><i class="fa-solid fa-microchip sm:mr-1"></i><span class="hidden sm:inline">Analista Groq</span></button>
+                    <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" aria-label="Analista Cloudflare" title="Analista Cloudflare" class="shrink-0 h-9 w-9 sm:h-auto sm:w-auto flex items-center justify-center rounded-lg sm:rounded-xl border border-cyan-400/60 bg-cyan-950/60 hover:bg-cyan-900 disabled:opacity-50 p-0 sm:px-3 sm:py-2.5 text-[10px] sm:text-xs font-black text-cyan-200 transition"><i class="fa-solid fa-cloud sm:mr-1"></i><span class="hidden sm:inline">Analista Cloudflare</span></button>
                     <button type="button" onclick="showDashboardView()" aria-label="Volver a Mi cartera" title="Volver a Mi cartera" class="shrink-0 h-9 w-9 sm:w-auto sm:h-auto flex items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 sm:px-4 sm:py-2.5 text-sm font-bold"><i class="fa-solid fa-arrow-left sm:mr-2"></i><span class="hidden sm:inline">Volver a Mi cartera</span></button>
                 </div>
             </div>
@@ -9662,9 +9662,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         async function refreshDailySummary() {
             const btn = document.getElementById('daily-summary-refresh');
-            if (btn) { btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-2"></i>Actualizando...'; }
+            if (btn) { btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>'; }
             try { await Promise.all([fetchGoogleFinancePrices(),refreshDailyBenchmarks(true)]); }
-            finally { renderDailySummary(); if (btn) { btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-rotate mr-2"></i>Actualizar cotizaciones'; } }
+            finally { renderDailySummary(); if (btn) { btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-rotate sm:mr-2"></i><span class="hidden sm:inline">Actualizar cotizaciones</span>'; } }
         }
         function populateStrategyAssets() {
             const select = document.getElementById('strategy-asset'); if (!select) return;
