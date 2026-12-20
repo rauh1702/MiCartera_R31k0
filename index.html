@@ -9184,10 +9184,12 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     const previous=dates[dates.length-2], latest=dates[dates.length-1];
                     const eurReturn=(map)=>(((map.get(latest)/fxMap.get(latest))/(map.get(previous)/fxMap.get(previous)))-1)*100;
                     dailyBenchmarkCache={sp:eurReturn(spMap),ndx:eurReturn(ndxMap),updatedAt:Date.now(),sessionDate:latest};
+                    window.dailyBenchmarkCache=dailyBenchmarkCache;
                     return dailyBenchmarkCache;
                 } catch(error) {
                     console.warn('No se pudieron actualizar los índices del resumen diario:',error);
                     dailyBenchmarkCache={error:true,updatedAt:Date.now(),detail:error?.message||'Error desconocido'};
+                    window.dailyBenchmarkCache=dailyBenchmarkCache;
                     return dailyBenchmarkCache;
                 } finally {
                     dailyBenchmarkRequest=null;
