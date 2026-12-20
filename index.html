@@ -1434,7 +1434,10 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
           #daily-summary-view table td { padding:9px 8px !important; }
         }
 
-        /* Separación real entre la barra de búsqueda del header y los filtros del dashboard */
+        /* Separación entre menú, buscador y filtros: bajar buscador en escritorio sin alterar el hueco con los selectores */
+        @media (min-width:641px) {
+            #headerToolbar { margin-top:12px !important; }
+        }
         #dashboard-view > section:first-child {
             margin-top: 30px !important;
         }
@@ -1447,7 +1450,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
             }
         }
 
-</style>
+        </style>
         <section id="company-deep-dive-view" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div><h2 class="mt-1 text-2xl sm:text-3xl font-black text-white">Análisis profundo de empresa</h2><p class="mt-1 text-sm text-slate-300">Combina fundamentales públicos, tu posición, operaciones registradas, riesgos observables y noticias disponibles.</p></div>
