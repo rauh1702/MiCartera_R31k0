@@ -1983,12 +1983,25 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                         <p class="mt-1 text-sm font-bold text-white">Lectura de la jornada y perspectivas</p>
                         <p id="daily-ai-status" class="mt-1 text-[11px] text-slate-400" aria-live="polite">Analiza todos tus activos, sus movimientos y las noticias disponibles.</p>
                     </div>
-                    <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis()" class="shrink-0 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
-                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar jornada
-                    </button>
+                    <div class="flex flex-wrap gap-2 shrink-0">
+                        <button id="daily-ai-button" type="button" onclick="generateDailyMarketAnalysis('cloudflare')" class="rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-950 transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar con Cloudflare
+                        </button>
+                        <button id="daily-ai-groq-button" type="button" onclick="generateDailyMarketAnalysis('groq')" class="rounded-xl border border-emerald-400/60 bg-emerald-950/60 hover:bg-emerald-900 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-emerald-200 transition">
+                            <i class="fa-solid fa-microchip mr-1"></i>Analizar con Groq
+                        </button>
+                    </div>
                 </div>
-                <div id="daily-ai-result" class="hidden mt-3 border-t border-slate-700 pt-3 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
-                <div id="daily-ai-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+                <div class="mt-3 border-t border-slate-700 pt-3">
+                    <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Resultado · Cloudflare</p>
+                    <div id="daily-ai-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
+                    <div id="daily-ai-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+                </div>
+                <div class="mt-3 border-t border-slate-700 pt-3">
+                    <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Resultado · Groq</p>
+                    <div id="daily-ai-groq-result" class="hidden mt-2 text-[13px] leading-6 text-slate-200 whitespace-pre-wrap break-words"></div>
+                    <div id="daily-ai-groq-meta" class="hidden mt-2 text-[10px] text-slate-500"></div>
+                </div>
             </div>
             <div class="grid grid-cols-1 gap-2">
                 <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -3973,17 +3986,25 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 instruction:'Analiza todos los activos abiertos, sin omitir ninguno. No atribuyas causalidad a noticias salvo que exista relación clara. La previsión debe ser condicional y probabilística, no una certeza.'
             };
         }
-        async function generateDailyMarketAnalysis(){
-            const button=document.getElementById('daily-ai-button'),status=document.getElementById('daily-ai-status');
-            const result=document.getElementById('daily-ai-result'),meta=document.getElementById('daily-ai-meta');
+        async function generateDailyMarketAnalysis(provider="cloudflare"){
+            const isGroq=String(provider).toLowerCase()==="groq";
+            const button=document.getElementById(isGroq?'daily-ai-groq-button':'daily-ai-button');
+            const otherButton=document.getElementById(isGroq?'daily-ai-button':'daily-ai-groq-button');
+            const status=document.getElementById('daily-ai-status');
+            const result=document.getElementById(isGroq?'daily-ai-groq-result':'daily-ai-result');
+            const meta=document.getElementById(isGroq?'daily-ai-groq-meta':'daily-ai-meta');
             if(!button||!status||!result||!meta)return;
             if(!(assetsData||[]).some(a=>(Number(a.shares)||0)>0)){status.textContent='No hay posiciones abiertas para analizar.';return;}
-            button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-1"></i>Analizando…';
-            status.textContent='Revisando todos los activos, movimientos y noticias disponibles…';result.classList.add('hidden');meta.classList.add('hidden');
+            button.disabled=true;if(otherButton)otherButton.disabled=true;
+            const originalButton=button.innerHTML;
+            button.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-1"></i>Analizando…';
+            status.textContent='Analizando la misma fotografía de cartera con '+(isGroq?'Groq':'Cloudflare')+'…';
+            result.classList.add('hidden');meta.classList.add('hidden');
             try{
                 const payload=buildDailyMarketAnalysisPayload();
-                const requestData={...payload,_ai:getAIRequestConfig("portfolio")};
-                // Mantener todas las posiciones y reducir noticias si el cuerpo se acerca al límite de 24 KB.
+                const baseAIConfig=getAIRequestConfig("portfolio")||{};
+                const requestData={...payload,_ai:{...baseAIConfig,provider:isGroq?'groq':'cloudflare',model:isGroq?'openai/gpt-oss-120b':'@cf/meta/llama-3.1-8b-instruct-fast'}};
+                // Mantener exactamente el mismo conjunto de posiciones y noticias; solo se recortan noticias si hiciera falta.
                 let requestBody=JSON.stringify(requestData);
                 while(new TextEncoder().encode(requestBody).length>22000 && payload.news.length){
                     payload.news.pop();
@@ -3993,25 +4014,28 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     throw new Error('Los datos de las posiciones siguen siendo demasiado grandes. Reduce el número de campos de información adicional e inténtalo de nuevo.');
                 }
                 const response=await fetch(ASSET_NEWS_WORKER+'/ai/daily-market-analysis',{
-                    method:'POST',headers:{'Content-Type':'application/json'},
-                    body:requestBody
+                    method:'POST',headers:{'Content-Type':'application/json'},body:requestBody
                 });
                 const data=await response.json().catch(()=>({}));
                 if(!response.ok)throw new Error(data.error||'Servicio IA HTTP '+response.status);
                 result.textContent=data.analysis||'El motor IA no devolvió un análisis.';
                 result.classList.remove('hidden');
                 const stamp=new Date(data.generatedAt||Date.now()).toLocaleString('es-ES');
-                meta.textContent='Generado: '+stamp+' · '+formatAIModelLabel(data)+(data.fallbackFrom?' · motor de respaldo':'')+
+                meta.textContent='Generado: '+stamp+' · '+formatAIModelLabel(data)+(data.cached?' · caché':'')+
                     ' · '+payload.portfolio.measuredCount+'/'+payload.portfolio.positionCount+' activos con variación diaria';
                 meta.classList.remove('hidden');
-                status.textContent='Análisis completado.';
+                status.textContent='Análisis de '+(isGroq?'Groq':'Cloudflare')+' completado.';
                 try{
                     const history=JSON.parse(localStorage.getItem(DAILY_AI_HISTORY_KEY)||'[]');
-                    history.unshift({date:data.generatedAt||new Date().toISOString(),analysis:data.analysis||'',provider:data.provider||'',model:data.model||'',portfolio:payload.portfolio});
+                    history.unshift({date:data.generatedAt||new Date().toISOString(),analysis:data.analysis||'',provider:data.provider||provider,model:data.model||'',portfolio:payload.portfolio});
                     localStorage.setItem(DAILY_AI_HISTORY_KEY,JSON.stringify(history.slice(0,30)));
                 }catch(_){}
-            }catch(error){status.textContent='No se pudo generar el análisis: '+String(error.message||error);}
-            finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Analizar jornada';}
+            }catch(error){
+                status.textContent='No se pudo generar el análisis con '+(isGroq?'Groq':'Cloudflare')+': '+String(error.message||error);
+            }finally{
+                button.disabled=false;button.innerHTML=originalButton;
+                if(otherButton)otherButton.disabled=false;
+            }
         }
 
         function buildPortfolioAnalystPayload(){
