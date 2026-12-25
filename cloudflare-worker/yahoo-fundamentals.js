@@ -3073,10 +3073,10 @@ export default {
         const response=await fetch(pages[isin],{headers:{"User-Agent":"Mozilla/5.0 (compatible; MiCartera/1.0)","Accept":"text/html"},cf:{cacheTtl:21600,cacheEverything:true}});
         if(!response.ok) throw new Error("Fuente de composición HTTP "+response.status);
         const html=await response.text();
-        const table=html.match(/<table[\\s\\S]*?<\\/table>/i);
+        const table=html.match(/<table[\s\S]*?<\/table>/i);
         if(!table) throw new Error("No se encontró la tabla de posiciones.");
-        const strip=v=>String(v||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").replace(/&#39;|&#x27;/g,"'").replace(/&quot;/g,'"').replace(/\\s+/g," ").trim();
-        const rows=[...table[0].matchAll(/<tr\\b[^>]*>([\\s\\S]*?)<\\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map(c=>strip(c[1])));
+        const strip=v=>String(v||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").replace(/&#39;|&#x27;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g," ").trim();
+        const rows=[...table[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>strip(c[1])));
         const header=rows.findIndex(r=>r.some(x=>/ticker/i.test(x))&&r.some(x=>/poids|weight/i.test(x)));
         if(header<0) throw new Error("No se reconocieron las columnas de composición.");
         const heads=rows[header].map(x=>x.toLowerCase());
@@ -3084,7 +3084,7 @@ export default {
         const ni=col(["name","nom"]),ti=col(["ticker"]),wi=col(["poids","weight"]),si=col(["secteur","sector"]),ci=col(["pays","country"]);
         const holdings=rows.slice(header+1).map(row=>({name:row[ni]||"",symbol:row[ti]||"",weight:Number(String(row[wi]||"").replace("%","").replace(",", ".")),sector:row[si]||"",countryCode:row[ci]||""})).filter(h=>h.name&&h.weight>0);
         if(holdings.length<50) throw new Error("La composición recibida está incompleta ("+holdings.length+" posiciones).");
-        const asOf=(html.match(/(?:holdings|positions|composition)[^<]{0,80}(?:as of|au|at)\\s*([^<|]+)/i)||[])[1]||null;
+        const asOf=(html.match(/(?:holdings|positions|composition)[^<]{0,80}(?:as of|au|at)\s*([^<|]+)/i)||[])[1]||null;
         return json({isin,holdings,asOf:asOf?strip(asOf):null,count:holdings.length,source:"Etflytics · composición del emisor"},200,origin);
       } catch(error) {
         return json({error:String(error?.message||error),isin},502,origin);
