@@ -7860,6 +7860,14 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                                 if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));
                             }
                         }
+                        const fundAsset=positions.find(a=>riskYahooSymbol(a)===symbol);
+                        const fundIsin=String(fundAsset&&fundAsset.isin||"").toUpperCase();
+                        if(["IE00BFMXXD54","IE00BMFKG444"].includes(fundIsin)){
+                            try{
+                                const full=await fetchJsonWithTimeout(RISK_LOOKTHROUGH_WORKER+"/fund-holdings?isin="+encodeURIComponent(fundIsin),30000);
+                                if(full&&Array.isArray(full.holdings)&&full.holdings.length>=50)result={...(result||{}),fullHoldings:full.holdings,fullHoldingsAsOf:full.asOf,fullHoldingsCount:full.count,fullHoldingsSource:full.source};
+                            }catch(e){console.warn("No se pudo cargar la composición completa de "+fundIsin,e);}
+                        }
                         riskLookthroughCache[symbol]=result;
                         renderRiskLookthrough();
                     }
