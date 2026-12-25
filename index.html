@@ -10467,24 +10467,42 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         worldMapSet('world-map-selected-badge',row?worldMapPct(row.value/(worldMapRows.reduce((n,x)=>n+x.value,0)+(worldMapLastData?worldMapLastData.unassignedValue:0))*100)+' cartera':'Sin selección');
         if(!row){box.innerHTML='<p class="text-sm text-slate-400">No hay una exposición geográfica atribuida a ese país.</p>';return;}
         const total=worldMapLastData?worldMapLastData.total:0;
-        const grouped=new Map();
-        const companyKey=item=>{
-            const clean=worldMapNorm(item.name).replace(/(incorporated|corporation|corp|limited|ltd|company|co|plc|sa|ag|nv|se)$/g,'');
-            if(clean.length>2)return 'name:'+clean;
-            const ticker=String(item.ticker||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-            if(ticker)return 'ticker:'+ticker;
-            return 'isin:'+String(item.isin||'').toUpperCase();
+        const grouped=new Map(),aliasIndex=new Map();
+        const companyAliases=item=>{
+            const aliases=[];
+            const ticker=String(item.ticker||'').toUpperCase().trim();
+            const tickerBase=ticker.split(/[ .:/_-]/)[0].replace(/[^A-Z0-9]/g,'');
+            if(tickerBase.length>=2)aliases.push('ticker:'+tickerBase);
+            const isin=String(item.isin||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+            if(isin)aliases.push('isin:'+isin);
+            const clean=worldMapNorm(item.name)
+                .replace(/(incorporated|corporation|corp|limited|ltd|company|plc|commonstock|ordinaryshares|shares|holding|holdings|class[a-z]?|com)$/g,'')
+                .replace(/(inc|co|sa|ag|nv|se)$/g,'');
+            if(clean.length>2)aliases.push('name:'+clean);
+            return [...new Set(aliases)];
         };
         row.items.forEach(item=>{
-            const key=companyKey(item);
-            if(!grouped.has(key))grouped.set(key,{...item,sources:new Set([item.detail].filter(Boolean)),tickers:new Set([item.ticker].filter(Boolean)),isins:new Set([item.isin].filter(Boolean))});
-            else{
-                const current=grouped.get(key);
-                current.value+=item.value;current.capital+=item.capital;
-                if(item.detail)current.sources.add(item.detail);
-                if(item.ticker)current.tickers.add(item.ticker);
-                if(item.isin)current.isins.add(item.isin);
+            const aliases=companyAliases(item);
+            const matches=[...new Set(aliases.map(alias=>aliasIndex.get(alias)).filter(Boolean))];
+            let current=matches.shift();
+            if(!current){
+                current={...item,value:0,capital:0,sources:new Set(),tickers:new Set(),isins:new Set()};
+                grouped.set(current,current);
             }
+            for(const other of matches){
+                if(other===current)continue;
+                current.value+=other.value;current.capital+=other.capital;
+                other.sources.forEach(x=>current.sources.add(x));
+                other.tickers.forEach(x=>current.tickers.add(x));
+                other.isins.forEach(x=>current.isins.add(x));
+                grouped.delete(other);
+                for(const [alias,group] of aliasIndex)if(group===other)aliasIndex.set(alias,current);
+            }
+            current.value+=item.value;current.capital+=item.capital;
+            if(item.detail)current.sources.add(item.detail);
+            if(item.ticker)current.tickers.add(item.ticker);
+            if(item.isin)current.isins.add(item.isin);
+            aliases.forEach(alias=>aliasIndex.set(alias,current));
         });
         const detailItems=[...grouped.values()].map(item=>({...item,ticker:[...item.tickers].join(' / ')})).sort((a,b)=>b.value-a.value);
         box.innerHTML='<div class="grid grid-cols-2 gap-2 mb-3"><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Valor atribuido</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.value)+'</p><p class="text-[10px] text-emerald-300">'+worldMapPct(total?row.value/total*100:0)+' de cartera</p></div><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Capital invertido asignado</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.capital)+'</p><p class="text-[10px] text-slate-400">Coste FIFO prorrateado</p></div></div>'+
