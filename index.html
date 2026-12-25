@@ -10354,7 +10354,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(!countries.has(canonical))countries.set(canonical,{name:canonical,value:0,capital:0,items:[]});
             const row=countries.get(canonical);
             row.value+=value;row.capital+=Math.max(0,capital);
-            row.items.push({name:a.name||a.ticker||a.symbol||'Activo',ticker:a.ticker||a.symbol||a.isin||'',type:worldMapIsFund(a)?'ETF / índice':'Empresa',value,capital:Math.max(0,capital),detail:detail||''});
+            row.items.push({name:a.name||a.ticker||a.symbol||'Activo',ticker:a.ticker||a.symbol||'',isin:a.isin||'',type:worldMapIsFund(a)?'ETF / índice':'Empresa',value,capital:Math.max(0,capital),detail:detail||''});
             assignedValue+=value;assignedCapital+=Math.max(0,capital);
             return true;
         };
@@ -10364,7 +10364,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             unassigned.push({name:a.name||a.ticker||'Activo',ticker:a.ticker||a.symbol||a.isin||'',value,capital:Math.max(0,capital),reason:reason||'País no identificado'});
         };
         const addConstituent=(country,value,capital,holding,fundName)=>{
-            const company={name:holding.name||holding.symbol||'Empresa del ETF',ticker:holding.symbol||'',assetType:'stock'};
+            const company={name:holding.name||holding.symbol||'Empresa del ETF',ticker:holding.symbol||'',isin:holding.isin||'',assetType:'stock'};
             return add(country,value,capital,company,'Componente de '+fundName);
         };
         for(const a of positions){
@@ -10468,12 +10468,25 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         if(!row){box.innerHTML='<p class="text-sm text-slate-400">No hay una exposición geográfica atribuida a ese país.</p>';return;}
         const total=worldMapLastData?worldMapLastData.total:0;
         const grouped=new Map();
+        const companyKey=item=>{
+            const clean=worldMapNorm(item.name).replace(/(incorporated|corporation|corp|limited|ltd|company|co|plc|sa|ag|nv|se)$/g,'');
+            if(clean.length>2)return 'name:'+clean;
+            const ticker=String(item.ticker||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+            if(ticker)return 'ticker:'+ticker;
+            return 'isin:'+String(item.isin||'').toUpperCase();
+        };
         row.items.forEach(item=>{
-            const key=(item.ticker||item.name).toLowerCase();
-            if(!grouped.has(key))grouped.set(key,{...item,sources:new Set([item.detail].filter(Boolean))});
-            else{const current=grouped.get(key);current.value+=item.value;current.capital+=item.capital;if(item.detail)current.sources.add(item.detail);}
+            const key=companyKey(item);
+            if(!grouped.has(key))grouped.set(key,{...item,sources:new Set([item.detail].filter(Boolean)),tickers:new Set([item.ticker].filter(Boolean)),isins:new Set([item.isin].filter(Boolean))});
+            else{
+                const current=grouped.get(key);
+                current.value+=item.value;current.capital+=item.capital;
+                if(item.detail)current.sources.add(item.detail);
+                if(item.ticker)current.tickers.add(item.ticker);
+                if(item.isin)current.isins.add(item.isin);
+            }
         });
-        const detailItems=[...grouped.values()].sort((a,b)=>b.value-a.value);
+        const detailItems=[...grouped.values()].map(item=>({...item,ticker:[...item.tickers].join(' / ')})).sort((a,b)=>b.value-a.value);
         box.innerHTML='<div class="grid grid-cols-2 gap-2 mb-3"><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Valor atribuido</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.value)+'</p><p class="text-[10px] text-emerald-300">'+worldMapPct(total?row.value/total*100:0)+' de cartera</p></div><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Capital invertido asignado</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.capital)+'</p><p class="text-[10px] text-slate-400">Coste FIFO prorrateado</p></div></div>'+
             '<div class="divide-y divide-slate-700/70">'+detailItems.map(item=>'<div class="world-map-position flex items-center justify-between gap-3 py-2.5"><div class="min-w-0"><p class="text-sm font-bold text-slate-100">'+worldMapEscape(item.name)+'</p><p class="text-[10px] text-slate-400">'+worldMapEscape(item.ticker)+' · '+item.type+(item.sources.size?' · '+worldMapEscape([...item.sources].join(' / ')):'')+'</p></div><div class="shrink-0 text-right"><p class="text-sm font-bold text-slate-100">'+worldMapMoney(item.value)+'</p><p class="text-[11px] font-semibold text-emerald-300">'+worldMapPct(total?item.value/total*100:0)+' cartera</p><p class="text-[10px] text-slate-400">Invertido '+worldMapMoney(item.capital)+'</p></div></div>').join('')+'</div>';
         const list=document.getElementById('world-map-country-list');
