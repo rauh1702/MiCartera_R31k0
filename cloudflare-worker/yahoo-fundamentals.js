@@ -2486,10 +2486,14 @@ async function fetchIsharesFullHoldings(isin) {
     "IE00BKM4GZ66":{id:"264659",slug:"ishares-core-msci-em-imi-ucits-etf",name:"iShares Core MSCI Emerging Markets IMI UCITS ETF"}
   };
   const product=products[isin];if(!product)throw new Error("ISIN iShares no admitido.");
-  const target="https://www.ishares.com/uk/individual/en/products/"+product.id+"/"+product.slug+"/latest-holdings.csv";
-  const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*"},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw new Error("iShares ha respondido HTTP "+response.status+".");
-  const csv=await response.text();if(!csv||csv.length<1000||!csv.includes(","))throw new Error("iShares no ha devuelto el CSV de composición.");
+  // iShares bloquea la ruta /individual/ para descargas automatizadas (HTTP 400).
+  // La descarga de posiciones se sirve desde el área profesional del mismo producto.
+  const productPage="https://www.ishares.com/uk/professionals/en/products/"+product.id+"/"+product.slug+"/";
+  const target=productPage+"latest-holdings.csv";
+  const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"text/csv, text/plain, */*","Referer":productPage,"Origin":"https://www.ishares.com"},signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw new Error("iShares (descarga profesional) ha respondido HTTP "+response.status+".");
+  const csv=await response.text();
+  if(!csv||csv.length<1000||!csv.includes(","))throw new Error("iShares no ha devuelto un CSV válido de composición (respuesta "+csv.length+" caracteres).");
   const rows=fundParseCsv(csv);
   const norm=s=>String(s||"").replace(/^﻿/,"").trim().toLowerCase().replace(/[^a-z%]/g,"");
   const headerAt=rows.findIndex(r=>r.some(x=>["ticker","issuer","issuerticker"].includes(norm(x)))&&r.some(x=>norm(x)==="name")&&r.some(x=>norm(x)==="weight%"));
