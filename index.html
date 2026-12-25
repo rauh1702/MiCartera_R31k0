@@ -7843,7 +7843,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const pending=force?symbols:symbols.filter(symbol=>{
                 const asset=positions.find(a=>riskYahooSymbol(a)===symbol);
                 const isin=String(asset&&asset.isin||"").toUpperCase();
-                return !riskLookthroughCache[symbol]||riskLookthroughCache[symbol].error||(["IE00BFMXXD54","IE00BMFKG444"].includes(isin)&&!Array.isArray(riskLookthroughCache[symbol].fullHoldings));
+                return !riskLookthroughCache[symbol]||riskLookthroughCache[symbol].error||(["IE00BFMXXD54","IE00BMFKG444","IE0006WW1TQ4","IE00BG0J4C88","IE00BKM4GZ66"].includes(isin)&&!Array.isArray(riskLookthroughCache[symbol].fullHoldings));
             });
             if(!pending.length){renderRiskLookthrough();return;}
             riskLookthroughBusy=true;
@@ -7866,7 +7866,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                         }
                         const fundAsset=positions.find(a=>riskYahooSymbol(a)===symbol);
                         const fundIsin=String(fundAsset&&fundAsset.isin||"").toUpperCase();
-                        if(["IE00BFMXXD54","IE00BMFKG444"].includes(fundIsin)){
+                        if(["IE00BFMXXD54","IE00BMFKG444","IE0006WW1TQ4","IE00BG0J4C88","IE00BKM4GZ66"].includes(fundIsin)){
                             try{
                                 const full=await fetchJsonWithTimeout(RISK_LOOKTHROUGH_WORKER+"/fund-holdings?isin="+encodeURIComponent(fundIsin),30000);
                                 if(full&&Array.isArray(full.holdings)&&full.holdings.length>=50)result={...(result||{}),fullHoldings:full.holdings,fullHoldingsAsOf:full.asOf,fullHoldingsCount:full.count,fullHoldingsSource:full.source};
