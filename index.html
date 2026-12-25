@@ -7817,32 +7817,12 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     knownValue+=value;if(!yahooCountry)fallbackCount++;
                 }else{unknownValue+=value;if(!data||data.error)errors++;}
             }
-            // Segunda consolidación justo antes de pintar: evita que variantes del mismo país
-            // lleguen separadas aunque alguna fuente haya introducido una etiqueta no normalizada.
-            const mergedCountryMap=new Map(),mergedContributors={};
-            const finalCountryName=value=>{
-                const key=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
-                if(key.startsWith("unitedstates")||key==="usa"||key==="us"||key==="estadosunidos")return "Estados Unidos";
-                return riskCanonicalCountry(value);
-            };
-            for(const [rawCountry,value] of countryMap.entries()){
-                const country=finalCountryName(rawCountry);
-                mergedCountryMap.set(country,(mergedCountryMap.get(country)||0)+value);
-                const items=contributors[rawCountry]||[];
-                if(!mergedContributors[country])mergedContributors[country]=[];
-                for(const item of items){
-                    const existing=mergedContributors[country].find(x=>x.name===item.name&&x.detail===item.detail);
-                    if(existing)existing.value+=item.value;
-                    else mergedContributors[country].push({...item});
-                }
-            }
-            countryMap.clear();
-            for(const [country,value] of mergedCountryMap)countryMap.set(country,value);
-            for(const [country,items] of Object.entries(mergedContributors)){
+            for(const [country,items] of Object.entries(contributors)){
+                const countryTotal=countryMap.get(country)||0;
                 items.forEach(item=>item.portfolioPct=totalValue?item.value/totalValue*100:0);
             }
-            riskCountryContributors=mergedContributors;
-            const countryEl=document.getElementById("risk-by-country"),holdingsEl=document.getElementById("risk-fund-holdings"),status=document.getElementById("risk-lookthrough-status"),nonGeoEl=document.getElementById("risk-nongeographic-exposure");
+            riskCountryContributors=contributors;
+                        const countryEl=document.getElementById("risk-by-country"),holdingsEl=document.getElementById("risk-fund-holdings"),status=document.getElementById("risk-lookthrough-status"),nonGeoEl=document.getElementById("risk-nongeographic-exposure");
             if(countryEl){
                 const rows=[...countryMap.entries()].map(([name,value])=>({name,value})).sort((x,y)=>y.value-x.value);
                 countryEl.innerHTML=rows.length?rows.map(r=>'<button type="button" onclick="openRiskCountryDetail(\''+escapeHtml(r.name).replace(/'/g,"&#39;")+'\')" class="group block w-full rounded-lg p-1 text-left hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-violet-400"><div class="flex justify-between gap-2 text-xs"><span class="font-semibold text-slate-700 group-hover:text-violet-800">'+escapeHtml(r.name)+' <i class="fa-solid fa-chevron-right ml-1 text-[9px] text-slate-400"></i></span><span class="font-bold text-slate-900">'+riskFormatPct(r.value/totalValue*100)+'</span></div><div class="mt-1 h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full bg-violet-500" style="width:'+Math.min(100,r.value/totalValue*100).toFixed(2)+'%"></div></div></button>').join(""):'<p class="text-xs text-slate-500">No hay datos geográficos disponibles para las posiciones actuales.</p>';
