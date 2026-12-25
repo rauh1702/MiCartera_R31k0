@@ -2467,6 +2467,49 @@ async function parseXtrackersFullHoldings(buffer) {
   const total=holdings.reduce((n,h)=>n+h.weight,0);if(total>0&&total<1.5)for(const h of holdings)h.weight*=100;
   return {holdings,asOf:sheetName||null,count:holdings.length,source:"Xtrackers / DWS (archivo oficial de composición)"};
 }
+
+function fundParseCsv(text) {
+  const rows=[];let row=[],field="",quoted=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(quoted){if(c==='"'&&text[i+1]==='"'){field+='"';i++;}else if(c==='"')quoted=false;else field+=c;}
+    else if(c==='"')quoted=true;
+    else if(c===","){row.push(field);field="";}
+    else if(c==="\n"){row.push(field);rows.push(row);row=[];field="";}
+    else if(c!=="\r")field+=c;
+  }
+  if(field.length||row.length){row.push(field);rows.push(row);}
+  return rows;
+}
+async function fetchIsharesFullHoldings(isin) {
+  const products={
+    "IE00BG0J4C88":{id:"297843",slug:"ishares-digital-security-ucits-etf",name:"iShares Digital Security UCITS ETF"},
+    "IE00BKM4GZ66":{id:"264659",slug:"ishares-core-msci-em-imi-ucits-etf",name:"iShares Core MSCI Emerging Markets IMI UCITS ETF"}
+  };
+  const product=products[isin];if(!product)throw new Error("ISIN iShares no admitido.");
+  const target="https://www.ishares.com/uk/individual/en/products/"+product.id+"/"+product.slug+"/latest-holdings.csv";
+  const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*"},signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw new Error("iShares ha respondido HTTP "+response.status+".");
+  const csv=await response.text();if(!csv||csv.length<1000||!csv.includes(","))throw new Error("iShares no ha devuelto el CSV de composición.");
+  const rows=fundParseCsv(csv);
+  const norm=s=>String(s||"").replace(/^﻿/,"").trim().toLowerCase().replace(/[^a-z%]/g,"");
+  const headerAt=rows.findIndex(r=>r.some(x=>["ticker","issuer"].includes(norm(x)))&&r.some(x=>norm(x)==="name")&&r.some(x=>norm(x)==="weight%"));
+  if(headerAt<0)throw new Error("No se reconoce la cabecera del CSV de iShares.");
+  const header=rows[headerAt],col=(...names)=>header.findIndex(x=>names.includes(norm(x)));
+  const tickerCol=col("ticker","issuer"),nameCol=col("name"),weightCol=col("weight%"),assetCol=col("assetclass"),countryCol=col("location","country","countryofrisk"),isinCol=col("isin");
+  if(nameCol<0||weightCol<0)throw new Error("El CSV de iShares no incluye Name y Weight (%).");
+  const holdings=[];
+  for(const row of rows.slice(headerAt+1)){
+    const name=String(row[nameCol]||"").trim(),raw=String(row[weightCol]||"").trim().replace(/[%\s]/g,"").replace(",",".");
+    const weight=Number(raw),asset=assetCol>=0?String(row[assetCol]||"").trim().toLowerCase():"";
+    if(!name||!Number.isFinite(weight)||weight<=0)continue;
+    if(asset&&!/(equity|stock)/i.test(asset))continue;
+    holdings.push({name,symbol:tickerCol>=0?String(row[tickerCol]||"").trim():"",isin:isinCol>=0?String(row[isinCol]||"").trim():"",weight,countryCode:fundIso2(countryCol>=0?row[countryCol]:"")});
+  }
+  if(holdings.length<50)throw new Error("iShares solo ha devuelto "+holdings.length+" posiciones; se rechaza una composición incompleta.");
+  const dateMatch=csv.match(/(?:as of|asof|holdings as of|date)[^\n,]*[,;:]\s*["']?(\d{1,2}[-/]\w{3}[-/]\d{2,4}|\d{4}-\d{2}-\d{2})/i);
+  return {holdings,asOf:dateMatch?.[1]||null,count:holdings.length,source:product.name+" (CSV oficial de iShares)"};
+}
+
 async function fetchVanguardFullHoldings(isin) {
   const headers={"Content-Type":"application/json","X-Consumer-ID":"de7","User-Agent":USER_AGENT,"Accept":"application/json"};
   const pageResponse=await fetch("https://www.de.vanguard/professionell/anlageprodukte",{headers:{"User-Agent":USER_AGENT,"Accept":"text/html"},signal:AbortSignal.timeout(20000)});
@@ -2502,7 +2545,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "FULL-ETF-HOLDINGS-VUAA-XNAS-2026-12-25-v1" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "FULL-ETF-HOLDINGS-5-FUNDS-2026-12-25-v2" }, 200, origin);
     }
 
     /* Las copias en el repositorio público se desactivan para evitar exponer datos personales.
@@ -3173,16 +3216,20 @@ export default {
     /* Composición completa descargada de los emisores oficiales. */
     if (url.pathname === "/fund-holdings" && request.method === "GET") {
       const isin=String(url.searchParams.get("isin")||"").toUpperCase().trim();
-      if(!["IE00BFMXXD54","IE00BMFKG444"].includes(isin))return json({error:"ISIN no admitido para composición completa."},400,origin);
-      const cacheKey="fund-holdings:issuer-v2:"+isin;
+      const supported=["IE00BFMXXD54","IE00BMFKG444","IE0006WW1TQ4","IE00BG0J4C88","IE00BKM4GZ66"];
+      if(!supported.includes(isin))return json({error:"ISIN no admitido para composición completa."},400,origin);
+      const cacheKey="fund-holdings:issuer-v3:"+isin;
       if(env?.NEWS_KV){const cached=await env.NEWS_KV.get(cacheKey);if(cached){try{return json({...JSON.parse(cached),cached:true},200,origin);}catch(_){}}}
       try{
-        const result=isin==="IE00BFMXXD54"?await fetchVanguardFullHoldings(isin):await (async()=>{
+        let result;
+        if(isin==="IE00BFMXXD54")result=await fetchVanguardFullHoldings(isin);
+        else if(isin==="IE00BG0J4C88"||isin==="IE00BKM4GZ66")result=await fetchIsharesFullHoldings(isin);
+        else{
           const target="https://etf.dws.com/etfdata/export/GBR/ENG/excel/product/constituent/"+isin+"/";
           const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"},signal:AbortSignal.timeout(25000)});
           if(!response.ok)throw new Error("DWS/Xtrackers ha respondido HTTP "+response.status+".");
-          return await parseXtrackersFullHoldings(await response.arrayBuffer());
-        })();
+          result=await parseXtrackersFullHoldings(await response.arrayBuffer());
+        }
         if(!Array.isArray(result.holdings)||result.holdings.length<50)throw new Error("La fuente no ha devuelto una composición suficientemente completa.");
         const payload={isin,holdings:result.holdings,asOf:result.asOf,count:result.count,source:result.source,currency:result.currency||null,updatedAt:new Date().toISOString()};
         if(env?.NEWS_KV)await env.NEWS_KV.put(cacheKey,JSON.stringify(payload),{expirationTtl:21600});
