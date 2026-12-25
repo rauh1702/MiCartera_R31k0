@@ -7840,7 +7840,11 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const positions=assetsData.filter(a=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0);
             if(!positions.length){if(status)status.textContent="Esperando a que la cartera tenga posiciones valoradas…";return;}
             const symbols=[...new Set(positions.map(riskYahooSymbol).filter(Boolean))];
-            const pending=force?symbols:symbols.filter(symbol=>!riskLookthroughCache[symbol]||riskLookthroughCache[symbol].error);
+            const pending=force?symbols:symbols.filter(symbol=>{
+                const asset=positions.find(a=>riskYahooSymbol(a)===symbol);
+                const isin=String(asset&&asset.isin||"").toUpperCase();
+                return !riskLookthroughCache[symbol]||riskLookthroughCache[symbol].error||(["IE00BFMXXD54","IE00BMFKG444"].includes(isin)&&!Array.isArray(riskLookthroughCache[symbol].fullHoldings));
+            });
             if(!pending.length){renderRiskLookthrough();return;}
             riskLookthroughBusy=true;
             if(status)status.textContent="Consultando distribución geográfica y principales posiciones…";
@@ -10368,6 +10372,24 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const profile=typeof riskGeoProfile==='function'?riskGeoProfile(a):null;
             if(profile&&profile.kind==='commodity'){
                 addUnknown(a,value,capital,profile.label+' · materia prima sin país atribuible');continue;
+            }
+            const fullFundData=typeof riskLookthroughCache!=='undefined'&&typeof riskYahooSymbol==='function'?riskLookthroughCache[riskYahooSymbol(a)]:null;
+            const fullHoldings=Array.isArray(fullFundData&&!fullFundData.error?fullFundData.fullHoldings:null)?fullFundData.fullHoldings:[];
+            if(fullHoldings.length>=50){
+                const countryNames={US:'Estados Unidos',NL:'Países Bajos',GB:'Reino Unido',CA:'Canadá',IE:'Irlanda',ES:'España',JP:'Japón',TW:'Taiwán',IL:'Israel',CH:'Suiza',DE:'Alemania',FR:'Francia',AU:'Australia',CN:'China',IN:'India',BR:'Brasil',MX:'México',IT:'Italia',SG:'Singapur',KR:'Corea del Sur'};
+                let usedWeight=0;
+                for(const h of fullHoldings){
+                    const weight=Math.max(0,Number(h.weight)||0);
+                    if(!weight)continue;
+                    const country=countryNames[String(h.countryCode||'').toUpperCase()]||'';
+                    const holding={name:h.name||h.symbol||'Empresa',symbol:h.symbol||''};
+                    if(country&&worldMapCountryFeatureName(country)){
+                        addConstituent(country,value*weight/100,capital*weight/100,holding,a.name||a.ticker||'ETF');
+                        usedWeight+=weight;
+                    }
+                }
+                if(usedWeight<99.99)addUnknown(a,value*Math.max(0,100-usedWeight)/100,capital*Math.max(0,100-usedWeight)/100,'Resto de la composición sin país identificable');
+                continue;
             }
             if(profile&&profile.kind==='countries'){
                 const fundName=a.name||a.ticker||a.symbol||'ETF';
