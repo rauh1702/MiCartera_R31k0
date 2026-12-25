@@ -7817,11 +7817,31 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                     knownValue+=value;if(!yahooCountry)fallbackCount++;
                 }else{unknownValue+=value;if(!data||data.error)errors++;}
             }
-            for(const [country,items] of Object.entries(contributors)){
-                const countryTotal=countryMap.get(country)||0;
+            // Segunda consolidación justo antes de pintar: evita que variantes del mismo país
+            // lleguen separadas aunque alguna fuente haya introducido una etiqueta no normalizada.
+            const mergedCountryMap=new Map(),mergedContributors={};
+            const finalCountryName=value=>{
+                const key=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+                if(key.startsWith("unitedstates")||key==="usa"||key==="us"||key==="estadosunidos")return "Estados Unidos";
+                return riskCanonicalCountry(value);
+            };
+            for(const [rawCountry,value] of countryMap.entries()){
+                const country=finalCountryName(rawCountry);
+                mergedCountryMap.set(country,(mergedCountryMap.get(country)||0)+value);
+                const items=contributors[rawCountry]||[];
+                if(!mergedContributors[country])mergedContributors[country]=[];
+                for(const item of items){
+                    const existing=mergedContributors[country].find(x=>x.name===item.name&&x.detail===item.detail);
+                    if(existing)existing.value+=item.value;
+                    else mergedContributors[country].push({...item});
+                }
+            }
+            countryMap.clear();
+            for(const [country,value] of mergedCountryMap)countryMap.set(country,value);
+            for(const [country,items] of Object.entries(mergedContributors)){
                 items.forEach(item=>item.portfolioPct=totalValue?item.value/totalValue*100:0);
             }
-            riskCountryContributors=contributors;
+            riskCountryContributors=mergedContributors;
             const countryEl=document.getElementById("risk-by-country"),holdingsEl=document.getElementById("risk-fund-holdings"),status=document.getElementById("risk-lookthrough-status"),nonGeoEl=document.getElementById("risk-nongeographic-exposure");
             if(countryEl){
                 const rows=[...countryMap.entries()].map(([name,value])=>({name,value})).sort((x,y)=>y.value-x.value);
