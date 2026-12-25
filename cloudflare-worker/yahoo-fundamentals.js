@@ -2379,7 +2379,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
 
 
 
-/* Fuentes de composición completa para VUAA y XNAS. */
+/* Fuentes oficiales de composición completa para los ETF compatibles con el mapa mundial. */
 function fundIso2(value) {
   const raw=String(value||"").trim();if(/^[A-Za-z]{2}$/.test(raw))return raw.toUpperCase();
   const key=raw.toLowerCase().replace(/[^a-z]/g,"");
@@ -3210,8 +3210,7 @@ export default {
      * publica el país de la empresa subyacente, su atribución geográfica.
      */
     /*
-     * Composición completa de ETF UCITS (S&P 500 VUAA y Nasdaq 100 XNAS).
-     * Etflytics publica las líneas completas extraídas de los ficheros de los emisores.
+     * Composición completa de ETF UCITS descargada de sus emisores oficiales.
      */
     /* Composición completa descargada de los emisores oficiales. */
     if (url.pathname === "/fund-holdings" && request.method === "GET") {
