@@ -10397,7 +10397,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             if(worldMapIsFund(a)){
                 const data=typeof riskLookthroughCache!=='undefined'&&typeof riskYahooSymbol==='function'?riskLookthroughCache[riskYahooSymbol(a)]:null;
                 const holdings=Array.isArray(data&&!data.error?data.holdings:null)?data.holdings:[];
-                const geo=holdings.map(h=>({country:String(h.country||'').trim(),weight:Math.max(0,Number(h.weight)||0),name:h.name||h.symbol||'Componente'})).filter(h=>h.country&&h.weight>0);
+                const geo=holdings.map(h=>({country:String(h.country||'').trim(),weight:Math.max(0,Number(h.weight)||0),name:h.name||h.symbol||'Componente',symbol:h.symbol||''})).filter(h=>h.country&&h.weight>0);
                 let sum=geo.reduce((n,h)=>n+h.weight,0),scale=sum>100?100/sum:1,used=0;
                 for(const h of geo){
                     const weight=h.weight*scale;
