@@ -2413,17 +2413,56 @@ async function fundZipRead(bytes,wanted) {
 }
 async function parseXtrackersFullHoldings(buffer) {
   const bytes=new Uint8Array(buffer),decoder=new TextDecoder();
-  const workbook=decoder.decode(await fundZipRead(bytes,"xl/workbook.xml")),rels=decoder.decode(await fundZipRead(bytes,"xl/_rels/workbook.xml.rels"));
-  const sheetTag=workbook.match(/<sheet\b[^>]*\/?>/i)?.[0],relId=sheetTag?.match(/\br:id=["']([^"']+)["']/i)?.[1],sheetName=sheetTag?.match(/\bname=["']([^"']+)["']/i)?.[1]||"";
-  if(!relId)throw new Error("No se encuentra la hoja de composición de Xtrackers.");
-  let target="";for(const m of rels.matchAll(/<Relationship\b[^>]*\/?>/gi)){const id=m[0].match(/\bId=["']([^"']+)["']/i)?.[1];if(id===relId){target=m[0].match(/\bTarget=["']([^"']+)["']/i)?.[1]||"";break;}}
-  if(!target)throw new Error("No se encuentra la relación de la hoja XLSX.");
-  const sheetPath=target.startsWith("/")?target.slice(1):"xl/"+target.replace(/^\.?\//,""),sheet=decoder.decode(await fundZipRead(bytes,sheetPath));
-  let shared=[];try{const ss=decoder.decode(await fundZipRead(bytes,"xl/sharedStrings.xml"));shared=[...ss.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/gi)].map(m=>[...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map(x=>x[1].replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")).join(""));}catch(_){}
-  const rows=[];for(const rm of sheet.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)){const row=[];for(const cm of rm[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>|<c\b([^>]*)\/>/gi)){const attrs=cm[1]||cm[3]||"",body=cm[2]||"",ref=attrs.match(/\br=["']([^"']+)["']/i)?.[1],idx=fundColumnIndex(ref);if(idx<0)continue;const type=attrs.match(/\bt=["']([^"']+)["']/i)?.[1]||"";let value="";if(type==="s"){const si=Number(body.match(/<v>([\s\S]*?)<\/v>/i)?.[1]);value=shared[si]||"";}else if(type==="inlineStr")value=[...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map(x=>x[1]).join("");else value=body.match(/<v>([\s\S]*?)<\/v>/i)?.[1]||"";row[idx]=value;}rows.push(row);}
-  const headerAt=rows.findIndex(row=>row.some(v=>String(v||"").trim()==="Name")&&row.some(v=>String(v||"").trim()==="Weighting"));if(headerAt<0)throw new Error("La hoja de Xtrackers no contiene las columnas Name y Weighting.");
-  const header=rows[headerAt],col=label=>header.findIndex(v=>String(v||"").trim()===label),nameCol=col("Name"),weightCol=col("Weighting"),countryCol=col("Country"),isinCol=col("ISIN"),tickerCol=col("Ticker"),holdings=[];
-  for(const row of rows.slice(headerAt+1)){const name=String(row[nameCol]||"").trim(),fraction=Number(String(row[weightCol]??"").trim().replace(",","."));if(!name||!Number.isFinite(fraction)||fraction<=0)continue;holdings.push({name,symbol:tickerCol>=0?String(row[tickerCol]||"").trim():"",isin:isinCol>=0?String(row[isinCol]||"").trim():"",weight:fraction<=1?fraction*100:fraction,countryCode:fundIso2(countryCol>=0?row[countryCol]:"")});}
+  const workbook=decoder.decode(await fundZipRead(bytes,"xl/workbook.xml"));
+  const rels=decoder.decode(await fundZipRead(bytes,"xl/_rels/workbook.xml.rels"));
+  // Acepta XML con nombres de etiqueta prefijados (p. ej. x:sheet).
+  const sheetTag=workbook.match(/<(?:[A-Za-z0-9_]+:)?sheet\b[^>]*\/?>/i)?.[0];
+  const relId=sheetTag?.match(/\b(?:[A-Za-z0-9_]+:)?id=["']([^"']+)["']/i)?.[1];
+  const sheetName=sheetTag?.match(/\bname=["']([^"']+)["']/i)?.[1]||"";
+  if(!relId)throw new Error("El XLSX de Xtrackers no contiene una hoja identificable (workbook.xml).");
+  let target="";
+  for(const m of rels.matchAll(/<(?:[A-Za-z0-9_]+:)?Relationship\b[^>]*\/?>/gi)){
+    const id=m[0].match(/\bId=["']([^"']+)["']/i)?.[1];
+    if(id===relId){target=m[0].match(/\bTarget=["']([^"']+)["']/i)?.[1]||"";break;}
+  }
+  if(!target)throw new Error("No se encuentra la relación de la hoja XLSX de Xtrackers.");
+  const sheetPath=target.startsWith("/")?target.slice(1):"xl/"+target.replace(/^\.?\//,"");
+  const sheet=decoder.decode(await fundZipRead(bytes,sheetPath));
+  const tag=(name)=>new RegExp("<(?:[A-Za-z0-9_]+:)?"+name+"\\\\b","i");
+  const textValue=(xml)=>String(xml||"").replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(m,c)=>{
+    c=c.toLowerCase();if(c==="amp")return "&";if(c==="lt")return "<";if(c==="gt")return ">";if(c==="quot")return '"';if(c==="apos")return "'";
+    try{return String.fromCodePoint(c.startsWith("#x")?parseInt(c.slice(2),16):parseInt(c.slice(1),10));}catch(_){return m;}
+  });
+  let shared=[];
+  try{
+    const ss=decoder.decode(await fundZipRead(bytes,"xl/sharedStrings.xml"));
+    shared=[...ss.matchAll(/<(?:[A-Za-z0-9_]+:)?si\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?si>/gi)]
+      .map(m=>[...m[1].matchAll(/<(?:[A-Za-z0-9_]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/gi)].map(x=>textValue(x[1])).join(""));
+  }catch(_){}
+  const rows=[];
+  for(const rm of sheet.matchAll(/<(?:[A-Za-z0-9_]+:)?row\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?row>/gi)){
+    const row=[];
+    for(const cm of rm[1].matchAll(/<(?:[A-Za-z0-9_]+:)?c\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?c>|<(?:[A-Za-z0-9_]+:)?c\b([^>]*)\/>/gi)){
+      const attrs=cm[1]||cm[3]||"",body=cm[2]||"",ref=attrs.match(/\br=["']([^"']+)["']/i)?.[1],idx=fundColumnIndex(ref);
+      if(idx<0)continue;
+      const type=attrs.match(/\bt=["']([^"']+)["']/i)?.[1]||"";
+      let value="";
+      if(type==="s"){const si=Number(body.match(/<(?:[A-Za-z0-9_]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?v>/i)?.[1]);value=shared[si]||"";}
+      else if(type==="inlineStr")value=[...body.matchAll(/<(?:[A-Za-z0-9_]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/gi)].map(x=>textValue(x[1])).join("");
+      else value=textValue(body.match(/<(?:[A-Za-z0-9_]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?v>/i)?.[1]||"");
+      row[idx]=value;
+    }
+    rows.push(row);
+  }
+  const headerAt=rows.findIndex(row=>row.some(v=>String(v||"").trim()==="Name")&&row.some(v=>String(v||"").trim()==="Weighting"));
+  if(headerAt<0)throw new Error("No se encuentran las columnas Name y Weighting en la hoja "+(sheetName||"de Xtrackers")+".");
+  const header=rows[headerAt],col=label=>header.findIndex(v=>String(v||"").trim()===label);
+  const nameCol=col("Name"),weightCol=col("Weighting"),countryCol=col("Country"),isinCol=col("ISIN"),tickerCol=col("Ticker"),holdings=[];
+  for(const row of rows.slice(headerAt+1)){
+    const name=String(row[nameCol]||"").trim(),fraction=Number(String(row[weightCol]??"").trim().replace(",","."));
+    if(!name||!Number.isFinite(fraction)||fraction<=0)continue;
+    holdings.push({name,symbol:tickerCol>=0?String(row[tickerCol]||"").trim():"",isin:isinCol>=0?String(row[isinCol]||"").trim():"",weight:fraction<=1?fraction*100:fraction,countryCode:fundIso2(countryCol>=0?row[countryCol]:"")});
+  }
   if(holdings.length<50)throw new Error("Xtrackers solo ha devuelto "+holdings.length+" posiciones; se rechaza una composición incompleta.");
   const total=holdings.reduce((n,h)=>n+h.weight,0);if(total>0&&total<1.5)for(const h of holdings)h.weight*=100;
   return {holdings,asOf:sheetName||null,count:holdings.length,source:"Xtrackers / DWS (archivo oficial de composición)"};
