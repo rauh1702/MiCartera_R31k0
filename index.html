@@ -891,6 +891,7 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                     <button type="button" class="r31-nav-button" onclick="toggleMenuGroup('myPortfolioSubmenu', this)"><i class="fa-solid fa-chart-pie text-emerald-300"></i> Mycartera <i class="fa-solid fa-chevron-down text-[10px]"></i></button>
                     <div id="myPortfolioSubmenu" class="menu-submenu r31-dropdown">
                         <button type="button" onclick="showPortfolioDistributionView()"><i class="fa-solid fa-chart-pie"></i>Distribución de cartera</button>
+                        <button type="button" onclick="showWorldInvestmentMapView()"><i class="fa-solid fa-earth-europe"></i>Mapa mundial de inversiones</button>
                         
                         <button type="button" onclick="showBenchmarkView()"><i class="fa-solid fa-scale-balanced"></i>Comparativa</button>
                         <button type="button" onclick="showCompanyComparatorView()"><i class="fa-solid fa-building-columns"></i>Comparador de empresas</button>
@@ -2250,7 +2251,56 @@ body.warren-mobile-mode #warren-chat-form > #warren-image-previews:not(.hidden){
                 </div>
             </div>
         </section>
-    </main>
+    
+        <section id="world-investment-map-view" class="hidden space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 class="text-2xl sm:text-3xl font-black text-slate-100">Mapa mundial de inversiones</h2>
+                    <p class="mt-1 text-sm text-slate-400">Distribución geográfica de tus posiciones según su peso actual en cartera.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="refreshWorldInvestmentMap()" class="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-100 hover:bg-slate-700"><i class="fa-solid fa-rotate mr-1"></i>Actualizar mapa</button>
+                    <button type="button" onclick="showDashboardView()" class="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-100"><i class="fa-solid fa-arrow-left mr-1"></i>Volver</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Valor de cartera</p><p id="world-map-total" class="mt-1 text-xl font-black text-slate-100">—</p><p class="text-[10px] text-slate-500">Posiciones abiertas</p></div>
+                <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Exposición geolocalizada</p><p id="world-map-assigned" class="mt-1 text-xl font-black text-emerald-300">—</p><p id="world-map-assigned-pct" class="text-[10px] text-slate-500">—</p></div>
+                <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sin país atribuible</p><p id="world-map-unassigned" class="mt-1 text-xl font-black text-amber-300">—</p><p id="world-map-unassigned-pct" class="text-[10px] text-slate-500">—</p></div>
+                <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Países con exposición</p><p id="world-map-country-count" class="mt-1 text-xl font-black text-slate-100">—</p><p class="text-[10px] text-slate-500">Con posiciones atribuibles</p></div>
+            </div>
+            <div class="rounded-2xl border border-slate-700 bg-slate-950/60 p-3 sm:p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-3 text-[11px] text-slate-400"><span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-emerald-400"></i>Exposición por país</span><span>El tamaño del círculo representa el peso actual.</span></div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="worldMapZoomBy(1.35)" aria-label="Acercar mapa" class="h-9 w-9 rounded-lg border border-slate-700 bg-slate-800 text-slate-200">+</button>
+                        <button type="button" onclick="worldMapZoomBy(0.74)" aria-label="Alejar mapa" class="h-9 w-9 rounded-lg border border-slate-700 bg-slate-800 text-slate-200">−</button>
+                        <button type="button" onclick="worldMapResetZoom()" aria-label="Restablecer mapa" class="h-9 rounded-lg border border-slate-700 bg-slate-800 px-2 text-[11px] text-slate-200">Reset</button>
+                    </div>
+                </div>
+                <p id="world-map-status" class="mb-2 text-xs text-slate-400" aria-live="polite">Preparando mapa y consultando la exposición geográfica…</p>
+                <div class="w-full overflow-hidden rounded-xl bg-slate-900/70">
+                    <svg id="world-investment-svg" viewBox="0 0 1100 560" role="img" aria-label="Mapa mundial interactivo de la exposición geográfica de la cartera" class="block w-full h-auto"></svg>
+                </div>
+                <p class="mt-2 text-[10px] leading-relaxed text-slate-500">Pulsa un círculo para ver qué posiciones aportan exposición a ese país. El mapa muestra país de la empresa o distribución geográfica conocida de ETF; no representa necesariamente dónde obtiene sus ingresos cada compañía.</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                <div class="lg:col-span-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+                    <div class="flex items-center justify-between gap-2 mb-3"><div><h3 class="font-extrabold text-slate-100">Detalle del país seleccionado</h3><p class="text-xs text-slate-400 mt-1">Peso actual y capital invertido asignado.</p></div><span id="world-map-selected-badge" class="rounded-full bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-emerald-300">—</span></div>
+                    <div id="world-map-country-detail" class="space-y-2"><p class="text-sm text-slate-400">Selecciona un país del mapa.</p></div>
+                </div>
+                <div class="lg:col-span-2 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+                    <h3 class="font-extrabold text-slate-100 mb-3">Exposición por país</h3>
+                    <div id="world-map-country-list" class="space-y-2"><p class="text-xs text-slate-400">Esperando datos geográficos.</p></div>
+                </div>
+            </div>
+            <div id="world-map-unassigned-detail" class="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4">
+                <h3 class="font-extrabold text-amber-200">Posiciones sin ubicación geográfica suficiente</h3>
+                <p class="mt-1 text-xs text-slate-400">No se fuerza una ubicación cuando los datos no permiten atribuirla con rigor. El capital de ETF se reparte según la misma proporción geográfica conocida y es una estimación.</p>
+                <div id="world-map-unassigned-list" class="mt-3 space-y-2"><p class="text-xs text-slate-400">—</p></div>
+            </div>
+        </section>
+</main>
 
     <!-- Modal for Detailed Asset History and Settings -->
     <div id="detailModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
@@ -10246,5 +10296,249 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         <div id="watch-alert-history-content" class="max-h-[70dvh] space-y-2 overflow-y-auto p-4"><p class="text-sm text-slate-400">No hay alertas.</p></div>
       </section>
     </div>
+
+<style id="world-investment-map-style">
+#world-investment-map-view { color:#e2e8f0; }
+#world-investment-svg .world-country { fill:#1e293b; stroke:#475569; stroke-width:.65; }
+#world-investment-svg .world-marker { fill:#34d399; fill-opacity:.88; stroke:#ecfdf5; stroke-width:1.6; cursor:pointer; }
+#world-investment-svg .world-marker.selected { fill:#fbbf24; stroke:#fff7ed; stroke-width:2.6; }
+#world-investment-svg .world-marker:focus { outline:none; stroke:#fff; stroke-width:3; }
+#world-map-country-list button { width:100%; text-align:left; border-radius:9px; padding:7px 8px; }
+#world-map-country-list button.active { background:rgba(16,185,129,.13); outline:1px solid rgba(52,211,153,.35); }
+@media(max-width:640px) {
+  #world-investment-map-view .world-map-mobile-note { font-size:10px; }
+  #world-map-country-detail .world-map-position { flex-direction:column; align-items:flex-start; }
+}
+</style>
+
+<script>
+(function(){
+    const viewId='world-investment-map-view';
+    let worldMapD3=null, worldMapSvg=null, worldMapZoom=null, worldMapGroup=null, worldMapFeatures=[], worldMapRows=[], worldMapSelectedCountry='';
+    const worldMapMoney=v=>(Number(v)||0).toLocaleString('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2});
+    const worldMapPct=v=>(Number(v)||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+    const worldMapNorm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+    const worldMapEnglishNames={
+        'Estados Unidos':'United States of America','España':'Spain','Suecia':'Sweden','Irlanda':'Ireland',
+        'Reino Unido':'United Kingdom','Países Bajos':'Netherlands','Japón':'Japan','Israel':'Israel',
+        'Taiwán':'Taiwan','Francia':'France','Alemania':'Germany','Canadá':'Canada','Suiza':'Switzerland',
+        'Australia':'Australia','China':'China','India':'India','Corea del Sur':'South Korea','Brasil':'Brazil',
+        'México':'Mexico','Italia':'Italy','Portugal':'Portugal','Finlandia':'Finland','Noruega':'Norway',
+        'Dinamarca':'Denmark','Singapur':'Singapore','Hong Kong':'Hong Kong','Polonia':'Poland'
+    };
+    function worldMapEscape(v){return typeof escapeHtml==='function'?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+    function worldMapSet(id,value){const el=document.getElementById(id);if(el)el.textContent=value;}
+    function worldMapIsFund(a){return typeof riskIsFund==='function'?riskIsFund(a):/ETF|ETC|ETN|UCITS|FONDO/i.test(String(a.assetType||'')+' '+String(a.name||''));}
+    function worldMapBuildRows(){
+        if(typeof recalculatePortfolioCalculations==='function')recalculatePortfolioCalculations();
+        const positions=(Array.isArray(assetsData)?assetsData:[]).filter(a=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0);
+        const total=positions.reduce((n,a)=>n+(Number(a.marketValue)||0),0);
+        const countries=new Map(),unassigned=[];
+        let assignedValue=0,assignedCapital=0,unassignedValue=0,unassignedCapital=0;
+        const add=(country,value,capital,a,detail)=>{
+            const label=String(country||'').trim();
+            if(!label||/^(otros países|other countries|otros|unknown)$/i.test(label)||!(value>0)){return false;}
+            const canonical=typeof riskCanonicalCountry==='function'?riskCanonicalCountry(label):label;
+            if(!countries.has(canonical))countries.set(canonical,{name:canonical,value:0,capital:0,items:[]});
+            const row=countries.get(canonical);
+            row.value+=value;row.capital+=Math.max(0,capital);
+            row.items.push({name:a.name||a.ticker||a.symbol||'Activo',ticker:a.ticker||a.symbol||a.isin||'',type:worldMapIsFund(a)?'ETF / índice':'Empresa',value,capital:Math.max(0,capital),detail:detail||''});
+            assignedValue+=value;assignedCapital+=Math.max(0,capital);
+            return true;
+        };
+        const addUnknown=(a,value,capital,reason)=>{
+            if(!(value>0))return;
+            unassignedValue+=value;unassignedCapital+=Math.max(0,capital);
+            unassigned.push({name:a.name||a.ticker||'Activo',ticker:a.ticker||a.symbol||a.isin||'',value,capital:Math.max(0,capital),reason:reason||'País no identificado'});
+        };
+        for(const a of positions){
+            const value=Number(a.marketValue)||0,capital=Math.max(0,Number(a.capital)||0);
+            const profile=typeof riskGeoProfile==='function'?riskGeoProfile(a):null;
+            if(profile&&profile.kind==='commodity'){
+                addUnknown(a,value,capital,profile.label+' · materia prima sin país atribuible');continue;
+            }
+            if(profile&&profile.kind==='countries'){
+                let used=0;
+                for(const entry of profile.rows||[]){
+                    const weight=Math.max(0,Number(entry[1])||0);
+                    if(!weight)continue;
+                    const part=value*weight/100,capPart=capital*weight/100;
+                    const country=String(entry[0]||'');
+                    if(/otros países|other countries/i.test(country)){used+=weight;addUnknown(a,part,capPart,'Parte del ETF sin país detallado');}
+                    else if(add(country,part,capPart,a,'Distribución geográfica publicada del ETF'))used+=weight;
+                    else {used+=weight;addUnknown(a,part,capPart,'País no disponible en el mapa');}
+                }
+                if(used<99.99)addUnknown(a,value*(100-used)/100,capital*(100-used)/100,'Parte del ETF sin desglose geográfico');
+                continue;
+            }
+            if(worldMapIsFund(a)){
+                const data=typeof riskLookthroughCache!=='undefined'&&typeof riskYahooSymbol==='function'?riskLookthroughCache[riskYahooSymbol(a)]:null;
+                const holdings=Array.isArray(data&&!data.error?data.holdings:null)?data.holdings:[];
+                const geo=holdings.map(h=>({country:String(h.country||'').trim(),weight:Math.max(0,Number(h.weight)||0),name:h.name||h.symbol||'Componente'})).filter(h=>h.country&&h.weight>0);
+                let sum=geo.reduce((n,h)=>n+h.weight,0),scale=sum>100?100/sum:1,used=0;
+                for(const h of geo){
+                    const weight=h.weight*scale;
+                    if(add(h.country,value*weight/100,capital*weight/100,a,'Componente: '+h.name))used+=weight;
+                }
+                if(used<99.99)addUnknown(a,value*(100-used)/100,capital*(100-used)/100,used?'Resto del ETF sin país conocido':'ETF sin desglose geográfico disponible');
+                continue;
+            }
+            const data=typeof riskLookthroughCache!=='undefined'&&typeof riskYahooSymbol==='function'?riskLookthroughCache[riskYahooSymbol(a)]:null;
+            const country=String(data&&!data.error?data.country||'':'').trim()||(typeof riskKnownCountry==='function'?riskKnownCountry(a):'');
+            if(country&&add(country,value,capital,a,'País de referencia de la empresa'))continue;
+            addUnknown(a,value,capital,'No se ha podido identificar un país fiable');
+        }
+        worldMapRows=[...countries.values()].sort((a,b)=>b.value-a.value);
+        return {positions,total,assignedValue,assignedCapital,unassignedValue,unassignedCapital,unassigned,countries:worldMapRows};
+    }
+    function worldMapCountryFeatureName(country){
+        const english=worldMapEnglishNames[country]||country;
+        const key=worldMapNorm(english);
+        const direct=worldMapFeatures.find(f=>worldMapNorm(f.properties&&f.properties.name)===key);
+        if(direct)return direct;
+        const alternatives={
+            unitedstatesofamerica:['unitedstates','unitedstatesofamerica'],southkorea:['republicofkorea','korea'],taiwan:['taiwan'],
+            netherlands:['netherlands'],unitedkingdom:['unitedkingdom','greatbritain']
+        };
+        for(const candidate of alternatives[key]||[]) {
+            const found=worldMapFeatures.find(f=>worldMapNorm(f.properties&&f.properties.name)===candidate);
+            if(found)return found;
+        }
+        return null;
+    }
+    function worldMapRenderDetail(country){
+        const row=worldMapRows.find(x=>x.name===country);
+        const box=document.getElementById('world-map-country-detail');
+        if(!box)return;
+        worldMapSelectedCountry=row?row.name:'';
+        worldMapSet('world-map-selected-badge',row?worldMapPct(row.value/(worldMapRows.reduce((n,x)=>n+x.value,0)+(worldMapLastData?worldMapLastData.unassignedValue:0))*100)+' cartera':'Sin selección');
+        if(!row){box.innerHTML='<p class="text-sm text-slate-400">No hay una exposición geográfica atribuida a ese país.</p>';return;}
+        const total=worldMapLastData?worldMapLastData.total:0;
+        box.innerHTML='<div class="grid grid-cols-2 gap-2 mb-3"><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Valor atribuido</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.value)+'</p><p class="text-[10px] text-emerald-300">'+worldMapPct(total?row.value/total*100:0)+' de cartera</p></div><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Capital invertido asignado</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.capital)+'</p><p class="text-[10px] text-slate-400">Coste FIFO prorrateado</p></div></div>'+
+            '<div class="divide-y divide-slate-700/70">'+row.items.slice().sort((a,b)=>b.value-a.value).map(item=>'<div class="world-map-position flex items-center justify-between gap-3 py-2.5"><div class="min-w-0"><p class="text-sm font-bold text-slate-100">'+worldMapEscape(item.name)+'</p><p class="text-[10px] text-slate-400">'+worldMapEscape(item.ticker)+' · '+item.type+(item.detail?' · '+worldMapEscape(item.detail):'')+'</p></div><div class="shrink-0 text-right"><p class="text-sm font-bold text-slate-100">'+worldMapMoney(item.value)+'</p><p class="text-[11px] font-semibold text-emerald-300">'+worldMapPct(total?item.value/total*100:0)+' cartera</p><p class="text-[10px] text-slate-400">Invertido '+worldMapMoney(item.capital)+'</p></div></div>').join('')+'</div>';
+        const list=document.getElementById('world-map-country-list');
+        if(list)list.querySelectorAll('button[data-country]').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-country')===country));
+        if(worldMapGroup)worldMapGroup.selectAll('.world-marker').classed('selected',d=>d.name===country);
+    }
+    let worldMapLastData=null;
+    function worldMapRenderSummary(data){
+        worldMapLastData=data;
+        const pct=data.total?data.assignedValue/data.total*100:0,unpct=data.total?data.unassignedValue/data.total*100:0;
+        worldMapSet('world-map-total',worldMapMoney(data.total));
+        worldMapSet('world-map-assigned',worldMapMoney(data.assignedValue));
+        worldMapSet('world-map-assigned-pct',worldMapPct(pct)+' del valor actual');
+        worldMapSet('world-map-unassigned',worldMapMoney(data.unassignedValue));
+        worldMapSet('world-map-unassigned-pct',worldMapPct(unpct)+' del valor actual');
+        worldMapSet('world-map-country-count',String(data.countries.length));
+        const list=document.getElementById('world-map-country-list');
+        if(list)list.innerHTML=data.countries.length?data.countries.map(row=>{
+            const p=data.total?row.value/data.total*100:0;
+            return '<button type="button" data-country="'+worldMapEscape(row.name)+'" onclick="selectWorldMapCountry('+JSON.stringify(row.name).replace(/</g,'\\u003c')+')" class="hover:bg-slate-800/80"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-slate-200">'+worldMapEscape(row.name)+'</span><strong class="text-emerald-300">'+worldMapPct(p)+'</strong></div><div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden"><div class="h-full rounded-full bg-emerald-400" style="width:'+Math.min(100,p).toFixed(2)+'%"></div></div><p class="mt-1 text-[10px] text-slate-500">'+worldMapMoney(row.value)+' · invertido '+worldMapMoney(row.capital)+'</p></button>';
+        }).join(''):'<p class="text-xs text-slate-400">Aún no hay países con exposición atribuible.</p>';
+        const un=document.getElementById('world-map-unassigned-list');
+        if(un)un.innerHTML=data.unassigned.length?data.unassigned.slice().sort((a,b)=>b.value-a.value).map(item=>'<div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/10 py-2 last:border-0"><div class="min-w-0"><p class="text-xs font-semibold text-slate-200">'+worldMapEscape(item.name)+'</p><p class="text-[10px] text-slate-500">'+worldMapEscape(item.ticker)+' · '+worldMapEscape(item.reason)+'</p></div><div class="text-right"><p class="text-xs font-bold text-slate-100">'+worldMapMoney(item.value)+'</p><p class="text-[10px] text-amber-300">'+worldMapPct(data.total?item.value/data.total*100:0)+' · invertido '+worldMapMoney(item.capital)+'</p></div></div>').join(''):'<p class="text-xs text-slate-400">Toda la cartera tiene atribución geográfica.</p>';
+        if(data.countries.length){
+            const current=data.countries.find(x=>x.name===worldMapSelectedCountry);
+            worldMapRenderDetail(current?current.name:data.countries[0].name);
+        }else worldMapRenderDetail('');
+        worldMapDrawMarkers(data);
+    }
+    function worldMapDrawMarkers(data){
+        if(!worldMapD3||!worldMapGroup)return;
+        const d3=worldMapD3, total=data.total||1, geoRows=[];
+        for(const row of data.countries){
+            const feature=worldMapCountryFeatureName(row.name);
+            if(!feature)continue;
+            const coords=d3.geoCentroid(feature);
+            if(!coords||!Number.isFinite(coords[0])||!Number.isFinite(coords[1]))continue;
+            geoRows.push({...row,coords});
+        }
+        const max=Math.max(1,...geoRows.map(x=>x.value));
+        const radius=d3.scaleSqrt().domain([0,max]).range([4.5,23]);
+        const markers=worldMapGroup.selectAll('circle.world-marker').data(geoRows,d=>d.name);
+        markers.exit().remove();
+        markers.enter().append('circle').attr('class','world-marker').attr('tabindex',0).attr('role','button')
+            .attr('r',d=>radius(d.value)).attr('cx',d=>worldMapProjection(d.coords)[0]).attr('cy',d=>worldMapProjection(d.coords)[1])
+            .on('click',function(event,d){event.stopPropagation();selectWorldMapCountry(d.name);})
+            .on('keydown',function(event,d){if(event.key==='Enter'||event.key===' '){event.preventDefault();selectWorldMapCountry(d.name);}})
+            .append('title').text(d=>d.name+' · '+worldMapMoney(d.value)+' · '+worldMapPct(total?d.value/total*100:0));
+        worldMapGroup.selectAll('circle.world-marker').attr('r',d=>radius(d.value)).attr('cx',d=>worldMapProjection(d.coords)[0]).attr('cy',d=>worldMapProjection(d.coords)[1]).classed('selected',d=>d.name===worldMapSelectedCountry);
+        const status=document.getElementById('world-map-status');
+        if(status)status.textContent=geoRows.length+' países representados en el mapa. '+(data.countries.length-geoRows.length)+' país(es) sin coordenadas cartográficas disponibles; consulta el listado.';
+    }
+    let worldMapProjection=null;
+    async function worldMapInit(){
+        const svgEl=document.getElementById('world-investment-svg');
+        if(!svgEl)return;
+        if(worldMapD3&&worldMapGroup)return;
+        const status=document.getElementById('world-map-status');
+        if(status)status.textContent='Cargando límites geográficos del mundo…';
+        try{
+            const imports=await Promise.all([
+                import('https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm'),
+                import('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm'),
+                import('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json/+esm')
+            ]);
+            const d3=imports[0],topo=imports[1],world=imports[2].default||imports[2];
+            worldMapD3=d3;
+            worldMapFeatures=topo.feature(world,world.objects.countries).features;
+            const width=1100,height=560;
+            const collection={type:'FeatureCollection',features:worldMapFeatures};
+            worldMapProjection=d3.geoNaturalEarth1().fitExtent([[12,14],[width-12,height-14]],collection);
+            const path=d3.geoPath(worldMapProjection);
+            const svg=d3.select(svgEl);svg.selectAll('*').remove();
+            worldMapGroup=svg.append('g').attr('class','world-map-zoom-layer');
+            worldMapGroup.selectAll('path.world-country').data(worldMapFeatures).enter().append('path').attr('class','world-country').attr('d',path);
+            worldMapZoom=d3.zoom().scaleExtent([1,7]).on('zoom',event=>worldMapGroup.attr('transform',event.transform));
+            svg.call(worldMapZoom).on('dblclick.zoom',null);
+            worldMapDrawMarkers(worldMapLastData||worldMapBuildRows());
+            if(status)status.textContent='Mapa mundial listo. Pulsa los círculos para consultar tus posiciones.';
+        }catch(error){
+            if(status)status.textContent='No se ha podido cargar el mapa geográfico. Comprueba la conexión y pulsa «Actualizar mapa» para volver a intentarlo.';
+            console.warn('World investment map:',error);
+        }
+    }
+    window.selectWorldMapCountry=function(country){worldMapRenderDetail(country);};
+    window.worldMapZoomBy=function(factor){if(worldMapD3&&worldMapSvg&&worldMapZoom)worldMapSvg.transition().duration(180).call(worldMapZoom.scaleBy,factor);};
+    window.worldMapResetZoom=function(){if(worldMapD3&&worldMapSvg&&worldMapZoom)worldMapSvg.transition().duration(180).call(worldMapZoom.transform,worldMapD3.zoomIdentity);};
+    window.showWorldInvestmentMapView=async function(){
+        document.querySelectorAll('main > section[id$="-view"]').forEach(el=>el.classList.toggle('hidden',el.id!==viewId));
+        document.getElementById('headerToolbar')?.classList.add('hidden');
+        document.querySelectorAll('#mainMenu .menu-submenu').forEach(el=>el.classList.remove('open'));
+        window.scrollTo({top:0,behavior:'smooth'});
+        await worldMapInit();
+        worldMapRenderSummary(worldMapBuildRows());
+        if(typeof refreshRiskLookthrough==='function'){
+            if(worldMapLastData&&worldMapLastData.positions.length){
+                const status=document.getElementById('world-map-status');
+                if(status)status.textContent='Actualizando la información geográfica de tus posiciones…';
+                await refreshRiskLookthrough(false);
+                const deadline=Date.now()+60000;
+                while(typeof riskLookthroughBusy!=='undefined'&&riskLookthroughBusy&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,300));
+                worldMapRenderSummary(worldMapBuildRows());
+            }
+        }
+    };
+    window.refreshWorldInvestmentMap=async function(){
+        if(typeof refreshRiskLookthrough==='function'){
+            const status=document.getElementById('world-map-status');
+            if(status)status.textContent='Consultando de nuevo la distribución geográfica…';
+            await refreshRiskLookthrough(true);
+            const deadline=Date.now()+60000;
+            while(typeof riskLookthroughBusy!=='undefined'&&riskLookthroughBusy&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,300));
+        }
+        worldMapRenderSummary(worldMapBuildRows());
+        if(!worldMapGroup)await worldMapInit();
+        worldMapDrawMarkers(worldMapLastData||worldMapBuildRows());
+    };
+    const previousViewNames=['showCompanyDeepDiveView','showPortfolioAnalystView','showWarrenHomeView','showWarrenConversationView','showWarrenChatView','showCompanyComparatorView','showNewsView','showWatchlistView','showBenchmarkView','showInvestmentJournalView','showScenarioSimulatorView','showPortfolioHealthView','showPortfolioDistributionView','showRiskAnalysisView','showFinancialCalendarView','showStrategiesView','showPerformanceView','showDailySummaryView','showDashboardView'];
+    previousViewNames.forEach(name=>{
+        const original=window[name];
+        if(typeof original!=='function'||original.__worldMapWrapped)return;
+        const wrapped=function(){document.getElementById(viewId)?.classList.add('hidden');return original.apply(this,arguments);};
+        wrapped.__worldMapWrapped=true;window[name]=wrapped;
+    });
+})();
+</script>
 </body>
 </html>
