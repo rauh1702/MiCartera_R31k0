@@ -7730,6 +7730,9 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 japan:"Japón",japon:"Japón",taiwan:"Taiwán",israel:"Israel",france:"Francia",germany:"Alemania",canada:"Canadá",
                 switzerland:"Suiza",australia:"Australia",china:"China",india:"India",southkorea:"Corea del Sur",brazil:"Brasil"
             };
+            // Normaliza variantes de Estados Unidos procedentes de Yahoo y de emisores de ETF
+            // (por ejemplo "United States", "United States of America" o "United States (US)").
+            if(key.startsWith("unitedstates")||key==="usa"||key==="us"||key==="estadosunidos")return "Estados Unidos";
             return aliases[key]||raw;
         }
         function riskFormatPct(value){return (Number(value)||0).toLocaleString("es-ES",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";}
