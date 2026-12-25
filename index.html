@@ -7763,7 +7763,16 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             let knownValue=0,totalValue=0,errors=0,fallbackCount=0,unknownValue=0;
             const positions=assetsData.filter(a=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0);
             const addCountry=(rawCountry,value,item)=>{
-                const country=riskCanonicalCountry(rawCountry);
+                const raw=String(rawCountry||"").trim();
+                const key=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+                const countryAliases={
+                    unitedstates:"Estados Unidos",unitedstatesofamerica:"Estados Unidos",usa:"Estados Unidos",us:"Estados Unidos",estadosunidos:"Estados Unidos",
+                    spain:"España",espana:"España",sweden:"Suecia",suecia:"Suecia",ireland:"Irlanda",
+                    unitedkingdom:"Reino Unido",greatbritain:"Reino Unido",uk:"Reino Unido",netherlands:"Países Bajos",holland:"Países Bajos",
+                    japan:"Japón",taiwan:"Taiwán",southkorea:"Corea del Sur",brazil:"Brasil",switzerland:"Suiza",
+                    germany:"Alemania",france:"Francia",canada:"Canadá",australia:"Australia",china:"China",india:"India"
+                };
+                const country=key.startsWith("unitedstates")?"Estados Unidos":(countryAliases[key]||riskCanonicalCountry(raw));
                 if(!country||!(value>0))return;
                 countryMap.set(country,(countryMap.get(country)||0)+value);
                 if(!contributors[country])contributors[country]=[];
