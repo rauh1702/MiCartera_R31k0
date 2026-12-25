@@ -10486,7 +10486,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const collection={type:'FeatureCollection',features:worldMapFeatures};
             worldMapProjection=d3.geoNaturalEarth1().fitExtent([[12,14],[width-12,height-14]],collection);
             const path=d3.geoPath(worldMapProjection);
-            const svg=d3.select(svgEl);svg.selectAll('*').remove();
+            const svg=d3.select(svgEl);svg.selectAll('*').remove();worldMapSvg=svg;
             worldMapGroup=svg.append('g').attr('class','world-map-zoom-layer');
             worldMapGroup.selectAll('path.world-country').data(worldMapFeatures).enter().append('path').attr('class','world-country').attr('d',path);
             worldMapZoom=d3.zoom().scaleExtent([1,7]).on('zoom',event=>worldMapGroup.attr('transform',event.transform));
@@ -10502,7 +10502,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
     window.worldMapZoomBy=function(factor){if(worldMapD3&&worldMapSvg&&worldMapZoom)worldMapSvg.transition().duration(180).call(worldMapZoom.scaleBy,factor);};
     window.worldMapResetZoom=function(){if(worldMapD3&&worldMapSvg&&worldMapZoom)worldMapSvg.transition().duration(180).call(worldMapZoom.transform,worldMapD3.zoomIdentity);};
     window.showWorldInvestmentMapView=async function(){
-        document.querySelectorAll('main > section[id$="-view"]').forEach(el=>el.classList.toggle('hidden',el.id!==viewId));
+        document.querySelectorAll('[id$="-view"]').forEach(el=>el.classList.toggle('hidden',el.id!==viewId));
         document.getElementById('headerToolbar')?.classList.add('hidden');
         document.querySelectorAll('#mainMenu .menu-submenu').forEach(el=>el.classList.remove('open'));
         window.scrollTo({top:0,behavior:'smooth'});
