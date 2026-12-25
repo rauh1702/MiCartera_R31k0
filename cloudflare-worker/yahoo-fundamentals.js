@@ -2377,6 +2377,75 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
   throw new Error("No hay motores IA disponibles. Intentos: "+attempts.map(x=>x.provider+" ("+x.error+")").join(" | "));
 }
 
+
+
+/* Fuentes de composición completa para VUAA y XNAS. */
+function fundIso2(value) {
+  const raw=String(value||"").trim();if(/^[A-Za-z]{2}$/.test(raw))return raw.toUpperCase();
+  const key=raw.toLowerCase().replace(/[^a-z]/g,"");
+  const map={"unitedstates":"US","unitedstatesofamerica":"US","usa":"US","netherlands":"NL","unitedkingdom":"GB","greatbritain":"GB","uk":"GB","ireland":"IE","spain":"ES","japan":"JP","taiwan":"TW","israel":"IL","switzerland":"CH","germany":"DE","france":"FR","australia":"AU","china":"CN","india":"IN","brazil":"BR","mexico":"MX","italy":"IT","singapore":"SG","southkorea":"KR","canada":"CA","sweden":"SE","denmark":"DK","norway":"NO","finland":"FI","belgium":"BE","austria":"AT","portugal":"PT","luxembourg":"LU","hongkong":"HK","newzealand":"NZ"};
+  return map[key]||"";
+}
+function fundColumnIndex(ref) {
+  const m=String(ref||"").match(/^([A-Z]+)/i);if(!m)return -1;
+  let n=0;for(const c of m[1].toUpperCase())n=n*26+c.charCodeAt(0)-64;return n-1;
+}
+async function fundInflateRaw(bytes) {
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function fundZipRead(bytes,wanted) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}
+  if(eocd<0)throw new Error("El archivo de Xtrackers no es un XLSX ZIP válido.");
+  const count=view.getUint16(eocd+10,true);let p=view.getUint32(eocd+16,true),entry=null;
+  for(let n=0;n<count;n++){
+    if(view.getUint32(p,true)!==0x02014b50)throw new Error("Índice ZIP de Xtrackers no válido.");
+    const method=view.getUint16(p+10,true),size=view.getUint32(p+20,true),nameLen=view.getUint16(p+28,true),extraLen=view.getUint16(p+30,true),commentLen=view.getUint16(p+32,true),offset=view.getUint32(p+42,true);
+    const name=new TextDecoder().decode(bytes.slice(p+46,p+46+nameLen));if(name===wanted)entry={method,size,offset};
+    p+=46+nameLen+extraLen+commentLen;
+  }
+  if(!entry)throw new Error("Falta "+wanted+" en el XLSX de Xtrackers.");
+  const o=entry.offset;if(view.getUint32(o,true)!==0x04034b50)throw new Error("Cabecera ZIP de Xtrackers no válida.");
+  const start=o+30+view.getUint16(o+26,true)+view.getUint16(o+28,true),raw=bytes.slice(start,start+entry.size);
+  if(entry.method===0)return raw;if(entry.method===8)return await fundInflateRaw(raw);
+  throw new Error("Compresión XLSX no compatible: "+entry.method);
+}
+async function parseXtrackersFullHoldings(buffer) {
+  const bytes=new Uint8Array(buffer),decoder=new TextDecoder();
+  const workbook=decoder.decode(await fundZipRead(bytes,"xl/workbook.xml")),rels=decoder.decode(await fundZipRead(bytes,"xl/_rels/workbook.xml.rels"));
+  const sheetTag=workbook.match(/<sheet\b[^>]*\/?>/i)?.[0],relId=sheetTag?.match(/\br:id=["']([^"']+)["']/i)?.[1],sheetName=sheetTag?.match(/\bname=["']([^"']+)["']/i)?.[1]||"";
+  if(!relId)throw new Error("No se encuentra la hoja de composición de Xtrackers.");
+  let target="";for(const m of rels.matchAll(/<Relationship\b[^>]*\/?>/gi)){const id=m[0].match(/\bId=["']([^"']+)["']/i)?.[1];if(id===relId){target=m[0].match(/\bTarget=["']([^"']+)["']/i)?.[1]||"";break;}}
+  if(!target)throw new Error("No se encuentra la relación de la hoja XLSX.");
+  const sheetPath=target.startsWith("/")?target.slice(1):"xl/"+target.replace(/^\.?\//,""),sheet=decoder.decode(await fundZipRead(bytes,sheetPath));
+  let shared=[];try{const ss=decoder.decode(await fundZipRead(bytes,"xl/sharedStrings.xml"));shared=[...ss.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/gi)].map(m=>[...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map(x=>x[1].replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")).join(""));}catch(_){}
+  const rows=[];for(const rm of sheet.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)){const row=[];for(const cm of rm[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>|<c\b([^>]*)\/>/gi)){const attrs=cm[1]||cm[3]||"",body=cm[2]||"",ref=attrs.match(/\br=["']([^"']+)["']/i)?.[1],idx=fundColumnIndex(ref);if(idx<0)continue;const type=attrs.match(/\bt=["']([^"']+)["']/i)?.[1]||"";let value="";if(type==="s"){const si=Number(body.match(/<v>([\s\S]*?)<\/v>/i)?.[1]);value=shared[si]||"";}else if(type==="inlineStr")value=[...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map(x=>x[1]).join("");else value=body.match(/<v>([\s\S]*?)<\/v>/i)?.[1]||"";row[idx]=value;}rows.push(row);}
+  const headerAt=rows.findIndex(row=>row.some(v=>String(v||"").trim()==="Name")&&row.some(v=>String(v||"").trim()==="Weighting"));if(headerAt<0)throw new Error("La hoja de Xtrackers no contiene las columnas Name y Weighting.");
+  const header=rows[headerAt],col=label=>header.findIndex(v=>String(v||"").trim()===label),nameCol=col("Name"),weightCol=col("Weighting"),countryCol=col("Country"),isinCol=col("ISIN"),tickerCol=col("Ticker"),holdings=[];
+  for(const row of rows.slice(headerAt+1)){const name=String(row[nameCol]||"").trim(),fraction=Number(String(row[weightCol]??"").trim().replace(",","."));if(!name||!Number.isFinite(fraction)||fraction<=0)continue;holdings.push({name,symbol:tickerCol>=0?String(row[tickerCol]||"").trim():"",isin:isinCol>=0?String(row[isinCol]||"").trim():"",weight:fraction<=1?fraction*100:fraction,countryCode:fundIso2(countryCol>=0?row[countryCol]:"")});}
+  if(holdings.length<50)throw new Error("Xtrackers solo ha devuelto "+holdings.length+" posiciones; se rechaza una composición incompleta.");
+  const total=holdings.reduce((n,h)=>n+h.weight,0);if(total>0&&total<1.5)for(const h of holdings)h.weight*=100;
+  return {holdings,asOf:sheetName||null,count:holdings.length,source:"Xtrackers / DWS (archivo oficial de composición)"};
+}
+async function fetchVanguardFullHoldings(isin) {
+  const headers={"Content-Type":"application/json","X-Consumer-ID":"de7","User-Agent":USER_AGENT,"Accept":"application/json"};
+  const pageResponse=await fetch("https://www.de.vanguard/professionell/anlageprodukte",{headers:{"User-Agent":USER_AGENT,"Accept":"text/html"},signal:AbortSignal.timeout(20000)});
+  if(!pageResponse.ok)throw new Error("Vanguard no ha permitido consultar el catálogo (HTTP "+pageResponse.status+").");
+  const page=await pageResponse.text(),state=page.match(/<script id=["']serverApp-state["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];if(!state)throw new Error("Vanguard no ha publicado el estado del catálogo necesario para localizar el fondo.");
+  let node=JSON.parse(state);for(const key of ["_angular_initial_state",":items","root",":items","site-config","portIds"])node=node&&typeof node==="object"?node[key]:undefined;
+  const portIds=typeof node==="string"?node.split(",").map(x=>x.trim()).filter(Boolean):[];if(!portIds.length)throw new Error("No se han podido localizar los identificadores de fondos de Vanguard.");
+  const endpoint="https://www.de.vanguard/gpx/graphql",fundsQuery='query FundsQuery($portIds: [String!]!) { funds(portIds: $portIds) { portId profile { portId fundFullName fundCurrency identifiers(altIds: ["ISIN"]) { altId altIdCode altIdValue } } } }';
+  async function gql(operationName,query,variables){const res=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({operationName,query,variables}),signal:AbortSignal.timeout(25000)});if(!res.ok)throw new Error("Vanguard GraphQL HTTP "+res.status+".");const payload=await res.json();if(payload.errors?.length||!payload.data)throw new Error("Vanguard GraphQL no ha devuelto datos válidos.");return payload.data;}
+  const fundsData=await gql("FundsQuery",fundsQuery,{portIds}),fund=(fundsData.funds||[]).find(f=>(f.profile?.identifiers||[]).some(x=>String(x.altIdValue||"").toUpperCase()===isin));if(!fund?.portId)throw new Error("Vanguard no encuentra el ISIN "+isin+" en su catálogo.");
+  const holdingsQuery="query FundsHoldingsQuery($portIds: [String!], $securityTypes: [String!], $lastItemKey: String) { funds(portIds: $portIds) { profile { fundFullName fundCurrency } } borHoldings(portIds: $portIds) { holdings(limit: 1500, securityTypes: $securityTypes, lastItemKey: $lastItemKey) { items { issuerName securityLongDescription marketValuePercentage ticker effectiveDate bloombergIsoCountry securityType } totalHoldings lastItemKey } } }";
+  let lastItemKey=null,items=[],dates=[],complete=false,currency="";
+  for(let pageNo=0;pageNo<20;pageNo++){const data=await gql("FundsHoldingsQuery",holdingsQuery,{portIds:[String(fund.portId)],lastItemKey});currency=data.funds?.[0]?.profile?.fundCurrency||currency;const block=data.borHoldings?.[0]?.holdings;if(!block||!Array.isArray(block.items))throw new Error("Vanguard ha devuelto una respuesta de composición incompleta.");for(const h of block.items){const name=String(h.issuerName||h.securityLongDescription||"").trim(),raw=Number(h.marketValuePercentage);if(!name||!Number.isFinite(raw)||raw<=0)continue;items.push({name,symbol:String(h.ticker||"").trim(),weight:raw,countryCode:fundIso2(h.bloombergIsoCountry)});if(h.effectiveDate)dates.push(String(h.effectiveDate).slice(0,10));}lastItemKey=block.lastItemKey||null;if(!lastItemKey){complete=true;break;}}
+  if(!complete)throw new Error("Vanguard no ha permitido completar todas las páginas de composición.");if(items.length<400)throw new Error("Vanguard solo ha devuelto "+items.length+" posiciones; se rechaza la composición incompleta.");
+  const total=items.reduce((n,h)=>n+h.weight,0);if(total>0&&total<1.5)for(const h of items)h.weight*=100;
+  return {holdings:items,asOf:dates.sort().at(-1)||null,count:items.length,source:"Vanguard (composición publicada por el emisor)",currency};
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -3062,33 +3131,24 @@ export default {
      * Composición completa de ETF UCITS (S&P 500 VUAA y Nasdaq 100 XNAS).
      * Etflytics publica las líneas completas extraídas de los ficheros de los emisores.
      */
+    /* Composición completa descargada de los emisores oficiales. */
     if (url.pathname === "/fund-holdings" && request.method === "GET") {
-      const isin = String(url.searchParams.get("isin") || "").trim().toUpperCase();
-      const pages = {
-        "IE00BFMXXD54":"https://www.etflytics.com/etf/vanguard-s-p-500-ucits-etf-usd-accumulating-ie00bfmxxd54",
-        "IE00BMFKG444":"https://www.etflytics.com/etf/nasdaq-100-ucits-etf-1c-ie00bmfkg444"
-      };
-      if (!pages[isin]) return json({error:"ISIN no habilitado para composición completa."},400,origin);
-      try {
-        const response=await fetch(pages[isin],{headers:{"User-Agent":"Mozilla/5.0 (compatible; MiCartera/1.0)","Accept":"text/html"},cf:{cacheTtl:21600,cacheEverything:true}});
-        if(!response.ok) throw new Error("Fuente de composición HTTP "+response.status);
-        const html=await response.text();
-        const table=html.match(/<table[\s\S]*?<\/table>/i);
-        if(!table) throw new Error("No se encontró la tabla de posiciones.");
-        const strip=v=>String(v||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").replace(/&#39;|&#x27;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g," ").trim();
-        const rows=[...table[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>strip(c[1])));
-        const header=rows.findIndex(r=>r.some(x=>/ticker/i.test(x))&&r.some(x=>/poids|weight/i.test(x)));
-        if(header<0) throw new Error("No se reconocieron las columnas de composición.");
-        const heads=rows[header].map(x=>x.toLowerCase());
-        const col=(terms)=>heads.findIndex(x=>terms.some(t=>x.includes(t)));
-        const ni=col(["name","nom"]),ti=col(["ticker"]),wi=col(["poids","weight"]),si=col(["secteur","sector"]),ci=col(["pays","country"]);
-        const holdings=rows.slice(header+1).map(row=>({name:row[ni]||"",symbol:row[ti]||"",weight:Number(String(row[wi]||"").replace("%","").replace(",", ".")),sector:row[si]||"",countryCode:row[ci]||""})).filter(h=>h.name&&h.weight>0);
-        if(holdings.length<50) throw new Error("La composición recibida está incompleta ("+holdings.length+" posiciones).");
-        const asOf=(html.match(/(?:holdings|positions|composition)[^<]{0,80}(?:as of|au|at)\s*([^<|]+)/i)||[])[1]||null;
-        return json({isin,holdings,asOf:asOf?strip(asOf):null,count:holdings.length,source:"Etflytics · composición del emisor"},200,origin);
-      } catch(error) {
-        return json({error:String(error?.message||error),isin},502,origin);
-      }
+      const isin=String(url.searchParams.get("isin")||"").toUpperCase().trim();
+      if(!["IE00BFMXXD54","IE00BMFKG444"].includes(isin))return json({error:"ISIN no admitido para composición completa."},400,origin);
+      const cacheKey="fund-holdings:issuer-v2:"+isin;
+      if(env?.NEWS_KV){const cached=await env.NEWS_KV.get(cacheKey);if(cached){try{return json({...JSON.parse(cached),cached:true},200,origin);}catch(_){}}}
+      try{
+        const result=isin==="IE00BFMXXD54"?await fetchVanguardFullHoldings(isin):await (async()=>{
+          const target="https://etf.dws.com/etfdata/export/GBR/ENG/excel/product/constituent/"+isin+"/";
+          const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"},signal:AbortSignal.timeout(25000)});
+          if(!response.ok)throw new Error("DWS/Xtrackers ha respondido HTTP "+response.status+".");
+          return await parseXtrackersFullHoldings(await response.arrayBuffer());
+        })();
+        if(!Array.isArray(result.holdings)||result.holdings.length<50)throw new Error("La fuente no ha devuelto una composición suficientemente completa.");
+        const payload={isin,holdings:result.holdings,asOf:result.asOf,count:result.count,source:result.source,currency:result.currency||null,updatedAt:new Date().toISOString()};
+        if(env?.NEWS_KV)await env.NEWS_KV.put(cacheKey,JSON.stringify(payload),{expirationTtl:21600});
+        return json(payload,200,origin);
+      }catch(error){return json({error:"No se pudo obtener la composición completa de "+isin+": "+String(error?.message||error).slice(0,350),isin},502,origin);}
     }
 
     if (url.pathname === "/risk-profile" && request.method === "GET") {
