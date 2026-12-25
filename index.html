@@ -10351,6 +10351,10 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             unassignedValue+=value;unassignedCapital+=Math.max(0,capital);
             unassigned.push({name:a.name||a.ticker||'Activo',ticker:a.ticker||a.symbol||a.isin||'',value,capital:Math.max(0,capital),reason:reason||'País no identificado'});
         };
+        const addConstituent=(country,value,capital,holding,fundName)=>{
+            const company={name:holding.name||holding.symbol||'Empresa del ETF',ticker:holding.symbol||'',assetType:'stock'};
+            return add(country,value,capital,company,'Componente de '+fundName);
+        };
         for(const a of positions){
             const value=Number(a.marketValue)||0,capital=Math.max(0,Number(a.capital)||0);
             const profile=typeof riskGeoProfile==='function'?riskGeoProfile(a):null;
@@ -10358,15 +10362,34 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 addUnknown(a,value,capital,profile.label+' · materia prima sin país atribuible');continue;
             }
             if(profile&&profile.kind==='countries'){
+                const fundName=a.name||a.ticker||a.symbol||'ETF';
+                const fundData=typeof riskLookthroughCache!=='undefined'&&typeof riskYahooSymbol==='function'?riskLookthroughCache[riskYahooSymbol(a)]:null;
+                const holdings=Array.isArray(fundData&&!fundData.error?fundData.holdings:null)?fundData.holdings:[];
                 let used=0;
                 for(const entry of profile.rows||[]){
                     const weight=Math.max(0,Number(entry[1])||0);
                     if(!weight)continue;
                     const part=value*weight/100,capPart=capital*weight/100;
                     const country=String(entry[0]||'');
-                    if(/otros países|other countries/i.test(country)){used+=weight;addUnknown(a,part,capPart,'Parte del ETF sin país detallado');}
-                    else if(add(country,part,capPart,a,'Distribución geográfica publicada del ETF'))used+=weight;
-                    else {used+=weight;addUnknown(a,part,capPart,'País no disponible en el mapa');}
+                    if(/otros países|other countries/i.test(country)){used+=weight;addUnknown(a,part,capPart,'Parte del ETF sin país detallado');continue;}
+                    if(!country||!worldMapCountryFeatureName(country)){used+=weight;addUnknown(a,part,capPart,'País no disponible en el mapa');continue;}
+                    const canonical=typeof riskCanonicalCountry==='function'?riskCanonicalCountry(country):country;
+                    const matching=holdings.filter(h=>{
+                        const holdingCountry=String(h.country||'').trim();
+                        return holdingCountry&&((typeof riskCanonicalCountry==='function'?riskCanonicalCountry(holdingCountry):holdingCountry)===canonical)&&(Number(h.weight)||0)>0;
+                    });
+                    let constituentWeight=matching.reduce((n,h)=>n+Math.max(0,Number(h.weight)||0),0);
+                    const scale=constituentWeight>weight?weight/constituentWeight:1;
+                    for(const h of matching){
+                        const holdingWeight=Math.max(0,Number(h.weight)||0)*scale;
+                        addConstituent(country,value*holdingWeight/100,capital*holdingWeight/100,h,fundName);
+                    }
+                    const remainder=Math.max(0,weight-constituentWeight*scale);
+                    if(remainder>0.005){
+                        const rest={name:'Otras empresas no desglosadas',symbol:'',assetType:'stock'};
+                        addConstituent(country,value*remainder/100,capital*remainder/100,rest,fundName);
+                    }
+                    used+=weight;
                 }
                 if(used<99.99)addUnknown(a,value*(100-used)/100,capital*(100-used)/100,'Parte del ETF sin desglose geográfico');
                 continue;
@@ -10378,7 +10401,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
                 let sum=geo.reduce((n,h)=>n+h.weight,0),scale=sum>100?100/sum:1,used=0;
                 for(const h of geo){
                     const weight=h.weight*scale;
-                    if(add(h.country,value*weight/100,capital*weight/100,a,'Componente: '+h.name))used+=weight;
+                    if(addConstituent(h.country,value*weight/100,capital*weight/100,{name:h.name,symbol:h.symbol},a.name||a.ticker||'ETF'))used+=weight;
                 }
                 if(used<99.99)addUnknown(a,value*(100-used)/100,capital*(100-used)/100,used?'Resto del ETF sin país conocido':'ETF sin desglose geográfico disponible');
                 continue;
@@ -10414,8 +10437,15 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         worldMapSet('world-map-selected-badge',row?worldMapPct(row.value/(worldMapRows.reduce((n,x)=>n+x.value,0)+(worldMapLastData?worldMapLastData.unassignedValue:0))*100)+' cartera':'Sin selección');
         if(!row){box.innerHTML='<p class="text-sm text-slate-400">No hay una exposición geográfica atribuida a ese país.</p>';return;}
         const total=worldMapLastData?worldMapLastData.total:0;
+        const grouped=new Map();
+        row.items.forEach(item=>{
+            const key=(item.ticker||item.name).toLowerCase();
+            if(!grouped.has(key))grouped.set(key,{...item,sources:new Set([item.detail].filter(Boolean))});
+            else{const current=grouped.get(key);current.value+=item.value;current.capital+=item.capital;if(item.detail)current.sources.add(item.detail);}
+        });
+        const detailItems=[...grouped.values()].sort((a,b)=>b.value-a.value);
         box.innerHTML='<div class="grid grid-cols-2 gap-2 mb-3"><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Valor atribuido</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.value)+'</p><p class="text-[10px] text-emerald-300">'+worldMapPct(total?row.value/total*100:0)+' de cartera</p></div><div class="rounded-lg bg-slate-800/80 p-3"><p class="text-[10px] uppercase font-bold text-slate-400">Capital invertido asignado</p><p class="mt-1 text-lg font-black text-slate-100">'+worldMapMoney(row.capital)+'</p><p class="text-[10px] text-slate-400">Coste FIFO prorrateado</p></div></div>'+
-            '<div class="divide-y divide-slate-700/70">'+row.items.slice().sort((a,b)=>b.value-a.value).map(item=>'<div class="world-map-position flex items-center justify-between gap-3 py-2.5"><div class="min-w-0"><p class="text-sm font-bold text-slate-100">'+worldMapEscape(item.name)+'</p><p class="text-[10px] text-slate-400">'+worldMapEscape(item.ticker)+' · '+item.type+(item.detail?' · '+worldMapEscape(item.detail):'')+'</p></div><div class="shrink-0 text-right"><p class="text-sm font-bold text-slate-100">'+worldMapMoney(item.value)+'</p><p class="text-[11px] font-semibold text-emerald-300">'+worldMapPct(total?item.value/total*100:0)+' cartera</p><p class="text-[10px] text-slate-400">Invertido '+worldMapMoney(item.capital)+'</p></div></div>').join('')+'</div>';
+            '<div class="divide-y divide-slate-700/70">'+detailItems.map(item=>'<div class="world-map-position flex items-center justify-between gap-3 py-2.5"><div class="min-w-0"><p class="text-sm font-bold text-slate-100">'+worldMapEscape(item.name)+'</p><p class="text-[10px] text-slate-400">'+worldMapEscape(item.ticker)+' · '+item.type+(item.sources.size?' · '+worldMapEscape([...item.sources].join(' / ')):'')+'</p></div><div class="shrink-0 text-right"><p class="text-sm font-bold text-slate-100">'+worldMapMoney(item.value)+'</p><p class="text-[11px] font-semibold text-emerald-300">'+worldMapPct(total?item.value/total*100:0)+' cartera</p><p class="text-[10px] text-slate-400">Invertido '+worldMapMoney(item.capital)+'</p></div></div>').join('')+'</div>';
         const list=document.getElementById('world-map-country-list');
         if(list)list.querySelectorAll('button[data-country]').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-country')===country));
         if(worldMapGroup)worldMapGroup.selectAll('.world-marker').classed('selected',d=>d.name===country);
