@@ -2482,36 +2482,45 @@ function fundParseCsv(text) {
 }
 async function fetchIsharesFullHoldings(isin) {
   const products={
-    "IE00BG0J4C88":{id:"297843",slug:"ishares-digital-security-ucits-etf",name:"iShares Digital Security UCITS ETF"},
-    "IE00BKM4GZ66":{id:"264659",slug:"ishares-core-msci-em-imi-ucits-etf",name:"iShares Core MSCI Emerging Markets IMI UCITS ETF"}
+    "IE00BG0J4C88":{id:"297843",slug:"ishares-digital-security-ucits-etf-lock",name:"iShares Digital Security UCITS ETF"},
+    "IE00BKM4GZ66":{id:"264659",slug:"ishares-msci-emerging-markets-imi-ucits-etf",name:"iShares Core MSCI Emerging Markets IMI UCITS ETF"}
   };
   const product=products[isin];if(!product)throw new Error("ISIN iShares no admitido.");
-  // iShares bloquea la ruta /individual/ para descargas automatizadas (HTTP 400).
-  // La descarga de posiciones se sirve desde el área profesional del mismo producto.
-  const productPage="https://www.ishares.com/uk/professionals/en/products/"+product.id+"/"+product.slug+"/";
-  const target=productPage+"latest-holdings.csv";
-  const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"text/csv, text/plain, */*","Referer":productPage,"Origin":"https://www.ishares.com"},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw new Error("iShares (descarga profesional) ha respondido HTTP "+response.status+".");
-  const csv=await response.text();
-  if(!csv||csv.length<1000||!csv.includes(","))throw new Error("iShares no ha devuelto un CSV válido de composición (respuesta "+csv.length+" caracteres).");
-  const rows=fundParseCsv(csv);
-  const norm=s=>String(s||"").replace(/^﻿/,"").trim().toLowerCase().replace(/[^a-z%]/g,"");
-  const headerAt=rows.findIndex(r=>r.some(x=>["ticker","issuer","issuerticker"].includes(norm(x)))&&r.some(x=>norm(x)==="name")&&r.some(x=>norm(x)==="weight%"));
-  if(headerAt<0)throw new Error("No se reconoce la cabecera del CSV de iShares.");
-  const header=rows[headerAt],col=(...names)=>header.findIndex(x=>names.includes(norm(x)));
-  const tickerCol=col("ticker","issuer","issuerticker"),nameCol=col("name"),weightCol=col("weight%"),assetCol=col("assetclass"),countryCol=col("location","country","countryofrisk"),isinCol=col("isin");
-  if(nameCol<0||weightCol<0)throw new Error("El CSV de iShares no incluye Name y Weight (%).");
-  const holdings=[];
-  for(const row of rows.slice(headerAt+1)){
-    const name=String(row[nameCol]||"").trim(),raw=String(row[weightCol]||"").trim().replace(/[%\s]/g,"").replace(",",".");
-    const weight=Number(raw),asset=assetCol>=0?String(row[assetCol]||"").trim().toLowerCase():"";
-    if(!name||!Number.isFinite(weight)||weight<=0)continue;
-    if(asset&&!/(equity|stock)/i.test(asset))continue;
-    holdings.push({name,symbol:tickerCol>=0?String(row[tickerCol]||"").trim():"",isin:isinCol>=0?String(row[isinCol]||"").trim():"",weight,countryCode:fundIso2(countryCol>=0?row[countryCol]:"")});
+  // El CSV histórico está retirado/bloqueado. La propia ficha de producto carga
+  // las posiciones mediante la API JSON get-product-data de BlackRock.
+  const target="https://www.blackrock.com/varnish-api/blk-one01-product-data/product-data/api/v2/get-product-data"
+    +"?appType=PRODUCT_PAGE&appSubType=ISHARES&targetSite=uk-ishares&locale=en_GB"
+    +"&portfolioId="+encodeURIComponent(product.id)+"&userType=individual"
+    +"&component=holdings&excludeContent=true";
+  const productPage="https://www.ishares.com/uk/individual/en/products/"+product.id+"/"+product.slug;
+  const response=await fetch(target,{headers:{"User-Agent":USER_AGENT,"Accept":"application/json, text/plain, */*","Referer":productPage,"Origin":"https://www.ishares.com"},signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw new Error("API de posiciones de BlackRock ha respondido HTTP "+response.status+".");
+  const payload=await response.json();
+  const byName=payload?.componentsByNameMap||{};
+  const component=byName.holdings||byName["holdings.all"]||{};
+  const container=component?.containersByNameMap?.all||{};
+  const points=container?.dataPointsByNameMap||{};
+  const values=(key)=>{const v=points[key]?.value;return Array.isArray(v)?v:[];};
+  const names=values("issueName"),tickers=values("ticker"),isins=values("isin"),classes=values("assetClass");
+  const countries=values("countryOfRisk"),weights=values("holdingPercent");
+  if(!names.length||!weights.length) {
+    const keys=Object.keys(points);
+    throw new Error("La API JSON de BlackRock no contiene la tabla completa de posiciones (campos: "+keys.slice(0,18).join(", ")+").");
   }
-  if(holdings.length<50)throw new Error("iShares solo ha devuelto "+holdings.length+" posiciones; se rechaza una composición incompleta.");
-  const dateMatch=csv.match(/(?:as of|asof|holdings as of|date)[^\n,]*[,;:]\s*["']?(\d{1,2}[-/]\w{3}[-/]\d{2,4}|\d{4}-\d{2}-\d{2})/i);
-  return {holdings,asOf:dateMatch?.[1]||null,count:holdings.length,source:product.name+" (CSV oficial de iShares)"};
+  const holdings=[];
+  for(let i=0;i<Math.min(names.length,weights.length);i++){
+    const name=String(names[i]??"").trim();
+    const raw=weights[i];
+    const weight=typeof raw==="number"?raw:Number(String(raw??"").replace(/[%\\s,]/g,""));
+    const asset=String(classes[i]??"").trim();
+    if(!name||!Number.isFinite(weight)||weight<=0)continue;
+    if(asset&&!/equity|stock/i.test(asset))continue;
+    holdings.push({name,symbol:String(tickers[i]??"").trim(),isin:String(isins[i]??"").trim(),weight,countryCode:fundIso2(countries[i]??"")});
+  }
+  if(holdings.length<50)throw new Error("BlackRock solo ha devuelto "+holdings.length+" posiciones; se rechaza una composición incompleta.");
+  const datePoint=points.asOfDate?.value;
+  const asOf=Array.isArray(datePoint)?String(datePoint[0]??""):null;
+  return {holdings,asOf,count:holdings.length,source:product.name+" (API oficial de posiciones de BlackRock)"};
 }
 
 async function fetchVanguardFullHoldings(isin) {
