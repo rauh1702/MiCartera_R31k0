@@ -2463,7 +2463,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "WARREN-VALUATION-AND-TREND-GUARDRAILS-2026-11-30-v2" }, 200, origin);
+      return json({ ok: true, service: "MiCartera Yahoo fundamentals + news", build: "FULL-ETF-HOLDINGS-VUAA-XNAS-2026-12-25-v1" }, 200, origin);
     }
 
     /* Las copias en el repositorio público se desactivan para evitar exponer datos personales.
