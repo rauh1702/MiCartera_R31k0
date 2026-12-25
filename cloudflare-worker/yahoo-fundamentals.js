@@ -2383,7 +2383,7 @@ async function runConfiguredPortfolioAI(env, cloudflareModel, options, selection
 function fundIso2(value) {
   const raw=String(value||"").trim();if(/^[A-Za-z]{2}$/.test(raw))return raw.toUpperCase();
   const key=raw.toLowerCase().replace(/[^a-z]/g,"");
-  const map={"unitedstates":"US","unitedstatesofamerica":"US","usa":"US","netherlands":"NL","unitedkingdom":"GB","greatbritain":"GB","uk":"GB","ireland":"IE","spain":"ES","japan":"JP","taiwan":"TW","israel":"IL","switzerland":"CH","germany":"DE","france":"FR","australia":"AU","china":"CN","india":"IN","brazil":"BR","mexico":"MX","italy":"IT","singapore":"SG","southkorea":"KR","canada":"CA","sweden":"SE","denmark":"DK","norway":"NO","finland":"FI","belgium":"BE","austria":"AT","portugal":"PT","luxembourg":"LU","hongkong":"HK","newzealand":"NZ"};
+  const map={"unitedstates":"US","unitedstatesofamerica":"US","usa":"US","netherlands":"NL","unitedkingdom":"GB","greatbritain":"GB","uk":"GB","ireland":"IE","spain":"ES","japan":"JP","taiwan":"TW","israel":"IL","switzerland":"CH","germany":"DE","france":"FR","australia":"AU","china":"CN","india":"IN","brazil":"BR","mexico":"MX","italy":"IT","singapore":"SG","southkorea":"KR","canada":"CA","sweden":"SE","denmark":"DK","norway":"NO","finland":"FI","belgium":"BE","austria":"AT","portugal":"PT","luxembourg":"LU","hongkong":"HK","newzealand":"NZ","southafrica":"ZA","thailand":"TH","malaysia":"MY","indonesia":"ID","philippines":"PH","turkey":"TR","türkiye":"TR","czechrepublic":"CZ","poland":"PL","saudiarabia":"SA","unitedarabemirates":"AE","uae":"AE","chile":"CL","peru":"PE","qatar":"QA","kuwait":"KW","greece":"GR","colombia":"CO","argentina":"AR","egypt":"EG","pakistan":"PK","vietnam":"VN","hungary":"HU","romania":"RO","czechia":"CZ","russia":"RU","bermuda":"BM","caymanislands":"KY","jersey":"JE","guernsey":"GG"};
   return map[key]||"";
 }
 function fundColumnIndex(ref) {
@@ -2492,10 +2492,10 @@ async function fetchIsharesFullHoldings(isin) {
   const csv=await response.text();if(!csv||csv.length<1000||!csv.includes(","))throw new Error("iShares no ha devuelto el CSV de composición.");
   const rows=fundParseCsv(csv);
   const norm=s=>String(s||"").replace(/^﻿/,"").trim().toLowerCase().replace(/[^a-z%]/g,"");
-  const headerAt=rows.findIndex(r=>r.some(x=>["ticker","issuer"].includes(norm(x)))&&r.some(x=>norm(x)==="name")&&r.some(x=>norm(x)==="weight%"));
+  const headerAt=rows.findIndex(r=>r.some(x=>["ticker","issuer","issuerticker"].includes(norm(x)))&&r.some(x=>norm(x)==="name")&&r.some(x=>norm(x)==="weight%"));
   if(headerAt<0)throw new Error("No se reconoce la cabecera del CSV de iShares.");
   const header=rows[headerAt],col=(...names)=>header.findIndex(x=>names.includes(norm(x)));
-  const tickerCol=col("ticker","issuer"),nameCol=col("name"),weightCol=col("weight%"),assetCol=col("assetclass"),countryCol=col("location","country","countryofrisk"),isinCol=col("isin");
+  const tickerCol=col("ticker","issuer","issuerticker"),nameCol=col("name"),weightCol=col("weight%"),assetCol=col("assetclass"),countryCol=col("location","country","countryofrisk"),isinCol=col("isin");
   if(nameCol<0||weightCol<0)throw new Error("El CSV de iShares no incluye Name y Weight (%).");
   const holdings=[];
   for(const row of rows.slice(headerAt+1)){
