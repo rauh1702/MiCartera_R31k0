@@ -7722,7 +7722,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
         }
         function riskCanonicalCountry(value){
             const raw=String(value||"").trim();
-            const key=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+            const key=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
             const aliases={
                 unitedstates:"Estados Unidos",usa:"Estados Unidos",us:"Estados Unidos",estadosunidos:"Estados Unidos",unitedstatesofamerica:"Estados Unidos",
                 sweden:"Suecia",suecia:"Suecia",spain:"España",espana:"España",ireland:"Irlanda",
@@ -7764,7 +7764,7 @@ Comisión: ${purchases[c.dataIndex].comm.toFixed(2)} €` } } }, scales: { x: { 
             const positions=assetsData.filter(a=>(Number(a.shares)||0)>0&&(Number(a.marketValue)||0)>0);
             const addCountry=(rawCountry,value,item)=>{
                 const raw=String(rawCountry||"").trim();
-                const key=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+                const key=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
                 const countryAliases={
                     unitedstates:"Estados Unidos",unitedstatesofamerica:"Estados Unidos",usa:"Estados Unidos",us:"Estados Unidos",estadosunidos:"Estados Unidos",
                     spain:"España",espana:"España",sweden:"Suecia",suecia:"Suecia",ireland:"Irlanda",
