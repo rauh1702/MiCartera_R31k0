@@ -1,0 +1,19 @@
+{
+  "name": "MiCartera R31k0",
+  "short_name": "MiCartera",
+  "description": "Dashboard personal de inversiones",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06162c",
+  "theme_color": "#06152b",
+  "icons": [
+    {
+      "src": "assets/micartera-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
