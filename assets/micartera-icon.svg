@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MiCartera R31k0">
+  <defs>
+    <linearGradient id="brandGradient" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#06162c"/>
+  <rect x="34" y="34" width="444" height="444" rx="108" fill="#0f2745" stroke="#2563eb" stroke-width="16"/>
+  <path d="M108 362h296" stroke="#64748b" stroke-width="22" stroke-linecap="round"/>
+  <rect x="128" y="272" width="54" height="90" rx="14" fill="#38bdf8"/>
+  <rect x="229" y="212" width="54" height="150" rx="14" fill="#38bdf8"/>
+  <rect x="330" y="152" width="54" height="210" rx="14" fill="#22c55e"/>
+  <path d="m108 232 101-68 78 22 117-96m-74 0h74v74" fill="none" stroke="url(#brandGradient)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
